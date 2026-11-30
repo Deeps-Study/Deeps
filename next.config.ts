@@ -11,6 +11,22 @@ const nextConfig: NextConfig = {
         return [
             { source: '/home', destination: '/', permanent: false },
             { source: '/nickname', destination: '/onboarding', permanent: false },
+            // 이슈 #158: 출제·문제 화면은 스터디 아래 주소로 옮겼다.
+            {
+                source: '/deepsCreator/:studyId',
+                destination: '/study/:studyId/create-quiz',
+                permanent: false,
+            },
+            {
+                source: '/deepsCreator/:studyId/:quizId',
+                destination: '/study/:studyId/quiz/:quizId',
+                permanent: false,
+            },
+            {
+                source: '/deepsDetail/:studyId/:quizId',
+                destination: '/study/:studyId/quiz/:quizId',
+                permanent: false,
+            },
         ];
     },
     turbopack: {

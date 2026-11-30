@@ -135,8 +135,8 @@ graph TD
   Root --> Auth["(auth)\nlogin · onboarding"]
   Root --> Home["/\n스터디 목록"]
   Root --> Study["/study/studyId\n딥스 목록"]
-  Root --> Creator["/deepsCreator\n딥스 생성"]
-  Root --> Detail["/deepsDetail\n딥스 풀기"]
+  Root --> Creator["/study/studyId/create-quiz\n딥스 생성"]
+  Root --> Detail["/study/studyId/quiz/quizId\n딥스 풀기·수정"]
   Root --> MyPage["/mypage\n프로필 · 출석"]
 
   Creator -. "next/dynamic" .-> Editor["MarkdownEditor"]

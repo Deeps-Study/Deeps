@@ -10,6 +10,8 @@ import type { DeepsDetailModel } from '@/types/deeps';
 import type { MyAnswerModel, OtherAnswerModel } from '@/types/deepsAnswerModel';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { DeepsDetailSkeleton } from './DeepsDetailSkeleton';
+import { DeepsDetailHeader as EditHeader } from '@/app/study/[studyId]/create-quiz/components/DeepsDetailHeader';
+import { DeepsForm } from '@/app/study/[studyId]/create-quiz/components/DeepsForm';
 
 interface DeepsDetailContainerProps {
     studyId: string;
@@ -28,6 +30,10 @@ export function DeepsDetailContainer({
     const [otherAnswers, setOtherAnswers] = useState<OtherAnswerModel[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showSkeleton, setShowSkeleton] = useState(false);
+    // 수정 화면은 주소를 바꾸지 않고 같은 자리에서 연다(이슈 #158).
+    const [isEditing, setIsEditing] = useState(false);
+    // 저장 뒤 문제를 다시 읽기 위한 값
+    const [reloadCount, setReloadCount] = useState(0);
 
     useEffect(() => {
         if (!isLoading) return;
@@ -80,7 +86,7 @@ export function DeepsDetailContainer({
         return () => {
             isStale = true;
         };
-    }, [deepsId, studyId]);
+    }, [deepsId, studyId, reloadCount]);
 
     useEffect(() => {
         if (!deeps?.isCreatedByMe) return;
@@ -131,6 +137,29 @@ export function DeepsDetailContainer({
         setIsExpired(true);
     }
 
+    function handleSaved() {
+        setIsEditing(false);
+        setReloadCount((n) => n + 1);
+    }
+
+    if (isEditing) {
+        return (
+            <div className="flex flex-col h-screen bg-white">
+                <EditHeader
+                    title="딥스 수정하기"
+                    backHref={`/study/${studyId}/quiz/${deepsId}`}
+                    onBack={() => setIsEditing(false)}
+                />
+                <DeepsForm
+                    studyId={studyId}
+                    deepsId={deepsId}
+                    onSaved={handleSaved}
+                    onCancel={() => setIsEditing(false)}
+                />
+            </div>
+        );
+    }
+
     if (isLoading || !deeps) {
         if (isSkeletonVisible) {
             return <DeepsDetailSkeleton />;
@@ -174,7 +203,7 @@ export function DeepsDetailContainer({
             isExpired={isExpired}
             onExpire={handleExpire}
             studyId={studyId}
-            deepsId={deepsId}
+            onEdit={() => setIsEditing(true)}
             leftContent={leftContent}
             otherAnswerCards={otherAnswerCards}
         />

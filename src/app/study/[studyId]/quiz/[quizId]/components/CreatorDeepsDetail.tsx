@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import Icon from '@/ui/Icon/Icon';
 import SquareButton from '@/components/SquareButton';
 import { DeepsDetailHeader } from './DeepsDetailHeader';
@@ -12,7 +11,8 @@ interface CreatorDeepsDetailProps {
     isExpired: boolean;
     onExpire: () => void;
     studyId: string;
-    deepsId: string;
+    /** 수정하기: 같은 주소에서 수정 화면으로 바꾼다. */
+    onEdit: () => void;
     leftContent: React.ReactNode;
     otherAnswerCards: React.ReactNode;
 }
@@ -22,11 +22,10 @@ export function CreatorDeepsDetail({
     isExpired,
     onExpire,
     studyId,
-    deepsId,
+    onEdit,
     leftContent,
     otherAnswerCards,
 }: CreatorDeepsDetailProps) {
-    const router = useRouter();
     const { title, durationSeconds, expiredAt, hasAnswers } = deeps;
     const timeLimitLabel = formatDurationLabel(durationSeconds);
     const expiredAtMs = new Date(expiredAt).getTime();
@@ -46,11 +45,7 @@ export function CreatorDeepsDetail({
                             <SquareButton
                                 variant="edit"
                                 className="!px-3 !py-1.5 !gap-1 !text-sm !font-medium"
-                                onClick={() =>
-                                    router.push(
-                                        `/deepsCreator/${studyId}/${deepsId}`,
-                                    )
-                                }
+                                onClick={onEdit}
                             >
                                 <Icon
                                     name="pencil"

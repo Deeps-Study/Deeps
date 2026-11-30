@@ -3,15 +3,15 @@ import { redirect } from 'next/navigation';
 import { REFRESH_COOKIE } from '@/api/authSession';
 import { DeepsDetailContainer } from './components/DeepsDetailContainer';
 
-export default async function DeepsDetailPage({
+export default async function QuizPage({
     params,
 }: {
-    params: Promise<{ studyId: string; deepsId: string }>;
+    params: Promise<{ studyId: string; quizId: string }>;
 }) {
     const cookieStore = await cookies();
     if (!cookieStore.get(REFRESH_COOKIE)?.value) redirect('/login');
 
-    const { studyId, deepsId } = await params;
+    const { studyId, quizId } = await params;
 
-    return <DeepsDetailContainer studyId={studyId} deepsId={deepsId} />;
+    return <DeepsDetailContainer studyId={studyId} deepsId={quizId} />;
 }

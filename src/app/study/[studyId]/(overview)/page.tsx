@@ -5,8 +5,8 @@ import { requireAccessToken } from '@/api/authSession';
 import { errorSummary } from '@/utils/errorSummary';
 import type { StudyResponse, StudyMemberResponse } from '@/types/study';
 import type { DeepsItemResponse } from '@/types/deeps';
-import StudyClient from '../components/StudyClient';
-import StudyDetailSkeleton from '../components/StudyDetailSkeleton';
+import StudyClient from '@/app/study/components/StudyClient';
+import StudyDetailSkeleton from '@/app/study/components/StudyDetailSkeleton';
 
 export const dynamic = 'force-dynamic';
 

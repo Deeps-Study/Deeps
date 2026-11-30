@@ -4,7 +4,7 @@ import { REFRESH_COOKIE } from '@/api/authSession';
 import { DeepsDetailHeader } from './components/DeepsDetailHeader';
 import { DeepsForm } from './components/DeepsForm';
 
-export default async function DeepsDetailPage({
+export default async function CreateQuizPage({
     params,
 }: {
     params: Promise<{ studyId: string }>;
