@@ -1,0 +1,737 @@
+// 이슈 #158 1단계: 문제 화면 주소 이동 · 404 인수 테스트
+//
+// 근거: 이슈 #158 "1단계" 완료 조건과 공통 완료 조건, docs/decisions.md.
+// "기존"은 develop의 옛 화면(/deepsCreator, /deepsDetail) 동작이다.
+//
+// QA가 정한 값(팀장 확인 필요):
+// - 화면 구분: 문제 화면은 문제 제목이 h1, 출제 화면은 제목 입력칸(placeholder "딥스 제목을 입력해주세요")이 비어 있음,
+//   수정 화면은 같은 입력칸에 기존 제목이 채워져 있음. 문구는 5·6단계에서 바뀌므로 1단계 기준이다.
+// - 출제 후 이동: 기존처럼 새로 만든 문제의 문제 화면(/study/{s}/quiz/{새 ID})으로 간다(5단계에서 바뀔 수 있음).
+// - "옛 주소를 거치지 않는다"는 /deepsCreator·/deepsDetail로 시작하는 요청·이동이 하나도 없는 것으로 본다.
+// - 옛 주소 이동은 서버 응답(3xx, Location)과 브라우저 최종 주소 둘 다 본다. 쿼리는 순서·값·중복까지 같아야 한다.
+// - "홈으로 돌아가기"는 버튼 또는 링크(접근 가능한 이름이 정확히 "홈으로 돌아가기")면 된다.
+// - 404의 "의미 토큰 사용"은 404 화면에 보이는 글자·배경·테두리 색이 모두 토큰 값이고(html·body 배경 제외),
+//   "홈으로 돌아가기"의 배경 또는 글자가 primary 계열이며, class에 main-* 이 없는 것으로 본다.
+// - 수정 화면으로 바꿀 때 이미 답변이 생겼으면(화면을 연 뒤의 변화) 기존처럼 수정 폼이 열리지 않는다.
+// - 새 의존성 없음은 design-tokens.spec.ts "9. 새 의존성이 없다"가 본다.
+import type { Locator, Page } from '@playwright/test';
+import { test, expect } from './support/browser';
+import { APP_URL, BROWSER_URL } from './support/env';
+import { readFakes, resetFakes, type FakeState } from './support/fakes';
+
+const S = 'study-1';
+const Q = 'deeps-1';
+const QUIZ = `/study/${S}/quiz/${Q}`;
+const CREATE = `/study/${S}/create-quiz`;
+
+const study = {
+    id: S,
+    title: '가짜 알고리즘 스터디',
+    status: 'IN_PROGRESS',
+    startDate: '2020-01-01',
+    endDate: '2099-12-31',
+    currentMemberCount: 2,
+    maxMemberCount: 4,
+    tags: ['fake'],
+    hasPassword: false,
+};
+
+const HOUR = 60 * 60 * 1000;
+
+interface QuizOptions {
+    mine?: boolean;
+    expired?: boolean;
+    hasAnswers?: boolean;
+    /** 지금부터 마감까지(ms). expired보다 우선 */
+    expiresIn?: number;
+    title?: string;
+    id?: string;
+}
+
+/** 문제 응답(가짜). 시간은 테스트 실행 시각 기준이라 브라우저 시계와 같다. */
+function quiz({ mine = false, expired = false, hasAnswers = false, expiresIn, title, id = Q }: QuizOptions = {}) {
+    const now = Date.now();
+    const expiredAt = now + (expiresIn ?? (expired ? -HOUR : 2 * HOUR));
+    return {
+        id,
+        title: title ?? '가짜 문제: 이진 탐색을 설명하세요',
+        description: '<p>가짜 문제 본문</p>',
+        durationSeconds: 3 * 60 * 60,
+        createdAt: new Date(expiredAt - 3 * HOUR).toISOString(),
+        expiredAt: new Date(expiredAt).toISOString(),
+        hint: '가짜 힌트',
+        myAnswerStatus: 'NOT_SUBMITTED',
+        isCreatedByMe: mine,
+        hasAnswers,
+        creator: { nickname: mine ? 'tester' : '가짜출제자' },
+        explanation: '<p>가짜 해설 본문</p>',
+    };
+}
+
+const otherAnswers = [
+    {
+        answerId: 'answer-1',
+        author: { nickname: '다른멤버', image: '' },
+        content: '<p>다른 멤버의 가짜 답변</p>',
+        recommendCount: 0,
+        recommended: false,
+    },
+];
+
+function listItem(q: ReturnType<typeof quiz>) {
+    return {
+        id: q.id,
+        title: q.title,
+        creator: q.creator,
+        createdAt: q.createdAt,
+        expiredAt: q.expiredAt,
+        isSubmitted: false,
+        isCreator: q.isCreatedByMe,
+        submittedCount: 0,
+    };
+}
+
+function fakes(q = quiz(), extra: Partial<FakeState> = {}): Partial<FakeState> {
+    return {
+        redis: { 'token:refresh-e2e': 'access-e2e' },
+        accessTokens: ['access-e2e'],
+        studies: [study],
+        user: {
+            id: 'user-1',
+            nickname: 'tester',
+            image: null,
+            accounts: [{ provider: 'google', email: 'tester@example.com' }],
+            attendance: [],
+        },
+        responses: {
+            [`/studies/${S}`]: { ...study, isHost: false },
+            [`/studies/${S}/preview`]: study,
+            [`/studies/${S}/members`]: [
+                {
+                    id: 'user-1',
+                    nickname: 'tester',
+                    profileImageUrl: '',
+                    isHost: false,
+                    totalLikesReceived: 0,
+                    activityLogs: [],
+                },
+            ],
+            [`/studies/${S}/deeps`]: [listItem(q)],
+            [`/studies/${S}/deeps/${q.id}`]: q,
+            [`/studies/${S}/deeps/${q.id}/answers`]: otherAnswers,
+        },
+        failures: { [`/studies/${S}/deeps/${q.id}/answers/me`]: 404 },
+        ...extra,
+    };
+}
+
+const signIn = (page: Page) =>
+    page.context().addCookies([{ name: 'refresh_token', value: 'refresh-e2e', url: BROWSER_URL }]);
+
+const OLD = /^\/(deepsCreator|deepsDetail)(\/|$)/i;
+
+/** 옛 주소(/deepsCreator, /deepsDetail)로 가는 요청·이동을 기록한다. */
+function watchOld(page: Page) {
+    const seen: string[] = [];
+    const check = (url: string) => {
+        const u = new URL(url);
+        if (u.origin === BROWSER_URL && OLD.test(u.pathname)) seen.push(url);
+    };
+    page.on('request', (r) => check(r.url()));
+    page.on('framenavigated', (f) => {
+        if (f === page.mainFrame()) check(f.url());
+    });
+    return seen;
+}
+
+const titleInput = (page: Page) => page.getByPlaceholder('딥스 제목을 입력해주세요');
+const editButton = (page: Page) => page.getByRole('button', { name: '수정하기', exact: true });
+const exitButton = (page: Page) => page.getByRole('button', { name: '스터디 나가기' });
+
+async function expectQuizScreen(page: Page, title = quiz().title) {
+    await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '딥스 설명', level: 2 })).toBeVisible();
+    await expect(titleInput(page)).toHaveCount(0);
+}
+
+async function expectCreateScreen(page: Page) {
+    await expect(titleInput(page)).toBeVisible();
+    await expect(titleInput(page)).toHaveValue('');
+    await expect(page.getByRole('button', { name: '1 시간', exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder('힌트를 입력해 주세요')).toBeVisible();
+    await expect(page.getByRole('button', { name: '취소', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '확인', exact: true })).toBeVisible();
+}
+
+async function expectEditScreen(page: Page, title = quiz().title) {
+    await expect(titleInput(page)).toBeVisible();
+    await expect(titleInput(page)).toHaveValue(title);
+    await expect(page.getByRole('button', { name: '취소', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '확인', exact: true })).toBeVisible();
+}
+
+test.beforeEach(async () => {
+    await resetFakes(fakes());
+});
+
+// ─────────────────────────────────────────────────────────────
+test.describe('1. /study/{s}/create-quiz에서 출제 화면이 열린다(내용은 기존과 같다)', () => {
+    test('출제 화면 구성', async ({ page }) => {
+        await signIn(page);
+        const res = await page.goto(CREATE);
+        expect(res?.status()).toBe(200);
+        await expect(page).toHaveURL(`${BROWSER_URL}${CREATE}`);
+        await expectCreateScreen(page);
+        await expect(page.getByRole('link', { name: '딥스 생성하기' })).toBeVisible();
+        await expect(page.locator('[contenteditable="true"]')).toHaveCount(2);
+        await expect(page.getByRole('button', { name: '확인', exact: true })).toBeDisabled();
+    });
+    // 포커스 순서·모양이 기존과 같은지는 design-tokens.spec.ts 5절("딥스 생성")이 새 주소로 본다.
+});
+
+// ─────────────────────────────────────────────────────────────
+test.describe('2. /study/{s}/quiz/{q}에서 문제 화면이 열린다(출제자·풀이자, 마감 전·후 분기는 기존과 같다)', () => {
+    test('풀이자, 마감 전: 힌트(보기), 나의 풀이 편집기. 해설·다른 답변·수정하기 없음', async ({ page }) => {
+        await signIn(page);
+        const res = await page.goto(QUIZ);
+        expect(res?.status()).toBe(200);
+        await expectQuizScreen(page);
+        await expect(page.getByRole('heading', { name: '힌트', level: 2 })).toBeVisible();
+        await expect(page.getByRole('button', { name: '보기', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '나의 풀이', level: 2 })).toBeVisible();
+        await expect(page.locator('[contenteditable="true"]')).toHaveCount(1);
+        await expect(page.getByRole('heading', { name: '출제자 설명' })).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: '다른 멤버들의 답변' })).toHaveCount(0);
+        await expect(page.getByText('가짜 해설 본문')).toHaveCount(0);
+        await expect(editButton(page)).toHaveCount(0);
+    });
+
+    test('풀이자, 마감 후: 출제자 설명(해설)과 다른 멤버들의 답변이 보이고 편집기는 없다', async ({ page }) => {
+        await resetFakes(fakes(quiz({ expired: true })));
+        await signIn(page);
+        await page.goto(QUIZ);
+        await expectQuizScreen(page);
+        await expect(page.getByRole('heading', { name: '출제자 설명', level: 2 })).toBeVisible();
+        await expect(page.getByText('가짜 해설 본문')).toBeVisible();
+        await expect(page.getByRole('heading', { name: '다른 멤버들의 답변', level: 2 })).toBeVisible();
+        await expect(page.getByText('다른 멤버의 가짜 답변')).toBeVisible();
+        await expect(page.getByRole('heading', { name: '나의 답변', level: 2 })).toBeVisible();
+        await expect(page.locator('[contenteditable="true"]')).toHaveCount(0);
+        await expect(editButton(page)).toHaveCount(0);
+    });
+
+    test('출제자, 마감 전·답변 없음: 출제자 설명, 다른 멤버들의 답변, 수정하기', async ({ page }) => {
+        await resetFakes(fakes(quiz({ mine: true })));
+        await signIn(page);
+        await page.goto(QUIZ);
+        await expectQuizScreen(page);
+        await expect(page.getByRole('heading', { name: '출제자 설명', level: 2 })).toBeVisible();
+        await expect(page.getByText('가짜 해설 본문')).toBeVisible();
+        await expect(page.getByRole('heading', { name: '다른 멤버들의 답변', level: 2 })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '나의 풀이' })).toHaveCount(0);
+        await expect(editButton(page)).toBeVisible();
+    });
+
+    test('출제자, 마감 후: 수정하기 없음', async ({ page }) => {
+        await resetFakes(fakes(quiz({ mine: true, expired: true })));
+        await signIn(page);
+        await page.goto(QUIZ);
+        await expectQuizScreen(page);
+        await expect(page.getByRole('heading', { name: '출제자 설명', level: 2 })).toBeVisible();
+        await expect(page.getByText('다른 멤버의 가짜 답변')).toBeVisible();
+        await expect(editButton(page)).toHaveCount(0);
+    });
+
+    test('출제자, 마감 전·답변 있음: 수정하기 없음', async ({ page }) => {
+        await resetFakes(fakes(quiz({ mine: true, hasAnswers: true })));
+        await signIn(page);
+        await page.goto(QUIZ);
+        await expectQuizScreen(page);
+        await expect(page.getByRole('heading', { name: '출제자 설명', level: 2 })).toBeVisible();
+        await expect(editButton(page)).toHaveCount(0);
+    });
+
+    test('출제자가 보는 중에 마감되면 새로고침 없이 수정하기가 사라진다', async ({ page }) => {
+        await resetFakes(fakes(quiz({ mine: true, expiresIn: 5_000 })));
+        await signIn(page);
+        await page.goto(QUIZ);
+        await expectQuizScreen(page);
+        await expect(editButton(page)).toBeVisible();
+        await expect(editButton(page)).toHaveCount(0, { timeout: 15_000 });
+    });
+    // 포커스 순서·모양이 기존과 같은지는 design-tokens.spec.ts 5절("딥스 풀이")이 새 주소로 본다.
+});
+
+// ─────────────────────────────────────────────────────────────
+test.describe('3. 수정하기는 같은 주소에서 수정 화면으로 바뀌고, 저장·취소하면 같은 주소의 문제 화면이다', () => {
+    const mine = quiz({ mine: true });
+
+    async function openEdit(page: Page, search = '') {
+        await resetFakes(fakes(mine));
+        await signIn(page);
+        await page.goto(QUIZ + search);
+        await expectQuizScreen(page);
+        const before = page.url();
+        await editButton(page).click();
+        await expectEditScreen(page);
+        expect(page.url(), '수정 화면으로 바뀌어도 주소는 그대로').toBe(before);
+        return before;
+    }
+
+    test('수정 화면: 주소 그대로, 기존 값이 채워지고 스터디 나가기 없음', async ({ page }) => {
+        const old = watchOld(page);
+        await openEdit(page);
+        await expect(exitButton(page)).toHaveCount(0);
+        expect(old).toEqual([]);
+    });
+
+    test('취소하면 같은 주소의 문제 화면', async ({ page }) => {
+        const old = watchOld(page);
+        const url = await openEdit(page);
+        await page.getByRole('button', { name: '취소', exact: true }).click();
+        await expectQuizScreen(page);
+        expect(page.url()).toBe(url);
+        await expect(editButton(page)).toBeVisible();
+        expect(old).toEqual([]);
+        const { calls } = await readFakes();
+        expect(calls.filter((c) => c.method === 'PATCH')).toEqual([]);
+    });
+
+    test('수정 화면 머리의 뒤로 가기도 같은 주소의 문제 화면', async ({ page }) => {
+        const old = watchOld(page);
+        const url = await openEdit(page);
+        // 기존 수정 화면 머리: 왼쪽 화살표 + "딥스 수정하기" 링크
+        await page.locator('header a').first().click();
+        await expectQuizScreen(page);
+        expect(page.url()).toBe(url);
+        expect(old).toEqual([]);
+    });
+
+    test('저장하면 PATCH 후 같은 주소의 문제 화면에 바뀐 내용이 보인다', async ({ page }) => {
+        const old = watchOld(page);
+        const url = await openEdit(page);
+        const newTitle = '가짜 문제: 수정한 제목';
+        await titleInput(page).fill(newTitle);
+        // 저장 뒤 백엔드가 돌려줄 문제를 바꿔 둔다(호출 기록도 여기서 비운다).
+        const saved = { ...mine, title: newTitle };
+        await resetFakes(
+            fakes(saved, { mutations: { [`PATCH /studies/${S}/deeps/${Q}`]: { id: Q } } }),
+        );
+        await page.getByRole('button', { name: '확인', exact: true }).click();
+        await expectQuizScreen(page, newTitle);
+        expect(page.url()).toBe(url);
+        expect(old).toEqual([]);
+        const { calls } = await readFakes();
+        const patches = calls.filter((c) => c.method === 'PATCH');
+        expect(patches.map((c) => c.path)).toEqual([`/studies/${S}/deeps/${Q}`]);
+        expect((patches[0].body as { title: string }).title).toBe(newTitle);
+    });
+
+    test('쿼리가 있는 주소에서도 주소는 그대로', async ({ page }) => {
+        const url = await openEdit(page, '?from=link&a=1');
+        await page.getByRole('button', { name: '취소', exact: true }).click();
+        await expectQuizScreen(page);
+        expect(page.url()).toBe(url);
+    });
+});
+
+// ─────────────────────────────────────────────────────────────
+test.describe('3-1. 기존 수정 가능 규칙(답변 있음·마감·남의 문제면 수정 불가)이 유지된다', () => {
+    for (const [name, options] of [
+        ['답변 있음', { mine: true, hasAnswers: true }],
+        ['마감', { mine: true, expired: true }],
+        ['남의 문제', { mine: false }],
+    ] as const) {
+        test(`${name}: 새 주소와 옛 수정 주소 어디서도 수정 폼이 열리지 않는다`, async ({ page }) => {
+            await resetFakes(fakes(quiz(options)));
+            await signIn(page);
+            await page.goto(QUIZ);
+            await expectQuizScreen(page);
+            await expect(editButton(page)).toHaveCount(0);
+            await page.goto(`/deepsCreator/${S}/${Q}`);
+            await expectQuizScreen(page);
+            await expect(titleInput(page)).toHaveCount(0);
+            const { calls } = await readFakes();
+            expect(calls.filter((c) => c.method === 'PATCH')).toEqual([]);
+        });
+    }
+
+    test('화면을 연 뒤 답변이 생겼으면 수정하기를 눌러도 수정 폼이 열리지 않는다', async ({ page }) => {
+        await resetFakes(fakes(quiz({ mine: true })));
+        await signIn(page);
+        await page.goto(QUIZ);
+        await expectQuizScreen(page);
+        await expect(editButton(page)).toBeVisible();
+        await resetFakes(fakes(quiz({ mine: true, hasAnswers: true })));
+        await editButton(page).click();
+        // 기존: 최신 문제를 다시 읽고 "접근 불가" 안내를 띄웠다. 안내 방식은 보지 않고 폼이 열리지 않는 것만 본다.
+        await page.waitForTimeout(1_500);
+        await expect(titleInput(page)).toHaveCount(0);
+        const { calls } = await readFakes();
+        expect(calls.filter((c) => c.method === 'PATCH')).toEqual([]);
+    });
+});
+
+// ─────────────────────────────────────────────────────────────
+test.describe('4. 옛 주소는 쿼리를 그대로 가지고 새 주소로 이동한다', () => {
+    const pairs = [
+        [`/deepsCreator/${S}`, CREATE],
+        [`/deepsCreator/${S}/${Q}`, QUIZ],
+        [`/deepsDetail/${S}/${Q}`, QUIZ],
+        // 다른 ID도 그대로 옮긴다.
+        ['/deepsCreator/study-2', '/study/study-2/create-quiz'],
+        ['/deepsCreator/study-2/deeps-9', '/study/study-2/quiz/deeps-9'],
+        ['/deepsDetail/study-2/deeps-9', '/study/study-2/quiz/deeps-9'],
+    ] as const;
+    const searches = [
+        '',
+        '?a=1',
+        '?a=1&b=2',
+        '?tag=a&tag=b',
+        '?q=a%26b%3Dc&name=%ED%95%9C%EA%B8%80',
+        '?next=%2F%2Fexternal.test',
+    ];
+
+    for (const [from, to] of pairs) {
+        for (const search of searches) {
+            test(`서버 응답: ${from}${search} → ${to}`, async ({ request }) => {
+                const res = await request.get(`${APP_URL}${from}${search}`, {
+                    headers: { Cookie: 'refresh_token=refresh-e2e' },
+                    maxRedirects: 0,
+                });
+                expect(res.status(), '리다이렉트 상태').toBeGreaterThanOrEqual(300);
+                expect(res.status()).toBeLessThan(400);
+                const location = new URL(res.headers().location ?? '', APP_URL);
+                expect(location.pathname).toBe(to);
+                expect([...location.searchParams]).toEqual([...new URLSearchParams(search)]);
+            });
+        }
+    }
+
+    for (const [from, to] of pairs.slice(0, 3)) {
+        for (const search of ['', '?tag=a&tag=b', '?q=a%26b%3Dc&name=%ED%95%9C%EA%B8%80']) {
+            test(`브라우저: ${from}${search} → ${to}`, async ({ page, blockedUrls }) => {
+                await resetFakes(fakes(quiz({ mine: true })));
+                await signIn(page);
+                await page.goto(`${from}${search}`);
+                await expect(page).toHaveURL((url) => url.origin === BROWSER_URL && url.pathname === to);
+                expect([...new URL(page.url()).searchParams]).toEqual([...new URLSearchParams(search)]);
+                if (to === CREATE) await expectCreateScreen(page);
+                else await expectQuizScreen(page);
+                expect(blockedUrls.filter((u) => u.includes('external'))).toEqual([]);
+            });
+        }
+    }
+});
+
+// ─────────────────────────────────────────────────────────────
+test.describe('5. 앱 안의 이동은 옛 주소를 거치지 않는다', () => {
+    test('스터디 페이지 문제 카드 → 문제 화면, 브라우저 뒤로 가기 → 스터디', async ({ page }) => {
+        await signIn(page);
+        const old = watchOld(page);
+        await page.goto(`/study/${S}`);
+        await page.getByText(quiz().title).click();
+        await expect(page).toHaveURL(`${BROWSER_URL}${QUIZ}`);
+        await expectQuizScreen(page);
+        await page.goBack();
+        await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}`);
+        expect(old).toEqual([]);
+    });
+
+    test('스터디 페이지 딥스 만들기 → 출제 화면', async ({ page }) => {
+        await signIn(page);
+        const old = watchOld(page);
+        await page.goto(`/study/${S}`);
+        await page.getByRole('button', { name: '딥스 만들기' }).first().click();
+        await expect(page).toHaveURL(`${BROWSER_URL}${CREATE}`);
+        await expectCreateScreen(page);
+        expect(old).toEqual([]);
+    });
+
+    test('출제 후 새 문제의 문제 화면으로 간다', async ({ page }) => {
+        const created = quiz({ mine: true, id: 'deeps-new', title: '가짜 문제: 새로 낸 문제' });
+        const base = fakes();
+        await resetFakes({
+            ...base,
+            responses: {
+                ...base.responses,
+                [`/studies/${S}/deeps/deeps-new`]: created,
+                [`/studies/${S}/deeps/deeps-new/answers`]: [],
+            },
+            mutations: { [`POST /studies/${S}/deeps`]: { id: 'deeps-new' } },
+        });
+        await signIn(page);
+        const old = watchOld(page);
+        await page.goto(CREATE);
+        await expectCreateScreen(page);
+        await titleInput(page).fill(created.title);
+        const editors = page.locator('[contenteditable="true"]');
+        await editors.nth(0).click();
+        await page.keyboard.type('가짜 본문');
+        await page.getByRole('button', { name: '1 시간', exact: true }).click();
+        await editors.nth(1).click();
+        await page.keyboard.type('가짜 해설');
+        const submit = page.getByRole('button', { name: '확인', exact: true });
+        await expect(submit).toBeEnabled();
+        await submit.click();
+        await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}/quiz/deeps-new`);
+        await expectQuizScreen(page, created.title);
+        expect(old).toEqual([]);
+        const { calls } = await readFakes();
+        expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([`/studies/${S}/deeps`]);
+    });
+
+    test('출제 화면 취소 → 스터디', async ({ page }) => {
+        await signIn(page);
+        const old = watchOld(page);
+        await page.goto(CREATE);
+        await expectCreateScreen(page);
+        await page.getByRole('button', { name: '취소', exact: true }).click();
+        await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}`);
+        expect(old).toEqual([]);
+    });
+
+    test('출제 화면 뒤로 가기(머리 링크) → 스터디', async ({ page }) => {
+        await signIn(page);
+        const old = watchOld(page);
+        await page.goto(CREATE);
+        await expectCreateScreen(page);
+        await page.getByRole('link', { name: '딥스 생성하기' }).click();
+        await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}`);
+        expect(old).toEqual([]);
+    });
+
+    for (const who of ['풀이자', '출제자'] as const) {
+        test(`문제 화면 뒤로 가기(머리 화살표) → 스터디: ${who}`, async ({ page }) => {
+            await resetFakes(fakes(quiz({ mine: who === '출제자' })));
+            await signIn(page);
+            const old = watchOld(page);
+            await page.goto(QUIZ);
+            await expectQuizScreen(page);
+            // 기존 문제 화면 머리의 첫 버튼이 왼쪽 화살표(이름 없음)다.
+            await page.locator('header button').first().click();
+            await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}`);
+            expect(old).toEqual([]);
+        });
+    }
+    // 수정 취소·수정 화면 뒤로 가기는 3절이 같은 기록(watchOld)으로 본다.
+});
+
+// ─────────────────────────────────────────────────────────────
+test.describe('6. 로그인하지 않고 새 주소를 열면 /login', () => {
+    for (const path of [CREATE, QUIZ, `${QUIZ}?a=1`]) {
+        test(path, async ({ page }) => {
+            await page.goto(path);
+            await expect(page).toHaveURL((url) => url.origin === BROWSER_URL && url.pathname === '/login');
+            await expect(titleInput(page)).toHaveCount(0);
+        });
+    }
+});
+
+// ─────────────────────────────────────────────────────────────
+test.describe('7. 없는 주소는 404 화면', () => {
+    const missing = [
+        '/none',
+        '/none/deep',
+        '/study/study-1/none',
+        `/study/${S}/quiz`,
+        `/study/${S}/create-quiz/extra`,
+        `${QUIZ}/extra`,
+    ];
+
+    async function homeTarget(page: Page): Promise<Locator> {
+        const target = page
+            .getByRole('button', { name: '홈으로 돌아가기', exact: true })
+            .or(page.getByRole('link', { name: '홈으로 돌아가기', exact: true }));
+        await expect(target).toHaveCount(1);
+        return target;
+    }
+
+    async function expectNotFound(page: Page) {
+        await expect(page.getByText('404', { exact: true })).toBeVisible();
+        await expect(page.getByText('페이지를 찾을 수 없어요', { exact: true })).toBeVisible();
+        await expect(await homeTarget(page)).toBeVisible();
+        // 헤더·사이드바 없음
+        await expect(page.getByRole('banner')).toHaveCount(0);
+        await expect(page.getByRole('navigation')).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'Deeps', exact: true })).toHaveCount(0);
+    }
+
+    for (const path of missing) {
+        for (const isSignedIn of [true, false]) {
+            const who = isSignedIn ? '로그인' : '비로그인';
+            test(`상태 404와 화면(${who}): ${path}`, async ({ page, request }) => {
+                const res = await request.get(APP_URL + path, {
+                    headers: isSignedIn ? { Cookie: 'refresh_token=refresh-e2e' } : undefined,
+                    maxRedirects: 0,
+                });
+                expect(res.status()).toBe(404);
+
+                if (isSignedIn) await signIn(page);
+                const nav = await page.goto(path);
+                expect(nav?.status()).toBe(404);
+                await expect(page).toHaveURL(`${BROWSER_URL}${path}`);
+                await expectNotFound(page);
+            });
+        }
+    }
+
+    test('로그인 상태에서 "홈으로 돌아가기"를 누르면 /(홈)', async ({ page }) => {
+        await signIn(page);
+        await page.goto('/none');
+        await (await homeTarget(page)).click();
+        await expect(page).toHaveURL(`${BROWSER_URL}/`);
+        await expect(page.getByText(study.title).first()).toBeVisible();
+    });
+
+    test('비로그인에서 "홈으로 돌아가기"를 누르면 /로 간다(이어서 /login)', async ({ page }) => {
+        await page.goto('/none');
+        const toRoot = page.waitForRequest((r) => {
+            const u = new URL(r.url());
+            return u.origin === BROWSER_URL && u.pathname === '/';
+        });
+        await (await homeTarget(page)).click();
+        await toRoot;
+        await expect(page).toHaveURL((url) => url.origin === BROWSER_URL && ['/', '/login'].includes(url.pathname));
+    });
+
+    for (const isSignedIn of [true, false]) {
+        test(`키보드(Tab·Enter)로 "홈으로 돌아가기"를 쓴다(${isSignedIn ? '로그인' : '비로그인'})`, async ({ page }) => {
+            if (isSignedIn) await signIn(page);
+            await page.goto('/none');
+            const target = await homeTarget(page);
+            let reached = false;
+            for (let i = 0; i < 10 && !reached; i++) {
+                await page.keyboard.press('Tab');
+                reached = await target.evaluate((el) => el === document.activeElement);
+            }
+            expect(reached, 'Tab으로 닿는다').toBe(true);
+            const toRoot = page.waitForRequest((r) => {
+                const u = new URL(r.url());
+                return u.origin === BROWSER_URL && u.pathname === '/';
+            });
+            await page.keyboard.press('Enter');
+            await toRoot;
+            if (isSignedIn) await expect(page).toHaveURL(`${BROWSER_URL}/`);
+        });
+    }
+
+    for (const width of [320, 360, 768, 1280]) {
+        test(`${width}px에서 가로 스크롤이 없다`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 800 });
+            await page.goto('/none');
+            await expectNotFound(page);
+            const m = await page.evaluate(() => ({
+                doc: document.documentElement.scrollWidth,
+                body: document.body.scrollWidth,
+            }));
+            expect(m.doc, '문서 scrollWidth').toBeLessThanOrEqual(width);
+            expect(m.body, 'body scrollWidth').toBeLessThanOrEqual(width);
+        });
+    }
+
+    test('의미 토큰 색만 쓰고 main-* 를 쓰지 않는다', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto('/none');
+        await expectNotFound(page);
+        await page.mouse.move(0, 0);
+        const tokens: Record<string, string> = {
+            primary: '#10B981',
+            'primary-strong': '#047857',
+            'primary-hover': '#065F46',
+            'primary-subtle': '#ECFDF5',
+            canvas: '#F8FAFC',
+            surface: '#FFFFFF',
+            inverse: '#0F172A',
+            foreground: '#0F172A',
+            'foreground-muted': '#64748B',
+            border: '#E2E8F0',
+            'border-input': '#64748B',
+            success: '#047857',
+            error: '#DC2626',
+            focus: '#059669',
+        };
+        const rgb = (hex: string) => {
+            const n = parseInt(hex.slice(1), 16);
+            return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+        };
+        const allowed = [...new Set(Object.values(tokens).map(rgb))];
+        const primary = ['primary', 'primary-strong', 'primary-hover'].map((k) => rgb(tokens[k]));
+
+        const used = await page.evaluate(() => {
+            const out: { el: string; prop: string; value: string }[] = [];
+            const classes: string[] = [];
+            const visible = (el: Element) => {
+                const r = el.getBoundingClientRect();
+                const s = getComputedStyle(el);
+                return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0;
+            };
+            for (const el of document.body.querySelectorAll('*')) {
+                if (['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT'].includes(el.tagName)) continue;
+                const cls = el.getAttribute('class') ?? '';
+                if (/(^|[\s:])(?:[a-z-]+-)?main-\d+/.test(cls)) classes.push(cls);
+                if (!visible(el)) continue;
+                const s = getComputedStyle(el);
+                const name = `${el.tagName.toLowerCase()} ${(el.textContent ?? '').trim().slice(0, 20)}`;
+                const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim());
+                if (ownText) out.push({ el: name, prop: 'color', value: s.color });
+                out.push({ el: name, prop: 'background-color', value: s.backgroundColor });
+                for (const side of ['top', 'right', 'bottom', 'left']) {
+                    if (s.getPropertyValue(`border-${side}-style`) !== 'none' && parseFloat(s.getPropertyValue(`border-${side}-width`)) > 0) {
+                        out.push({ el: name, prop: `border-${side}-color`, value: s.getPropertyValue(`border-${side}-color`) });
+                    }
+                }
+            }
+            return { out, classes };
+        });
+        expect(used.classes, 'class에 main-* 가 없다').toEqual([]);
+        const channels = (v: string) => v.match(/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/);
+        const bad = used.out.filter(({ value }) => {
+            const m = channels(value);
+            if (!m) return true;
+            if (m[4] !== undefined && Number(m[4]) === 0) return false; // 투명
+            return !allowed.includes(`${m[1]}, ${m[2]}, ${m[3]}`);
+        });
+        expect(bad, '토큰이 아닌 색').toEqual([]);
+
+        const target = await homeTarget(page);
+        const look = await target.evaluate((el) => {
+            const s = getComputedStyle(el);
+            return [s.backgroundColor, s.color];
+        });
+        const isPrimary = look.some((v) => {
+            const m = channels(v);
+            return m && (m[4] === undefined || Number(m[4]) > 0) && primary.includes(`${m[1]}, ${m[2]}, ${m[3]}`);
+        });
+        expect(isPrimary, `"홈으로 돌아가기"의 배경 또는 글자가 primary 계열: ${look.join(' / ')}`).toBe(true);
+    });
+});
+
+// ─────────────────────────────────────────────────────────────
+test.describe('8. 새 주소의 출제·문제 화면에 "스터디 나가기"가 없다', () => {
+    test('출제 화면', async ({ page }) => {
+        await signIn(page);
+        await page.goto(CREATE);
+        await expectCreateScreen(page);
+        await expect(exitButton(page)).toHaveCount(0);
+        await expect(page.getByText('스터디 나가기')).toHaveCount(0);
+    });
+
+    for (const [name, options] of [
+        ['풀이자 마감 전', {}],
+        ['풀이자 마감 후', { expired: true }],
+        ['출제자 마감 전', { mine: true }],
+        ['출제자 마감 후', { mine: true, expired: true }],
+    ] as const) {
+        test(`문제 화면: ${name}`, async ({ page }) => {
+            await resetFakes(fakes(quiz(options)));
+            await signIn(page);
+            await page.goto(QUIZ);
+            await expectQuizScreen(page);
+            await expect(exitButton(page)).toHaveCount(0);
+            await expect(page.getByText('스터디 나가기')).toHaveCount(0);
+        });
+    }
+    // 수정 화면은 3절에서 본다.
+});

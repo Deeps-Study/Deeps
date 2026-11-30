@@ -25,6 +25,8 @@ const initialState = () => ({
     forcedStatus: null,
     // GET 업무 경로 -> 응답 본문
     responses: {},
+    // 'METHOD 경로'(GET 말고) -> 응답 본문. 없으면 { ok: true }
+    mutations: {},
     // 백엔드 경로 -> 상태 코드 또는 'drop'(연결 끊기). 오류 본문에 요청을 되풀이한다.
     failures: {},
     // Upstash 실패: { commands: ['get'], mode: 'http' | 'command' | 'invalid' | 'drop' }
@@ -66,6 +68,10 @@ function business(call, res) {
     }
     if (call.method === 'GET' && call.path in state.responses) {
         return send(res, 200, state.responses[call.path]);
+    }
+    const mutation = `${call.method} ${call.path}`;
+    if (call.method !== 'GET' && mutation in state.mutations) {
+        return send(res, 200, state.mutations[mutation]);
     }
     if (call.method === 'GET' && call.path === '/users/me') {
         return send(res, 200, state.user ?? {});
