@@ -29,6 +29,8 @@ export interface FakeState {
     forcedStatus: number | null;
     /** GET 업무 경로 -> 응답 본문 */
     responses: Record<string, unknown>;
+    /** 'METHOD 경로'(GET 말고) -> 응답 본문. 없으면 { ok: true } */
+    mutations: Record<string, unknown>;
     failures: Record<string, number | 'drop'>;
     redisFailure: {
         commands: string[];

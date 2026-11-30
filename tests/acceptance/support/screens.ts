@@ -182,12 +182,17 @@ export const editorState: Partial<FakeState> = {
     failures: { '/studies/study-1/deeps/deeps-1/answers/me': 404 },
 };
 
+/**
+ * 이슈 #158 1단계: 출제·문제 화면은 새 주소에서 연다(화면 내용은 기존과 같다).
+ * 포커스 기준값(fixtures/focus-baseline.json)의 "딥스 생성"·"딥스 풀이"는 옛 주소에서 만든 것이므로,
+ * 새 주소에서도 같아야 "화면 내용은 기존과 같다"가 된다.
+ */
 export const editorScreens: Screen[] = [
     {
         name: '딥스 생성',
         open: async (page) => {
             await logIn(page);
-            await page.goto('/deepsCreator/study-1');
+            await page.goto('/study/study-1/create-quiz');
             await expect(page.getByRole('button', { name: 'Write' }).first()).toBeVisible();
         },
     },
@@ -195,7 +200,7 @@ export const editorScreens: Screen[] = [
         name: '딥스 풀이',
         open: async (page) => {
             await logIn(page);
-            await page.goto('/deepsDetail/study-1/deeps-1');
+            await page.goto('/study/study-1/quiz/deeps-1');
             await expect(page.getByRole('button', { name: 'Write' }).first()).toBeVisible();
         },
     },

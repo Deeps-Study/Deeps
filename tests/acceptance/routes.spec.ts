@@ -397,6 +397,7 @@ test.describe('홈 이동은 옛 주소를 거치지 않고 /로 간다', () => 
 });
 
 // PM 변경(화면 확인): 딥스 생성의 뒤로 가기는 홈이 아니라 그 스터디로 간다.
+// 이슈 #158 1단계: 출제 화면은 새 주소(/study/{s}/create-quiz)에서 연다.
 test.describe('딥스 생성 화면의 뒤로 가기는 그 스터디로 간다', () => {
     for (const id of ['study-1', 'study-2']) {
         test(id, async ({ page }) => {
@@ -413,7 +414,7 @@ test.describe('딥스 생성 화면의 뒤로 가기는 그 스터디로 간다'
                 },
             });
             await signIn(page);
-            await page.goto(`/deepsCreator/${id}`);
+            await page.goto(`/study/${id}/create-quiz`);
             await expect(
                 page.getByPlaceholder('딥스 제목을 입력해주세요'),
             ).toBeVisible();
