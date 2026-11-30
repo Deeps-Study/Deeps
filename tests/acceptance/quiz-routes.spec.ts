@@ -18,6 +18,7 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { APP_URL, BROWSER_URL } from './support/env';
 import { readFakes, resetFakes, type FakeState } from './support/fakes';
+import { clickUntilUrl } from './support/hydration';
 
 const S = 'study-1';
 const Q = 'deeps-1';
@@ -430,8 +431,8 @@ test.describe('5. 앱 안의 이동은 옛 주소를 거치지 않는다', () =>
         await signIn(page);
         const old = watchOld(page);
         await page.goto(`/study/${S}`);
-        await page.getByText(quiz().title).click();
-        await expect(page).toHaveURL(`${BROWSER_URL}${QUIZ}`);
+        // 카드는 서버 HTML에 먼저 보이지만 앱 준비 전 클릭은 사라진다(CI). 이동할 때까지 다시 누른다.
+        await clickUntilUrl(page, page.getByText(quiz().title), `${BROWSER_URL}${QUIZ}`);
         await expectQuizScreen(page);
         await page.goBack();
         await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}`);
@@ -442,8 +443,7 @@ test.describe('5. 앱 안의 이동은 옛 주소를 거치지 않는다', () =>
         await signIn(page);
         const old = watchOld(page);
         await page.goto(`/study/${S}`);
-        await page.getByRole('button', { name: '딥스 만들기' }).first().click();
-        await expect(page).toHaveURL(`${BROWSER_URL}${CREATE}`);
+        await clickUntilUrl(page, page.getByRole('button', { name: '딥스 만들기' }).first(), `${BROWSER_URL}${CREATE}`);
         await expectCreateScreen(page);
         expect(old).toEqual([]);
     });
@@ -486,8 +486,7 @@ test.describe('5. 앱 안의 이동은 옛 주소를 거치지 않는다', () =>
         const old = watchOld(page);
         await page.goto(CREATE);
         await expectCreateScreen(page);
-        await page.getByRole('button', { name: '취소', exact: true }).click();
-        await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}`);
+        await clickUntilUrl(page, page.getByRole('button', { name: '취소', exact: true }), `${BROWSER_URL}/study/${S}`);
         expect(old).toEqual([]);
     });
 

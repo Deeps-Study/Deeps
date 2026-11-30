@@ -432,10 +432,11 @@ test.describe('딥스 생성 화면의 뒤로 가기는 그 스터디로 간다'
             await expect(
                 page.getByRole('button', { name: '스터디 링크 복사' }),
             ).toBeVisible();
-            // 홈(/, /home)을 거치지 않는다.
-            expect(
-                visited.map((url) => new URL(url).pathname),
-            ).toEqual(visited.map(() => `/study/${id}`));
+            // 홈(/, /home)을 거치지 않는다. 느린 환경에서는 하이드레이션 때 지금 주소(create-quiz)의
+            // framenavigated가 늦게 한 번 더 올 수 있어, 출발 주소와 도착 주소만 허용한다.
+            const paths = visited.map((url) => new URL(url).pathname);
+            expect(paths.filter((p) => p !== `/study/${id}` && p !== `/study/${id}/create-quiz`)).toEqual([]);
+            expect(paths.at(-1)).toBe(`/study/${id}`);
         });
     }
 });
