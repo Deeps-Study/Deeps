@@ -1427,7 +1427,7 @@ test.describe('14. 경계 사례: 스크롤바 보정의 복구, 쿠키 막힘�
                 expect(parseFloat(padding), `${i}번째 연 동안 여백`).toBeCloseTo(7 + gutter, 0);
                 await page.keyboard.press('Escape');
                 await expect(drawerDialog(page)).toHaveCount(0);
-                expect(await rootStyle(page), `${i}번째 닫은 뒤 html inline 스타일`).toBe(original);
+                await expect.poll(() => rootStyle(page), `${i}번째 닫은 뒤 html inline 스타일`).toBe(original);
             }
         });
     });
@@ -1443,7 +1443,7 @@ test.describe('14. 경계 사례: 스크롤바 보정의 복구, 쿠키 막힘�
             await expect(page).toHaveURL(`${BROWSER_URL}/`);
             await appPages[0].ready(page);
             await expect(drawerDialog(page)).toHaveCount(0);
-            expect(await rootStyle(page), '이동 뒤 html inline 스타일').toBe(original);
+            await expect.poll(() => rootStyle(page), '이동 뒤 html inline 스타일').toBe(original);
         });
     });
 
@@ -1456,7 +1456,8 @@ test.describe('14. 경계 사례: 스크롤바 보정의 복구, 쿠키 막힘�
             await expect(drawerDialog(page)).toHaveCount(1);
             await page.setViewportSize({ width: 1280, height: 400 });
             await expect(drawerDialog(page)).toHaveCount(0);
-            expect(await rootStyle(page), '넓힌 뒤 html inline 스타일').toBe(original);
+            // 서랍이 DOM에서 빠진 뒤 정리 effect가 한 틱 늦게 돌 수 있어 기다려 본다(곧바로 읽으면 10번 중 5번 남아 있음, 2초 안에 지워짐).
+            await expect.poll(() => rootStyle(page), '넓힌 뒤 html inline 스타일').toBe(original);
         });
     });
 
