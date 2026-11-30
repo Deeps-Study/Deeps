@@ -11,10 +11,20 @@ import { preload } from 'react-dom';
 
 interface DeepsFormProps {
     studyId: string;
+    /** 있으면 수정 모드. 수정 화면은 문제 화면과 같은 주소에서 열린다. */
     deepsId?: string;
+    /** 수정 모드에서 저장에 성공하면 부른다(문제 화면으로 돌아간다). */
+    onSaved?: () => void;
+    /** 수정 모드에서 취소하면 부른다(문제 화면으로 돌아간다). */
+    onCancel?: () => void;
 }
 
-export function DeepsForm({ studyId, deepsId }: DeepsFormProps) {
+export function DeepsForm({
+    studyId,
+    deepsId,
+    onSaved,
+    onCancel,
+}: DeepsFormProps) {
     const isEditMode = deepsId !== undefined;
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
@@ -124,8 +134,12 @@ export function DeepsForm({ studyId, deepsId }: DeepsFormProps) {
                 );
                 return;
             }
+            if (isEditMode) {
+                onSaved?.();
+                return;
+            }
             const data: { id: string } = await res.json();
-            router.replace(`/deepsDetail/${studyId}/${data.id}`);
+            router.replace(`/study/${studyId}/quiz/${data.id}`);
         } finally {
             setIsSubmitting(false);
         }
@@ -154,11 +168,9 @@ export function DeepsForm({ studyId, deepsId }: DeepsFormProps) {
                 isSubmitting={isSubmitting}
                 submitError={submitError}
                 onCancel={() =>
-                    router.push(
-                        isEditMode
-                            ? `/deepsDetail/${studyId}/${deepsId}`
-                            : `/study/${studyId}`,
-                    )
+                    isEditMode
+                        ? onCancel?.()
+                        : router.push(`/study/${studyId}`)
                 }
                 onSubmit={handleSubmit}
             />

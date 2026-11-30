@@ -69,7 +69,7 @@ export default function DeepsCard({
 
     return (
         <div
-            onClick={() => router.push(`/deepsDetail/${studyId}/${id}`)}
+            onClick={() => router.push(`/study/${studyId}/quiz/${id}`)}
             className="flex flex-col gap-2 rounded-lg border border-main-20 bg-white px-3 py-3 shadow-sm hover:shadow-mint hover:cursor-pointer transition-all"
         >
             <div className="flex items-center gap-2.5 border-b border-main-20 pb-3">

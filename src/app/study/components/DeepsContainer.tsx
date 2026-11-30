@@ -51,7 +51,7 @@ export default function DeepsContainer({
             return;
         }
         if (studyId) {
-            router.push(`/deepsCreator/${studyId}`);
+            router.push(`/study/${studyId}/create-quiz`);
         }
     };
 
