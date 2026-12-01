@@ -49,6 +49,18 @@
     --color-error: #dc2626;
     --color-focus: #059669;
 
+    /* 개편 2차 추가 토큰(#158 2단계, docs/redesign2-design.md 1장) */
+    --color-primary-border: #d1fae5; /* 연한 대표색 테두리 */
+    --color-primary-soft: #a7f3d0; /* 연한 장식 글자 */
+    --color-foreground-secondary: #475569; /* 본문·보조 버튼 글자 */
+    --color-border-strong: #cbd5e1; /* hover 테두리·장식 아이콘 */
+    --color-surface-muted: #f1f5f9; /* 태그·구분선·옅은 배경 */
+    --color-error-hover: #b91c1c;
+    --color-error-subtle: #fef2f2;
+    --color-hint-subtle: #fffbeb;
+    --color-hint-border: #fde68a;
+    --color-hint-strong: #92400e;
+
     /* 커스텀 이펙트 */
     --shadow-mint: 0 0 10px 0 #cceedd;
     --shadow-green: 0 0 10px 0 #55ae8399;

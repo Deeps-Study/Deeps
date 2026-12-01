@@ -1,0 +1,95 @@
+import cn from 'classnames';
+import type { StudyResponse } from '@/types/study';
+import { LockIcon } from './icons';
+
+/* 홈 카드·상세 모달·참여 모달이 함께 쓰는 작은 조각(docs/redesign2-design.md 2단계). */
+
+/** 'YYYY-MM-DD'(또는 ISO) → 'YYYY. MM. DD' */
+export function formatDate(value: string): string {
+    const [y, m, d] = value.slice(0, 10).split('-');
+    if (!y || !m || !d) return value;
+    return `${y}. ${m}. ${d}`;
+}
+
+export function formatPeriod(study: Pick<StudyResponse, 'startDate' | 'endDate'>) {
+    return `${formatDate(study.startDate)} — ${formatDate(study.endDate)}`;
+}
+
+export const tagClass =
+    'inline-flex items-center gap-1 rounded-lg bg-surface-muted px-2 py-1 text-[11px] font-extrabold text-foreground-muted';
+
+type StatusTone = 'neutral' | 'success';
+
+const toneClass: Record<StatusTone, string> = {
+    neutral: 'bg-surface-muted text-foreground-muted',
+    success: 'bg-primary-subtle text-primary-strong',
+};
+
+export function StatusBadge({
+    tone = 'neutral',
+    children,
+}: {
+    tone?: StatusTone;
+    children: React.ReactNode;
+}) {
+    return (
+        <span
+            className={cn(
+                'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold',
+                toneClass[tone],
+            )}
+        >
+            {children}
+        </span>
+    );
+}
+
+export function PrivateBadge() {
+    return (
+        <StatusBadge>
+            <LockIcon className="size-3" />
+            비공개
+        </StatusBadge>
+    );
+}
+
+/** 상세·참여 모달의 기간·인원 상자 */
+export function StudyFacts({ study }: { study: StudyResponse }) {
+    return (
+        <dl className="mt-6 grid grid-cols-2 gap-4 rounded-2xl bg-canvas p-4 text-sm">
+            <div>
+                <dt className="block text-xs text-foreground-muted">
+                    스터디 기간
+                </dt>
+                <dd className="mt-1 block font-bold">{formatPeriod(study)}</dd>
+            </div>
+            <div>
+                <dt className="block text-xs text-foreground-muted">
+                    참여 인원
+                </dt>
+                <dd className="mt-1 block font-bold">
+                    {study.currentMemberCount}/{study.maxMemberCount}명
+                </dd>
+            </div>
+        </dl>
+    );
+}
+
+export function AllTags({ tags }: { tags: string[] }) {
+    if (tags.length === 0) return null;
+    return (
+        <ul className="mt-4 flex flex-wrap gap-2" aria-label="태그">
+            {tags.map((tag, index) => (
+                <li key={`${tag}-${index}`} className={tagClass}>
+                    #{tag}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+export const primaryButtonClass =
+    'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary-strong px-4 py-2.5 text-sm font-extrabold text-surface shadow-[0_5px_14px_rgb(16_185_129/0.2)] transition hover:bg-primary-hover hover:cursor-pointer disabled:cursor-default disabled:bg-border disabled:text-foreground-muted disabled:shadow-none';
+
+export const secondaryButtonClass =
+    'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-extrabold text-foreground-secondary transition hover:cursor-pointer hover:border-border-strong hover:bg-canvas disabled:cursor-default disabled:bg-canvas disabled:text-foreground-muted';

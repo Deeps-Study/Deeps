@@ -3,14 +3,12 @@
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import StudyCard from './StudyCard';
-import CreateCard from './CreateCard';
 import StudyDetailModal from './StudyDetailModal';
-import StudyJoinModal from '@/components/StudyJoinModal';
-import {
-    useOpenCreateModal,
-    useCreateStudyModal,
-} from '../CreateStudyModalContext';
-import { StudyResponse } from '@/types/study';
+import StudyJoinModal from './StudyJoinModal';
+import { PlusIcon } from './icons';
+import { primaryButtonClass } from './studyParts';
+import { useCreateStudyModal } from '../CreateStudyModalContext';
+import { StudyResponse, mapServerStatusToUI } from '@/types/study';
 import { triggerAlertModal } from '@/utils/alertModalStore';
 
 interface HomeClientProps {
@@ -21,6 +19,32 @@ interface HomeClientProps {
     joinStudyId?: string;
 }
 
+/** 진행 중 섹션에 보이는 최대 카드 수 */
+const MAX_ACTIVE_CARDS = 4;
+
+function SectionHeader({
+    id,
+    title,
+    description,
+}: {
+    id: string;
+    title: string;
+    description?: string;
+}) {
+    return (
+        <div className="mb-4">
+            <h2 id={id} className="text-xl font-black text-foreground">
+                {title}
+            </h2>
+            {description && (
+                <p className="mt-1 text-sm text-foreground-muted">
+                    {description}
+                </p>
+            )}
+        </div>
+    );
+}
+
 export default function HomeClient({
     initialStudies,
     studiesStatus,
@@ -28,8 +52,7 @@ export default function HomeClient({
     previewStatus,
     joinStudyId,
 }: HomeClientProps) {
-    const openCreateModal = useOpenCreateModal();
-    const { setStudyCount } = useCreateStudyModal();
+    const { requestCreate, setStudyCount } = useCreateStudyModal();
     const router = useRouter();
     const pathname = usePathname();
 
@@ -39,8 +62,6 @@ export default function HomeClient({
     const [previewStudy, setPreviewStudy] = useState<StudyResponse | null>(
         initialPreviewStudy,
     );
-
-    const maxStudyCount = 3;
 
     // 1. 내 스터디 조회 에러 모달 핸들링
     useEffect(() => {
@@ -98,58 +119,94 @@ export default function HomeClient({
         }
     }, [joinStudyId, previewStatus]);
 
-    // 3. 모달용 스터디 개수 동기화
+    // 3. 스터디 수 제한 판단용 개수 동기화
     useEffect(() => {
         setStudyCount(initialStudies.length);
     }, [initialStudies.length, setStudyCount]);
 
-    const handleCloseModal = () => {
+    const handleCloseJoin = () => {
         setPreviewStudy(null);
         router.replace(pathname, { scroll: false });
     };
 
-    const handleEnterStudy = (studyId: string) => {
-        router.push(`/study/${studyId}`);
-    };
+    // 날짜 상태는 백엔드 status(기존 방식). 시작 전은 진행 중 섹션에 함께 둔다.
+    const activeStudies = initialStudies
+        .filter((study) => mapServerStatusToUI(study.status) !== 'end')
+        .slice(0, MAX_ACTIVE_CARDS);
+    const endedStudies = initialStudies.filter(
+        (study) => mapServerStatusToUI(study.status) === 'end',
+    );
 
     return (
-        <div className="flex flex-col w-full px-4 sm:px-8">
-            <h1 className="mt-20 text-center text-3xl font-bold text-gray-600">
-                현재 진행중인 스터디를 확인하세요!
-            </h1>
-            <main className="flex h-full flex-wrap items-center justify-center gap-10 py-14">
-                {initialStudies.map((study) => (
-                    <StudyCard
-                        key={study.id}
-                        study={study}
-                        onCardClick={() => setSelectedStudy(study)}
-                        onEnterClick={() => handleEnterStudy(study.id)}
-                    />
-                ))}
+        <div className="mx-auto w-full max-w-[1280px] px-4 py-8 md:px-8 md:py-10">
+            <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                <h1 className="text-3xl font-black tracking-tight text-foreground md:text-[34px]">
+                    오늘도 깊이 공부해볼까요?
+                </h1>
+                <button
+                    type="button"
+                    onClick={requestCreate}
+                    className={`${primaryButtonClass} shrink-0 self-start sm:self-auto`}
+                >
+                    <PlusIcon />
+                    스터디 만들기
+                </button>
+            </div>
 
-                {initialStudies.length < maxStudyCount && (
-                    <CreateCard onCreateClick={openCreateModal} />
-                )}
-            </main>
-
-            <StudyDetailModal
-                isOpen={!!selectedStudy}
-                study={selectedStudy}
-                onClose={() => setSelectedStudy(null)}
-                onEnter={() => {
-                    if (selectedStudy) {
-                        handleEnterStudy(selectedStudy.id);
-                        setSelectedStudy(null);
-                    }
-                }}
-            />
-
-            {previewStudy && (
-                <StudyJoinModal
-                    study={previewStudy}
-                    isOpen={!!joinStudyId}
-                    onClose={handleCloseModal}
+            <section aria-labelledby="home-active-studies">
+                <SectionHeader
+                    id="home-active-studies"
+                    title="진행 중인 스터디"
                 />
+                {activeStudies.length > 0 ? (
+                    <div className="grid gap-4 xl:grid-cols-2">
+                        {activeStudies.map((study) => (
+                            <StudyCard
+                                key={study.id}
+                                study={study}
+                                onOpen={() => setSelectedStudy(study)}
+                            />
+                        ))}
+                    </div>
+                ) : (
+                    studiesStatus === 200 && (
+                        <div className="rounded-2xl border border-dashed border-border p-8 text-center">
+                            <p className="font-bold text-foreground-muted">
+                                진행 중인 스터디가 없어요.
+                            </p>
+                        </div>
+                    )
+                )}
+            </section>
+
+            {endedStudies.length > 0 && (
+                <section aria-labelledby="home-ended-studies" className="mt-10">
+                    <SectionHeader
+                        id="home-ended-studies"
+                        title="종료된 스터디"
+                        description="지난 학습 기록은 계속 확인할 수 있어요."
+                    />
+                    <div className="grid gap-4 xl:grid-cols-2">
+                        {endedStudies.map((study) => (
+                            <StudyCard
+                                key={study.id}
+                                study={study}
+                                onOpen={() => setSelectedStudy(study)}
+                            />
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            {selectedStudy && (
+                <StudyDetailModal
+                    study={selectedStudy}
+                    onClose={() => setSelectedStudy(null)}
+                />
+            )}
+
+            {previewStudy && joinStudyId && (
+                <StudyJoinModal study={previewStudy} onClose={handleCloseJoin} />
             )}
         </div>
     );
