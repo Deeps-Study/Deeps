@@ -20,8 +20,9 @@
 // - 규칙 번호 목록은 보이는 글자에 "01 규칙…02 규칙…" 순서로 있는지로 본다(목록 태그는 정하지 않음). 방장이 아니면 "규칙 수정하기"가 없다.
 // - 규칙 수정: 입력 칸은 모달 안 textbox, 쓰레기통은 이름에 "삭제"가 든 버튼. "다시 열어도 같다"는 모달을 닫았다 열기와 새로고침 뒤 둘 다 본다.
 // - 토스트 "약 2.6초"는 누른 뒤 1.8초에 아직 보이고 4.2초 안에 사라지는 것으로 본다(투명도까지 본다).
-// - 방장 혼자 나가기의 확인 버튼 이름은 PM이 정하므로 "취소"가 아닌 버튼을 누른다. 혼자 나가기도 DELETE /members/me
-//   (백엔드가 마지막 멤버면 스터디를 지움, 2026-12-01 결정)이고, DELETE /studies/:id(스터디 삭제)는 부르지 않는다.
+// - 방장 혼자 나가기의 확인 버튼은 "스터디 종료"다. 혼자 나가기도 DELETE /members/me
+//   (백엔드가 마지막 멤버면 스터디를 지우지 않고 보관, 2026-12-01 결정)이고, DELETE /studies/:id(스터디 삭제)는 부르지 않는다.
+// - 나가기 모달의 제목·본문은 보이는 글자(innerText, 공백 하나로 모음)에 그대로 들어 있는지로 본다(줄바꿈 위치는 정하지 않음).
 // - 진행 중이 아닌 스터디의 "이유 안내"는 시작 전이면 "시작", 종료면 "종료"가 든 글이 보이는 것으로 본다.
 // - "안내 후 홈"은 안내(대화상자 또는 권한·없음 문구)가 보이고, 그 안의 버튼을 누르거나 저절로 홈(/)에 가는 것으로 본다.
 // - 상단 오른쪽 버튼은 1440px에서 제목 글자보다 오른쪽이고 탭 줄보다 위에 있는 것으로 본다.
@@ -72,7 +73,18 @@ const HANDOVER_DESC = '스터디를 나가려면 다른 멤버에게 방장 권�
 const HANDOVER_AGREE = '새로운 방장에게 권한을 위임하고 스터디를 나가는 것에 동의합니다.';
 const HANDOVER_SUBMIT = '권한 위임 및 나가기';
 const LEFT_TOAST = '스터디를 탈퇴했습니다.';
-const LAST_MEMBER = '현재 스터디의 마지막 멤버입니다. 나가실 경우 스터디가 완전히 종료(삭제)됩니다. 계속하시겠습니까?';
+const LAST_MEMBER_TITLE = '스터디를 종료하시겠습니까?';
+const LAST_MEMBER =
+    '현재 스터디의 마지막 멤버입니다. 나가면 스터디가 종료되어 다시 들어올 수 없어요. 지금까지 풀거나 낸 문제는 ‘내 학습’에서 볼 수 있지만, 그 밖의 문제는 확인할 수 없어요. 계속하시겠습니까?';
+const LAST_MEMBER_CONFIRM = '스터디 종료';
+const LEAVE_TITLE = '정말 스터디를 나가시겠습니까?';
+const LEAVE_DESC = '지금까지 풀거나 낸 문제는 ‘내 학습’에 보관되지만, 그 밖의 문제는 더 이상 볼 수 없어요.';
+/** 예전 문구(2026-12-01 이전). 다시 보이면 안 된다. */
+const OLD_LEAVE_TEXTS = [
+    '나가실 경우 스터디가 완전히 종료(삭제)됩니다',
+    '스터디 종료 및 나가기',
+    '나가면 이 스터디의 문제와 답변을 더 이상 볼 수 없어요',
+];
 const BANNER_LEFT = (n: number) => `아직 제출하지 않은 문제가 ${n}개 있어요`;
 const BANNER_LEFT_DESC = '마감 전에 답변을 제출하고 연속 참여를 이어가세요.';
 const BANNER_DONE = '모든 문제를 풀었어요.';
@@ -448,6 +460,16 @@ test.describe('7. 일반 멤버 나가기', () => {
         await expect(dialog.getByRole('radio')).toHaveCount(0);
     });
 
+    test('확인 모달 제목은 "정말 스터디를 나가시겠습니까?", 본문은 \'내 학습\' 보관 안내다', async ({ page }) => {
+        await setup(page, { isHost: false });
+        const dialog = await openLeave(page);
+        await expect.poll(() => visibleText(dialog), '제목').toContain(LEAVE_TITLE);
+        await expect.poll(() => visibleText(dialog), '본문').toContain(LEAVE_DESC);
+        const text = await visibleText(dialog);
+        for (const old of OLD_LEAVE_TEXTS) expect(text, `예전 문구: ${old}`).not.toContain(old);
+        expect(text, '마지막 멤버 안내가 아님').not.toContain('마지막 멤버');
+    });
+
     test('취소하면 닫히고 나가지 않는다', async ({ page }) => {
         await setup(page, { isHost: false });
         const dialog = await openLeave(page);
@@ -471,35 +493,45 @@ test.describe('7. 일반 멤버 나가기', () => {
 
 // ─────────────────────────────────────────────────────────────
 test.describe('8. 방장 혼자 나가기', () => {
-    test('마지막 멤버 확인 모달이 뜨고, 확인하면 홈으로 간다', async ({ page }) => {
-        await setup(page, { isHost: true, memberList: members({ isHost: true, alone: true }) });
-        const dialog = dialogWith(page, LAST_MEMBER);
+    const lastMemberDialog = (page: Page) => dialogWith(page, '마지막 멤버').first();
+
+    async function openLastMember(page: Page) {
+        const dialog = lastMemberDialog(page);
         await expect(async () => {
             if (!(await dialog.isVisible())) await pageButton(page, '나가기').click({ timeout: 3_000 });
             await expect(dialog).toBeVisible({ timeout: 3_000 });
         }).toPass({ timeout: 20_000 });
-        await expect(dialog.getByText(LAST_MEMBER, { exact: true })).toBeVisible();
+        return dialog;
+    }
+
+    test('마지막 멤버 확인 모달: 제목 "스터디를 종료하시겠습니까?", 보관 안내 본문, "스터디 종료" 버튼', async ({ page }) => {
+        await setup(page, { isHost: true, memberList: members({ isHost: true, alone: true }) });
+        const dialog = await openLastMember(page);
+        await expect.poll(() => visibleText(dialog), '제목').toContain(LAST_MEMBER_TITLE);
+        await expect.poll(() => visibleText(dialog), '본문').toContain(LAST_MEMBER);
+        const text = await visibleText(dialog);
+        for (const old of OLD_LEAVE_TEXTS) expect(text, `예전 문구: ${old}`).not.toContain(old);
+        expect(text, '일반 멤버 제목이 아님').not.toContain('나가시겠습니까?');
+        await expect(dialog.getByRole('button', { name: LAST_MEMBER_CONFIRM, exact: true })).toBeVisible();
+        await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeVisible();
         await expect(dialog.getByText(HANDOVER_TITLE)).toHaveCount(0);
         await expect(dialog.getByRole('radio')).toHaveCount(0);
+    });
 
-        const confirm = dialog
-            .getByRole('button')
-            .filter({ visible: true })
-            .filter({ hasNotText: /^\s*(취소|닫기)\s*$/ })
-            .and(dialog.locator(':not([aria-label="닫기"])'));
-        await expect(confirm).toHaveCount(1);
-        await confirm.click();
+    test('"스터디 종료"를 누르면 DELETE /members/me만 부르고 홈으로 가 토스트가 보인다', async ({ page }) => {
+        await setup(page, { isHost: true, memberList: members({ isHost: true, alone: true }) });
+        const dialog = await openLastMember(page);
+        await dialog.getByRole('button', { name: LAST_MEMBER_CONFIRM, exact: true }).click();
         await expectHome(page);
-        expect((await deletes()).map((c) => c.path)).toEqual([`/studies/${S}/members/me`]);
+        await expect(page.getByText(LEFT_TOAST, { exact: true })).toBeVisible();
+        const calls = await deletes();
+        expect(calls.map((c) => c.path), 'DELETE /studies/:id는 부르지 않는다').toEqual([`/studies/${S}/members/me`]);
+        expect((calls[0].body as { nextHostId?: unknown } | null)?.nextHostId ?? null, '위임 대상 없음').toBeNull();
     });
 
     test('취소하면 닫히고 나가지 않는다', async ({ page }) => {
         await setup(page, { isHost: true, memberList: members({ isHost: true, alone: true }) });
-        const dialog = dialogWith(page, LAST_MEMBER);
-        await expect(async () => {
-            if (!(await dialog.isVisible())) await pageButton(page, '나가기').click({ timeout: 3_000 });
-            await expect(dialog).toBeVisible({ timeout: 3_000 });
-        }).toPass({ timeout: 20_000 });
+        const dialog = await openLastMember(page);
         await dialog.getByRole('button', { name: '취소', exact: true }).click();
         await expect(dialog).toHaveCount(0);
         expect(await deletes()).toEqual([]);
