@@ -6,9 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import cn from 'classnames';
 import type { StudyResponse, StudyMemberResponse } from '@/types/study';
 import type { DeepsItemResponse } from '@/types/deeps';
-import StudyFormModal from '@/components/StudyFormModal';
 import { LockIcon } from '@/components/icons';
-import { secondaryButtonClass } from '@/components/studyParts';
 import { useNow } from '@/hooks/useNow';
 import { triggerAlertModal } from '@/utils/alertModalStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
@@ -17,11 +15,12 @@ import StudyHeader from './StudyHeader';
 import RulesModal from './RulesModal';
 import ExitStudyModal from './ExitStudyModal';
 import StudyRanking from './StudyRanking';
+import StudySettings, { type StudyInfoChanges } from './StudySettings';
+import StudyMembers from './StudyMembers';
 import {
     OngoingQuizzes,
     PastQuizzes,
     SubmissionBanner,
-    cardClass,
 } from './StudyQuizzes';
 
 interface StudyClientProps {
@@ -29,6 +28,8 @@ interface StudyClientProps {
     initialStudyDetail: StudyResponse | null;
     detailStatus: number;
     initialMembers: StudyMemberResponse[];
+    /** 멤버 목록을 불러오지 못했는지(설정 탭 멤버 관리에 안내) */
+    membersFailed?: boolean;
     initialDeepsList: DeepsItemResponse[];
 }
 
@@ -49,6 +50,7 @@ export default function StudyClient({
     initialStudyDetail,
     detailStatus,
     initialMembers,
+    membersFailed = false,
     initialDeepsList,
 }: StudyClientProps) {
     const router = useRouter();
@@ -58,11 +60,10 @@ export default function StudyClient({
     const [studyDetail, setStudyDetail] = useState<StudyResponse | null>(
         initialStudyDetail,
     );
-    const members = initialMembers;
+    const [members, setMembers] =
+        useState<StudyMemberResponse[]>(initialMembers);
     const deepsList = initialDeepsList;
-    const [modal, setModal] = useState<'rules' | 'exit' | 'edit' | null>(
-        null,
-    );
+    const [modal, setModal] = useState<'rules' | 'exit' | null>(null);
 
     // 나간 뒤 홈 화면이 그려질 때(이 화면이 사라질 때) 토스트를 띄운다.
     // 이동 전에 띄우면 느린 환경에서 홈이 뜨기 전에 사라질 수 있다.
@@ -180,6 +181,72 @@ export default function StudyClient({
         router.push('/');
     };
 
+    /** 설정 탭 요청. 401이면 세션 만료 처리, 실패하면 보일 문구를 던진다. */
+    const send = async (
+        url: string,
+        init: RequestInit,
+        fallback: string,
+    ): Promise<Response> => {
+        const res = await fetch(url, {
+            ...init,
+            headers: { 'Content-Type': 'application/json' },
+        });
+        if (res.status === 401) {
+            triggerSessionExpired();
+            throw new Error('로그인이 필요해요.');
+        }
+        if (!res.ok) throw new Error(await failureMessage(res, fallback));
+        return res;
+    };
+
+    const saveInfo = async (changes: StudyInfoChanges) => {
+        await send(
+            `/api/studies/${studyId}`,
+            { method: 'PATCH', body: JSON.stringify(changes) },
+            '스터디 정보를 수정하지 못했어요. 잠시 후 다시 시도해 주세요.',
+        );
+        setStudyDetail((prev) => (prev ? { ...prev, ...changes } : prev));
+        triggerToast('변경사항을 저장했어요.');
+    };
+
+    const delegateHost = async (member: StudyMemberResponse) => {
+        await send(
+            `/api/studies/${studyId}/host`,
+            { method: 'PATCH', body: JSON.stringify({ nextHostId: member.id }) },
+            '방장 권한을 위임하지 못했어요. 잠시 후 다시 시도해 주세요.',
+        );
+        // 이제 방장이 아니므로 설정 탭이 사라지고 개요로 간다.
+        setStudyDetail((prev) =>
+            prev ? { ...prev, isHost: false, hostId: member.id } : prev,
+        );
+        setMembers((prev) =>
+            prev.map((m) => ({ ...m, isHost: m.id === member.id })),
+        );
+        router.replace(`/study/${studyId}`, { scroll: false });
+        triggerToast('방장 권한을 위임했어요.');
+    };
+
+    const kickMember = async (member: StudyMemberResponse) => {
+        await send(
+            `/api/studies/${studyId}/members/${encodeURIComponent(member.id)}`,
+            { method: 'DELETE' },
+            '멤버를 내보내지 못했어요. 잠시 후 다시 시도해 주세요.',
+        );
+        setMembers((prev) => prev.filter((m) => m.id !== member.id));
+        setStudyDetail((prev) =>
+            prev
+                ? {
+                      ...prev,
+                      currentMemberCount: Math.max(
+                          1,
+                          prev.currentMemberCount - 1,
+                      ),
+                  }
+                : prev,
+        );
+        triggerToast(`${member.nickname}님을 내보냈어요.`);
+    };
+
     const tabHref = (name: Tab) =>
         name === '개요'
             ? `/study/${studyId}`
@@ -254,25 +321,19 @@ export default function StudyClient({
                         </div>
                     )}
                     {tab === '설정' && (
-                        // 설정 탭 내용은 4단계에서 바꾼다. 지금은 기존 정보 수정만 둔다.
-                        <section className={cn(cardClass, 'p-6')}>
-                            <h2 className="text-lg font-black text-foreground-strong">
-                                스터디 정보
-                            </h2>
-                            {studyDetail.status === 'ENDED' ? (
-                                <p className="mt-1 text-xs text-foreground-muted">
-                                    종료된 스터디는 정보를 수정할 수 없어요.
-                                </p>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => setModal('edit')}
-                                    className={cn(secondaryButtonClass, 'mt-4')}
-                                >
-                                    정보 수정
-                                </button>
-                            )}
-                        </section>
+                        <div className="space-y-5">
+                            <StudySettings
+                                study={studyDetail}
+                                onSave={saveInfo}
+                            />
+                            <StudyMembers
+                                members={members}
+                                hostId={studyDetail.hostId}
+                                loadFailed={membersFailed}
+                                onDelegate={delegateHost}
+                                onKick={kickMember}
+                            />
+                        </div>
                     )}
                 </div>
                 <aside className="space-y-4">
@@ -296,23 +357,6 @@ export default function StudyClient({
                     candidates={candidates}
                     onClose={() => setModal(null)}
                     onConfirm={exitStudy}
-                />
-            )}
-
-            {isHost && (
-                <StudyFormModal
-                    isOpen={modal === 'edit'}
-                    mode="edit"
-                    initialData={studyDetail}
-                    onClose={() => setModal(null)}
-                    onSuccess={(updatedFields) => {
-                        if (updatedFields) {
-                            setStudyDetail((prev) =>
-                                prev ? { ...prev, ...updatedFields } : null,
-                            );
-                        }
-                        router.refresh();
-                    }}
                 />
             )}
         </div>

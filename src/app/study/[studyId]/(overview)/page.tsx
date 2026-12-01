@@ -36,6 +36,7 @@ export default async function DeepStudyPage({ params }: DeepStudyPageProps) {
     let studyDetail: StudyResponse | null = null;
     let detailStatus = 200;
     let members: StudyMemberResponse[] = [];
+    let membersFailed = false;
     let deepsList: DeepsItemResponse[] = [];
 
     // 2. 백엔드 데이터 병렬 패칭 (Promise.all)
@@ -48,6 +49,7 @@ export default async function DeepStudyPage({ params }: DeepStudyPageProps) {
                 >(`/studies/${studyId}/members`, authHeader)
                 .catch((err) => {
                     console.error('SSR members 패칭 에러:', errorSummary(err));
+                    membersFailed = true;
                     return { data: [] as StudyMemberResponse[] };
                 }),
             api
@@ -79,6 +81,7 @@ export default async function DeepStudyPage({ params }: DeepStudyPageProps) {
                 initialStudyDetail={studyDetail}
                 detailStatus={detailStatus}
                 initialMembers={members}
+                membersFailed={membersFailed}
                 initialDeepsList={deepsList}
             />
         </Suspense>

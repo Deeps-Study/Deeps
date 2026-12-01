@@ -7,6 +7,14 @@ interface CalendarProps {
     endDate: string;
     onDateSelect: (startDate: string, endDate: string) => void;
     onClose?: () => void;
+    /** 처음 보일 달('YYYY-MM-DD'). 없으면 이번 달(만들기). 설정에서는 고치는 날짜의 달을 연다. */
+    initialMonth?: string;
+}
+
+/** 'YYYY-MM-DD' → 그 달 1일. 형식이 아니면 이번 달 */
+function monthOf(value?: string) {
+    const [y, m] = (value ?? '').split('-').map(Number);
+    return y && m ? new Date(y, m - 1, 1) : new Date();
 }
 
 export default function Calendar({
@@ -14,9 +22,12 @@ export default function Calendar({
     endDate,
     onDateSelect,
     onClose,
+    initialMonth,
 }: CalendarProps) {
     const today = new Date();
-    const [calendarMonth, setCalendarMonth] = useState(new Date());
+    const [calendarMonth, setCalendarMonth] = useState(() =>
+        monthOf(initialMonth),
+    );
     const weekDays = ['일', '월', '화', '수', '목', '금', '토'];
 
     // 오늘 날짜 구하기 (과거 날짜 차단용)
