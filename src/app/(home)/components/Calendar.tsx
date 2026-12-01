@@ -31,8 +31,16 @@ export default function Calendar({
         (calendarMonth.getFullYear() === today.getFullYear() &&
             calendarMonth.getMonth() <= today.getMonth());
 
+    // 앞뒤 달 칸(0월·13월)도 실제 날짜로 맞춘다(1월의 지난달은 전년도 12월).
     const formatDateValue = (year: number, month: number, day: number) => {
-        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const date = new Date(year, month - 1, day);
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    };
+
+    // 날짜 버튼 이름: "2030년 3월 16일"
+    const dateLabel = (value: string) => {
+        const [y, m, d] = value.split('-').map(Number);
+        return `${y}년 ${m}월 ${d}일`;
     };
 
     // 일수 계산 (달력 격자에 숫자 넣기 용)
@@ -125,7 +133,7 @@ export default function Calendar({
     const calendarDays = getCalendarDays(calendarMonth);
 
     return (
-        <div className="w-full mt-1 rounded-2xl border border-main-20 bg-white p-3.5 shadow-sm animate-in fade-in slide-in-from-top-2 duration-200">
+        <div className="mt-2 w-full rounded-2xl border border-border bg-surface p-3.5 shadow-sm">
             {/* 헤더 제어 영역 */}
             <div className="flex items-center justify-between pb-2.5 px-1">
                 <button
@@ -140,11 +148,12 @@ export default function Calendar({
                             ),
                         )
                     }
-                    className="text-xl font-bold text-main-30 hover:opacity-70 transition-opacity cursor-pointer px-2 disabled:text-gray-200 disabled:pointer-events-none"
+                    aria-label="이전 달"
+                    className="cursor-pointer rounded-lg px-2 text-xl font-bold text-primary-strong hover:bg-surface-muted disabled:pointer-events-none disabled:text-border"
                 >
                     ‹
                 </button>
-                <span className="text-sm font-bold text-gray-700">
+                <span className="text-sm font-bold text-foreground" aria-live="polite">
                     {calendarMonth.getFullYear()}년{' '}
                     {calendarMonth.getMonth() + 1}월
                 </span>
@@ -159,22 +168,23 @@ export default function Calendar({
                             ),
                         )
                     }
-                    className="text-xl font-bold text-main-30 hover:opacity-70 transition-opacity cursor-pointer px-2"
+                    aria-label="다음 달"
+                    className="cursor-pointer rounded-lg px-2 text-xl font-bold text-primary-strong hover:bg-surface-muted"
                 >
                     ›
                 </button>
             </div>
 
             {/* 요일 열 */}
-            <div className="grid grid-cols-7 gap-y-1.5 pb-1.5 text-center text-xs font-semibold text-gray-400">
+            <div className="grid grid-cols-7 gap-y-1.5 pb-1.5 text-center text-xs font-semibold text-foreground-muted">
                 {weekDays.map((day) => (
                     <span
                         key={day}
                         className={
                             day === '일'
-                                ? 'text-red-100'
+                                ? 'text-error'
                                 : day === '토'
-                                  ? 'text-main-100'
+                                  ? 'text-primary-strong'
                                   : ''
                         }
                     >
@@ -213,31 +223,33 @@ export default function Calendar({
                             key={`day-${index}`}
                             className={`relative flex items-center justify-center w-full h-8 ${
                                 // 기본적으로 선택 범위 안이면 배경색을 채웁니다.
-                                isInRange ? 'bg-main-10' : ''
+                                isInRange ? 'bg-primary-subtle' : ''
                             } ${
                                 // 시작일이거나, 범위 내에 있으면서 일요일(줄의 시작)이면 왼쪽을 둥글게 깎습니다.
                                 isStartDate || (isInRange && isRowLeftEnd)
-                                    ? 'bg-main-10 rounded-l-full'
+                                    ? 'bg-primary-subtle rounded-l-full'
                                     : ''
                             } ${
                                 // 종료일이거나, 범위 내에 있으면서 토요일(줄의 끝)이면 오른쪽을 둥글게 깎습니다.
                                 isEndDate || (isInRange && isRowRightEnd)
-                                    ? 'bg-main-10 rounded-r-full'
+                                    ? 'bg-primary-subtle rounded-r-full'
                                     : ''
                             }`}
                         >
                             <button
                                 type="button"
                                 disabled={isPast}
+                                aria-label={dateLabel(currentStr)}
+                                aria-pressed={isStartDate || isEndDate}
                                 onClick={() => handleDayClick(dayObj)}
                                 className={`h-8 w-8 rounded-full text-xs font-medium transition-all ${
                                     isStartDate || isEndDate
-                                        ? 'bg-main-30 text-white font-bold z-10 shadow-sm'
+                                        ? 'bg-primary-strong text-surface font-bold z-10 shadow-sm'
                                         : isPast
-                                          ? 'text-gray-200 cursor-not-allowed'
+                                          ? 'text-border-strong cursor-not-allowed'
                                           : isCurrentMonth
-                                            ? 'text-gray-600 hover:bg-main-10 cursor-pointer'
-                                            : 'text-gray-300 hover:bg-main-10 cursor-pointer'
+                                            ? 'text-foreground hover:bg-primary-subtle cursor-pointer'
+                                            : 'text-foreground-muted hover:bg-primary-subtle cursor-pointer'
                                 }`}
                             >
                                 {dayObj.date}

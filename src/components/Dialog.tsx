@@ -1,0 +1,107 @@
+'use client';
+
+import { useEffect, useRef, type ReactNode } from 'react';
+import cn from 'classnames';
+
+/*
+ * 개편 2차 모달 틀(docs/redesign2-design.md "Modal").
+ * - role="dialog" aria-modal, 제목은 aria-labelledby로 연결한다.
+ * - 열리면 첫 입력칸(없으면 첫 버튼)으로 포커스, Tab은 모달 안에서 돈다, Esc로 닫는다.
+ * - 닫히면 연 요소로 포커스를 돌려준다.
+ * - 바깥(배경막) 클릭으로 닫을지는 closeOnBackdrop으로 정한다(만들기 모달은 닫지 않는다).
+ * 기존 Modal.tsx는 다른 화면을 옮길 때까지 그대로 둔다.
+ */
+
+const FOCUSABLE =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+interface DialogProps {
+    labelledBy: string;
+    onClose: () => void;
+    closeOnBackdrop?: boolean;
+    className?: string;
+    children: ReactNode;
+}
+
+export default function Dialog({
+    labelledBy,
+    onClose,
+    closeOnBackdrop = true,
+    className,
+    children,
+}: DialogProps) {
+    const panelRef = useRef<HTMLDivElement>(null);
+    const onCloseRef = useRef(onClose);
+
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    }, [onClose]);
+
+    useEffect(() => {
+        const opener =
+            document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+        const panel = panelRef.current;
+        const first =
+            panel?.querySelector<HTMLElement>(
+                'input:not([disabled]):not([type="hidden"]), textarea:not([disabled])',
+            ) ?? panel?.querySelector<HTMLElement>(FOCUSABLE);
+        (first ?? panel)?.focus();
+
+        return () => {
+            if (opener?.isConnected) opener.focus();
+        };
+    }, []);
+
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        if (event.key === 'Escape') {
+            event.stopPropagation();
+            onCloseRef.current();
+            return;
+        }
+        if (event.key !== 'Tab' || !panelRef.current) return;
+        const items = [
+            ...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+        ].filter((el) => el.offsetParent !== null);
+        if (items.length === 0) {
+            event.preventDefault();
+            return;
+        }
+        const firstItem = items[0];
+        const lastItem = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === firstItem) {
+            event.preventDefault();
+            lastItem.focus();
+        } else if (!event.shiftKey && document.activeElement === lastItem) {
+            event.preventDefault();
+            firstItem.focus();
+        }
+    };
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-inverse/35 p-4 backdrop-blur-[2px]"
+            onMouseDown={(event) => {
+                if (closeOnBackdrop && event.target === event.currentTarget) {
+                    onCloseRef.current();
+                }
+            }}
+        >
+            <div
+                ref={panelRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={labelledBy}
+                tabIndex={-1}
+                onKeyDown={handleKeyDown}
+                className={cn(
+                    'max-h-[92vh] w-full overflow-y-auto rounded-[28px] bg-surface p-6 text-foreground shadow-2xl outline-none',
+                    className,
+                )}
+            >
+                {children}
+            </div>
+        </div>
+    );
+}

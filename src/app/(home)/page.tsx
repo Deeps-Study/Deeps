@@ -80,7 +80,7 @@ export default async function HomePage({ searchParams }: PageProps) {
         <Suspense
             fallback={
                 <div className="flex flex-1 items-center justify-center">
-                    <p className="text-gray-600 font-medium">로딩 중...</p>
+                    <p className="font-medium text-foreground-muted">로딩 중...</p>
                 </div>
             }
         >

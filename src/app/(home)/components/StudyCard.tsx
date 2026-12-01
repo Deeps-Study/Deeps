@@ -1,81 +1,108 @@
 'use client';
 
-import RoundButton from '@/components/RoundButton';
-import Tag from '@/components/Tag';
-import Icon from '@/ui/Icon/Icon';
+import Link from 'next/link';
+import cn from 'classnames';
 import { StudyResponse, mapServerStatusToUI } from '@/types/study';
+import { ArrowRightIcon, CalendarDaysIcon, UsersIcon } from './icons';
+import { PrivateBadge, StatusBadge, formatPeriod, tagClass } from './studyParts';
+
+const MAX_VISIBLE_TAGS = 3;
 
 interface StudyCardProps {
     study: StudyResponse;
-    onCardClick: () => void;
-    onEnterClick: () => void;
+    onOpen: () => void;
 }
 
-function StudyCard({ study, onCardClick, onEnterClick }: StudyCardProps) {
+/*
+ * 홈 스터디 카드(Figma 원본 article.card).
+ * 카드 어디를 눌러도 상세 모달이 열린다. 키보드는 제목 버튼으로 연다.
+ * 우측 상단 화살표는 모달 없이 스터디 페이지로 가는 링크다.
+ */
+function StudyCard({ study, onOpen }: StudyCardProps) {
     const uiStatus = mapServerStatusToUI(study.status);
-
-    const statusConfig = {
-        before: { text: '시작전', icon: '🌱', tagElement: <Tag>시작전</Tag> },
-        ing: {
-            text: '진행중',
-            icon: '🍀',
-            tagElement: <Tag className="bg-main-20 border-main-60">진행중</Tag>,
-        },
-        end: {
-            text: '종료됨',
-            icon: '🥀',
-            tagElement: <Tag className="bg-main-60 text-white">종료됨</Tag>,
-        },
-    };
+    const isEnded = uiStatus === 'end';
+    const visibleTags = study.tags.slice(0, MAX_VISIBLE_TAGS);
+    const restTags = study.tags.slice(MAX_VISIBLE_TAGS);
 
     return (
-        <div
-            onClick={onCardClick}
-            className="w-60 h-96 flex flex-col justify-between rounded-[30px] shadow-mint bg-white border border-main-20 hover:cursor-pointer hover:shadow-green"
+        <article
+            onClick={onOpen}
+            className={cn(
+                'group relative cursor-pointer rounded-2xl border border-border/80 p-6 shadow-[0_1px_2px_rgb(15_23_42/0.02)] transition hover:border-border-strong/80',
+                isEnded ? 'bg-canvas/70' : 'bg-surface',
+            )}
         >
-            <header className="w-full h-11 flex justify-between items-center px-6 pt-3 shrink-0">
-                {statusConfig[uiStatus].tagElement}
-                <div className="flex gap-2 text-xs font-medium text-main-200">
-                    <Icon
-                        name="users"
-                        className="w-3.5 h-3.5 stroke-main-200 stroke-2"
-                    />
-                    {study.currentMemberCount}명 참여
+            <div className="flex items-start justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-2">
+                    <h3 className="min-w-0 text-lg font-black break-words text-foreground">
+                        <button
+                            type="button"
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                onOpen();
+                            }}
+                            className="text-left hover:cursor-pointer"
+                        >
+                            {study.title}
+                        </button>
+                    </h3>
+                    {uiStatus === 'before' && (
+                        <StatusBadge tone="success">시작 전</StatusBadge>
+                    )}
+                    {isEnded && <StatusBadge>종료됨</StatusBadge>}
+                    {study.hasPassword && <PrivateBadge />}
                 </div>
-            </header>
+                <Link
+                    href={`/study/${study.id}`}
+                    aria-label={`${study.title} 바로 입장`}
+                    onClick={(event) => event.stopPropagation()}
+                    className="relative z-10 grid size-9 shrink-0 place-items-center rounded-xl text-foreground-muted transition hover:bg-surface-muted hover:text-foreground"
+                >
+                    <ArrowRightIcon />
+                </Link>
+            </div>
 
-            <main className="w-full flex-1 flex flex-col items-center justify-center px-6 pb-6 pt-2 overflow-hidden">
-                <span className="text-[50px] mb-2 shrink-0">
-                    {statusConfig[uiStatus].icon}
-                </span>
-
-                <div className="w-full flex flex-col gap-3 items-center justify-center flex-1 min-h-0">
-                    <div className="w-full text-xl text-main-200 text-center font-bold line-clamp-2 leading-snug">
-                        {study.title}
-                    </div>
-
-                    <div className="w-full flex flex-wrap px-2 py-1.5 gap-x-1.5 gap-y-1 justify-center bg-gray-50 rounded-[10px] max-h-16 overflow-y-auto no-scrollbar break-all">
-                        {study.tags.slice(0, 6).map((tag, i) => (
-                            <span key={i} className="text-[11px] text-main-200">
-                                # {tag}
+            {study.tags.length > 0 && (
+                <ul className="mt-4 flex flex-wrap gap-2" aria-label="태그">
+                    {visibleTags.map((tag, index) => (
+                        <li key={`${tag}-${index}`} className={tagClass}>
+                            #{tag}
+                        </li>
+                    ))}
+                    {restTags.length > 0 && (
+                        <li className="relative">
+                            {/* 나머지 태그는 +N에 마우스를 올리거나 포커스를 두면 툴팁으로 보인다 */}
+                            <span
+                                tabIndex={0}
+                                aria-label={`나머지 태그: ${restTags.join(', ')}`}
+                                className={cn(tagClass, 'peer relative z-10')}
+                            >
+                                +{restTags.length}
                             </span>
-                        ))}
-                    </div>
-                </div>
+                            <span
+                                aria-hidden="true"
+                                className="pointer-events-none invisible absolute bottom-[calc(100%+7px)] left-1/2 z-20 w-max max-w-56 -translate-x-1/2 rounded-lg bg-inverse px-2.5 py-1.5 text-[10px] font-bold text-surface opacity-0 shadow-lg transition-opacity peer-hover:visible peer-hover:opacity-100 peer-focus:visible peer-focus:opacity-100"
+                            >
+                                {restTags.map((tag) => `#${tag}`).join(' ')}
+                            </span>
+                        </li>
+                    )}
+                </ul>
+            )}
 
-                <div className="w-full mt-4 shrink-0">
-                    <RoundButton
-                        isFull
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onEnterClick();
-                        }}
-                    >
-                        입장하기
-                    </RoundButton>
-                </div>
-            </main>
-        </div>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-surface-muted pt-4 text-xs text-foreground-muted">
+                <span className="flex items-center gap-1.5">
+                    <CalendarDaysIcon className="size-3.5" />
+                    <span className="sr-only">기간 </span>
+                    {formatPeriod(study)}
+                </span>
+                <span className="flex items-center gap-1.5 font-bold">
+                    <UsersIcon className="size-3.5" />
+                    <span className="sr-only">참여 인원 </span>
+                    {study.currentMemberCount}/{study.maxMemberCount}명
+                </span>
+            </div>
+        </article>
     );
 }
 
