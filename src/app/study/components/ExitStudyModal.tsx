@@ -13,7 +13,8 @@ import type { StudyMemberResponse } from '@/types/study';
 /*
  * 스터디 나가기 모달. 세 가지 경우가 같은 틀을 쓴다.
  * - 방장, 다른 멤버 있음: 새 방장을 고르고 동의해야 나간다(위임 후 나가기).
- * - 방장 혼자: 나가면 스터디가 지워진다는 확인(백엔드가 마지막 멤버 탈퇴 때 스터디를 지운다).
+ * - 방장 혼자: 나가면 스터디가 종료된다는 확인(백엔드가 마지막 멤버 탈퇴 때 스터디를 지우지 않고
+ *   보관 처리한다. 데이터는 남고 다시 들어올 수는 없다).
  * - 일반 멤버: 나가기 확인.
  * 모두 DELETE /studies/:id/members/me 하나만 부른다.
  */
@@ -37,13 +38,14 @@ const TEXT: Record<Mode, { title: string; description: string }> = {
         description: '스터디를 나가려면 다른 멤버에게 방장 권한을 위임해야 합니다.',
     },
     last: {
-        title: '스터디를 나가시겠습니까?',
+        title: '스터디를 종료하시겠습니까?',
         description:
-            '현재 스터디의 마지막 멤버입니다. 나가실 경우 스터디가 완전히 종료(삭제)됩니다. 계속하시겠습니까?',
+            '현재 스터디의 마지막 멤버입니다. 나가면 스터디가 종료되어 다시 들어올 수 없어요. 지금까지 풀거나 낸 문제는 ‘내 학습’에서 볼 수 있지만, 그 밖의 문제는 확인할 수 없어요. 계속하시겠습니까?',
     },
     member: {
         title: '정말 스터디를 나가시겠습니까?',
-        description: '나가면 이 스터디의 문제와 답변을 더 이상 볼 수 없어요.',
+        description:
+            '지금까지 풀거나 낸 문제는 ‘내 학습’에 보관되지만, 그 밖의 문제는 더 이상 볼 수 없어요.',
     },
     unknown: {
         title: '스터디를 나갈 수 없어요',
@@ -54,7 +56,7 @@ const TEXT: Record<Mode, { title: string; description: string }> = {
 
 const CONFIRM_LABEL: Record<Exclude<Mode, 'unknown'>, string> = {
     handover: '권한 위임 및 나가기',
-    last: '스터디 종료 및 나가기',
+    last: '스터디 종료',
     member: '나가기',
 };
 
@@ -73,7 +75,7 @@ export default function ExitStudyModal({
     const [leaving, setLeaving] = useState(false);
     const [error, setError] = useState('');
 
-    // 멤버 목록을 못 불러와 혼자인지 알 수 없으면 스터디가 지워질 수 있으니 나가지 않는다.
+    // 멤버 목록을 못 불러와 혼자인지 알 수 없으면 스터디가 종료될 수 있으니 나가지 않는다.
     const mode: Mode = !isHost
         ? 'member'
         : candidates.length > 0
