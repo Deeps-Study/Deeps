@@ -29,6 +29,8 @@ const initialState = () => ({
     mutations: {},
     // 백엔드 경로 -> 상태 코드 또는 'drop'(연결 끊기). 오류 본문에 요청을 되풀이한다.
     failures: {},
+    // 'METHOD 경로' -> { status, body }. 세션 확인 뒤 그 응답을 그대로 돌려준다(Nest 오류 본문 흉내).
+    errors: {},
     // 켜면 PATCH 본문을 같은 경로의 GET 응답(responses)에 합친다(저장 뒤 다시 읽기 시험용).
     mergePatch: false,
     // Upstash 실패: { commands: ['get'], mode: 'http' | 'command' | 'invalid' | 'drop' }
@@ -44,6 +46,42 @@ async function readBody(req) {
         return JSON.parse(text);
     } catch {
         return text;
+    }
+}
+
+function sendEmpty(res, status) {
+    res.writeHead(status);
+    res.end();
+}
+
+/** PATCH /studies/:id/host 성공: 같은 스터디의 GET 응답(상세·미리보기·멤버)을 새 방장 기준으로 바꾼다. */
+function applyHostChange(studyId, nextHostId) {
+    for (const key of [`/studies/${studyId}`, `/studies/${studyId}/preview`]) {
+        const detail = state.responses[key];
+        if (detail && typeof detail === 'object') {
+            state.responses[key] = { ...detail, hostId: nextHostId, isHost: false };
+        }
+    }
+    state.studies = state.studies.map((s) =>
+        s && s.id === studyId ? { ...s, hostId: nextHostId, isHost: false } : s,
+    );
+    const list = state.responses[`/studies/${studyId}/members`];
+    if (Array.isArray(list)) {
+        state.responses[`/studies/${studyId}/members`] = list.map((m) => ({ ...m, isHost: m.id === nextHostId }));
+    }
+}
+
+/** DELETE /studies/:id/members/:userId 성공: 멤버 목록에서 빼고 현재 인원을 줄인다. */
+function applyKick(studyId, userId) {
+    const list = state.responses[`/studies/${studyId}/members`];
+    if (!Array.isArray(list)) return;
+    const next = list.filter((m) => m.id !== userId);
+    state.responses[`/studies/${studyId}/members`] = next;
+    for (const key of [`/studies/${studyId}`, `/studies/${studyId}/preview`]) {
+        const detail = state.responses[key];
+        if (detail && typeof detail === 'object') {
+            state.responses[key] = { ...detail, currentMemberCount: next.length };
+        }
     }
 }
 
@@ -68,10 +106,22 @@ function business(call, res) {
     if (state.forcedStatus) {
         return send(res, state.forcedStatus, { message: 'fake error' });
     }
+    const mutation = `${call.method} ${call.path}`;
+    const error = state.errors[mutation];
+    if (error) return send(res, error.status, error.body ?? {});
     if (call.method === 'GET' && call.path in state.responses) {
         return send(res, 200, state.responses[call.path]);
     }
-    const mutation = `${call.method} ${call.path}`;
+    const host = call.path.match(/^\/studies\/([^/]+)\/host$/);
+    if (call.method === 'PATCH' && host && !(mutation in state.mutations)) {
+        applyHostChange(host[1], call.body?.nextHostId);
+        return sendEmpty(res, 204);
+    }
+    const kick = call.path.match(/^\/studies\/([^/]+)\/members\/([^/]+)$/);
+    if (call.method === 'DELETE' && kick && kick[2] !== 'me' && !(mutation in state.mutations)) {
+        applyKick(kick[1], kick[2]);
+        return sendEmpty(res, 204);
+    }
     if (
         state.mergePatch &&
         call.method === 'PATCH' &&
