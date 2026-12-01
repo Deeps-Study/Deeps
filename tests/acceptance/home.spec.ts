@@ -109,6 +109,8 @@ const ENDED: FakeStudy = {
 const FULL: FakeStudy = inProgress('study-full', '가짜 정원 찬 스터디', { currentMemberCount: 4, maxMemberCount: 4 });
 
 const ALL = [ING, SECRET, BEFORE, ENDED];
+/** 만들기 모달 테스트용 계정: 스터디 3개 이상이면 제한 안내가 뜨므로(11절) 2개만 둔다(팀장 결정 2026-12-01). */
+const CREATABLE = [ING, ENDED];
 
 function fakes(studies: FakeStudy[] = ALL, extra: Partial<FakeState> = {}): Partial<FakeState> {
     const pages = [...ALL, FULL, ...studies].reduce(
@@ -256,6 +258,7 @@ test.describe('1. 타이틀과 스터디 만들기 버튼', () => {
     });
 
     test('스터디 만들기를 누르면 만들기 모달이 열린다', async ({ page }) => {
+        await resetFakes(fakes(CREATABLE));
         await openHome(page, 1280);
         const dialog = await openCreateDialog(page);
         await expect(dialog.getByRole('heading', { name: '스터디 만들기' })).toBeVisible();
@@ -487,6 +490,10 @@ test.describe('7. 상세 모달', () => {
 });
 
 test.describe('8. 만들기 모달', () => {
+    test.beforeEach(async () => {
+        await resetFakes(fakes(CREATABLE));
+    });
+
     test('제목 placeholder는 "예: 프론트엔드 딥다이브"이고 설명 칸이 없다', async ({ page }) => {
         const dialog = await openCreate(page);
         await expect(titleInput(dialog)).toBeVisible();
@@ -638,8 +645,8 @@ test.describe('8. 만들기 모달', () => {
     });
 
     test('만들면 그 스터디 페이지로 가고, 입력한 값(인원·비밀번호 포함)이 저장된다', async ({ page }) => {
-        const created = { ...SECRET, id: `created-${ALL.length + 1}`, title: '가짜 새 스터디' };
-        await resetFakes(fakes(ALL, { responses: studyPageResponses(created) }));
+        const created = { ...SECRET, id: `created-${CREATABLE.length + 1}`, title: '가짜 새 스터디' };
+        await resetFakes(fakes(CREATABLE, { responses: studyPageResponses(created) }));
         const dialog = await openCreate(page);
         await fillCreateForm(page, dialog, {
             title: '가짜 새 스터디',
@@ -665,8 +672,8 @@ test.describe('8. 만들기 모달', () => {
     });
 
     test('비밀번호를 넣지 않으면 공개 스터디로, 인원은 기본 10으로 저장된다', async ({ page }) => {
-        const created = { ...ING, id: `created-${ALL.length + 1}`, title: '가짜 공개 새 스터디' };
-        await resetFakes(fakes(ALL, { responses: studyPageResponses(created) }));
+        const created = { ...ING, id: `created-${CREATABLE.length + 1}`, title: '가짜 공개 새 스터디' };
+        await resetFakes(fakes(CREATABLE, { responses: studyPageResponses(created) }));
         const dialog = await openCreate(page);
         await expect(passwordInput(dialog)).toHaveValue('');
         await fillCreateForm(page, dialog, { title: '가짜 공개 새 스터디', start: 16, end: 22, tags: ['fake'] });
