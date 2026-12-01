@@ -93,7 +93,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
         return NextResponse.json({ success: true }, { status: 200 });
     } catch (error) {
         return NextResponse.json(
-            { message:'스터디를 삭제하는 데 실패했습니다.' },
+            { message: '스터디를 삭제하는 데 실패했습니다.' },
             { status: backendErrorStatus(error) },
         );
     }
