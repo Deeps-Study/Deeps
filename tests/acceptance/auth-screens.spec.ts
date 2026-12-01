@@ -530,7 +530,7 @@ test.describe('4-6. 초대 쿠키 정리', () => {
         await expectHome(page);
         await page.waitForLoadState('networkidle');
         await expect(inviteDialog(page)).toBeHidden();
-        await expect(page.getByRole('button', { name: '입장', exact: true })).toBeHidden();
+        await expect(page.getByRole('button', { name: '스터디 입장하기', exact: true })).toBeHidden();
     };
 
     for (const clickLogin of [true, false]) {

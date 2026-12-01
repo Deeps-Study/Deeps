@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { APP_URL, BROWSER_URL } from './support/env';
 import { readFakes, resetFakes, type FakeState } from './support/fakes';
+import { HOME_TITLE } from './support/home';
 import { completeOnboarding, onboarding } from './support/onboarding';
 
 const study = {
@@ -66,16 +67,17 @@ const signIn = (page: Page) => setSession(page, 'refresh-e2e');
 async function expectHome(page: Page, search = '') {
     await expect(page).toHaveURL(`${BROWSER_URL}/${search}`);
     await expect(
-        page.getByRole('heading', { name: '현재 진행중인 스터디를 확인하세요!' }),
+        page.getByRole('heading', { name: HOME_TITLE }),
     ).toBeVisible();
 }
 
+// 이슈 #158 2단계: 참여 모달 버튼은 "닫기 / 스터디 입장하기"
 async function expectInvite(page: Page) {
     await expect(
         page.getByRole('heading', { name: study.title, level: 2 }),
     ).toBeVisible();
     await expect(
-        page.getByRole('button', { name: '입장', exact: true }),
+        page.getByRole('button', { name: '스터디 입장하기', exact: true }),
     ).toBeVisible();
 }
 
@@ -289,12 +291,12 @@ test.describe('초대 링크', () => {
         expect(blockedUrls.filter((u) => u.includes('external'))).toEqual([]);
     });
 
-    test('취소하면 쿼리 없는 /이고 초대 창이 닫힌다', async ({ page }) => {
+    test('닫기를 누르면 쿼리 없는 /이고 초대 창이 닫힌다', async ({ page }) => {
         await signIn(page);
         await page.goto('/?joinStudy=study-1');
         await expectInvite(page);
         const old = watchOldHome(page);
-        await page.getByRole('button', { name: '취소', exact: true }).click();
+        await page.getByRole('button', { name: '닫기', exact: true }).click();
         await expectHome(page);
         await expect(
             page.getByRole('heading', { name: study.title, level: 2 }),
@@ -305,7 +307,7 @@ test.describe('초대 링크', () => {
     test('입장하면 스터디로 간다', async ({ page }) => {
         await signIn(page);
         await page.goto('/?joinStudy=study-1');
-        await page.getByRole('button', { name: '입장', exact: true }).click();
+        await page.getByRole('button', { name: '스터디 입장하기', exact: true }).click();
         await expect(page).toHaveURL(`${BROWSER_URL}/study/study-1`);
         const { calls } = await readFakes();
         expect(

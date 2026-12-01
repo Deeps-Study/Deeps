@@ -2,6 +2,7 @@ import type { APIRequestContext, BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { APP_URL, BROWSER_URL } from './support/env';
 import { readFakes, resetFakes, type FakeState } from './support/fakes';
+import { HOME_TITLE } from './support/home';
 import { completeOnboarding } from './support/onboarding';
 
 const enc = encodeURIComponent;
@@ -219,7 +220,7 @@ test.describe('닉네임 설정', () => {
             await submit(page, cookie);
             await expect(page).toHaveURL(`${BROWSER_URL}/`);
             await expect(
-                page.getByRole('heading', { name: '현재 진행중인 스터디를' }),
+                page.getByRole('heading', { name: HOME_TITLE }),
             ).toBeVisible();
             await expectSaved(page);
             expect(blockedUrls.filter((u) => u.includes('external'))).toEqual([]);
