@@ -10,7 +10,8 @@ import { focusProblems, focusStyle } from './support/focus-change';
 import { completeOnboarding, onboarding } from './support/onboarding';
 
 const INVERSE = 'rgb(15, 23, 42)'; // #0F172A
-const STRONG = 'rgb(4, 120, 87)'; // #047857
+const STRONG = 'rgb(4, 120, 87)'; // #047857 primary-strong(강조 글자)
+const PRIMARY = 'rgb(16, 185, 129)'; // #10B981 primary(기본 버튼 배경, 팀장 지시 2026-12-01)
 
 const study = {
     id: 'study-1',
@@ -415,8 +416,8 @@ test.describe('4-2. 로그인 좌측 문구', () => {
         expect(rest.replace(/\s+/g, ''), JSON.stringify(parts)).toBe('질문하고,풀고,');
     });
 
-    // 팀장 결정(2026-11-26, 질문 1=B): Google 버튼은 흰 배경+테두리 초안이라 색을 #047857로 요구하지 않는다.
-    // #047857 채움은 주 버튼("Deeps 시작하기")에서만 본다(5-2).
+    // 팀장 결정(2026-11-26, 질문 1=B): Google 버튼은 흰 배경+테두리 초안이라 채움 색을 요구하지 않는다.
+    // 주 버튼 채움(2026-12-01부터 primary #10B981)은 "Deeps 시작하기"에서만 본다(5-2).
 });
 
 test.describe('4-3. 로그인 인용문·약관 문구 없음', () => {
@@ -657,14 +658,22 @@ test.describe('5-2. 온보딩 문구와 처음 상태', () => {
         });
     }
 
-    test('"Deeps 시작하기" 버튼 색은 #047857이다(활성 상태)', async ({ page }) => {
+    // PM 결정(2026-12-01): 디자인 값은 Figma Make 원본 그대로. 기본 버튼은 primary(#10B981) 배경·흰 글자.
+    // 11-25 "버튼 #047857" 결정을 대체한다.
+    test('"Deeps 시작하기" 버튼 색은 #10B981 배경·흰 글자다(활성 상태)', async ({ page }) => {
         await openOnboarding(page);
         await onboarding.input(page).fill('tester');
         await onboarding.check(page).click();
         await see(page, onboarding.available);
         await expect(onboarding.start(page)).toBeEnabled();
-        const color = await onboarding.start(page).evaluate((el) => getComputedStyle(el).backgroundColor);
-        expect(color).toBe(STRONG);
+        await page.mouse.move(0, 0);
+        // transition 중간값을 피하려고 기다리며 읽는다.
+        const look = () =>
+            onboarding.start(page).evaluate((el) => {
+                const s = getComputedStyle(el);
+                return [s.backgroundColor, s.color];
+            });
+        await expect.poll(look, '[배경, 글자]').toEqual([PRIMARY, 'rgb(255, 255, 255)']);
     });
 });
 
