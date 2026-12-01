@@ -29,6 +29,8 @@ const initialState = () => ({
     mutations: {},
     // 백엔드 경로 -> 상태 코드 또는 'drop'(연결 끊기). 오류 본문에 요청을 되풀이한다.
     failures: {},
+    // 켜면 PATCH 본문을 같은 경로의 GET 응답(responses)에 합친다(저장 뒤 다시 읽기 시험용).
+    mergePatch: false,
     // Upstash 실패: { commands: ['get'], mode: 'http' | 'command' | 'invalid' | 'drop' }
     redisFailure: null,
 });
@@ -70,6 +72,17 @@ function business(call, res) {
         return send(res, 200, state.responses[call.path]);
     }
     const mutation = `${call.method} ${call.path}`;
+    if (
+        state.mergePatch &&
+        call.method === 'PATCH' &&
+        !(mutation in state.mutations) &&
+        call.path in state.responses &&
+        call.body &&
+        typeof call.body === 'object'
+    ) {
+        state.responses[call.path] = { ...state.responses[call.path], ...call.body };
+        return send(res, 200, state.responses[call.path]);
+    }
     if (call.method !== 'GET' && mutation in state.mutations) {
         return send(res, 200, state.mutations[mutation]);
     }

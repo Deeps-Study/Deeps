@@ -665,11 +665,15 @@ test.describe('7. 스터디 만들기·나가기는 각 화면 본문 상단에�
 
         test(`스터디(${width}px): 나가기가 본문 상단에 있고 나가기 창을 연다`, async ({ page }) => {
             await open(page, appPages[1], width);
-            const candidates = page.getByRole('button', { name: /스터디 나가기/ }).filter({ visible: true });
+            // 이슈 #158 3단계: 버튼 이름은 "나가기", 일반 멤버 확인 모달은 취소 / 나가기
+            const candidates = page.getByRole('button', { name: '나가기', exact: true }).filter({ visible: true });
             await expect(candidates).toHaveCount(1);
             const leave = await bodyTopButton(page, candidates);
-            await leave.click();
-            await expect(page.getByRole('button', { name: '확인', exact: true })).toBeVisible();
+            const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')).filter({
+                has: page.getByRole('button', { name: '나가기', exact: true }),
+            });
+            await clickUntilVisible(leave, dialog.first());
+            await expect(dialog.first().getByRole('button', { name: '취소', exact: true })).toBeVisible();
         });
     }
 
@@ -705,8 +709,10 @@ test.describe('7. 스터디 만들기·나가기는 각 화면 본문 상단에�
 
     test('스터디: 나가기를 확인하면 나가고 홈으로 간다', async ({ page }) => {
         await open(page, appPages[1], 1280);
-        await page.getByRole('button', { name: /스터디 나가기/ }).filter({ visible: true }).click();
-        await page.getByRole('button', { name: '확인', exact: true }).click();
+        // 이슈 #158 3단계: 버튼 이름은 "나가기", 확인 모달의 "나가기"로 나간다.
+        const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')).first();
+        await clickUntilVisible(page.getByRole('button', { name: '나가기', exact: true }).filter({ visible: true }).first(), dialog);
+        await dialog.getByRole('button', { name: '나가기', exact: true }).click();
         await expect(page).toHaveURL(`${BROWSER_URL}/`);
         const { calls } = await readFakes();
         expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual([

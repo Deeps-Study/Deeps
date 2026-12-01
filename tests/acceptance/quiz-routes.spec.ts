@@ -439,11 +439,16 @@ test.describe('5. 앱 안의 이동은 옛 주소를 거치지 않는다', () =>
         expect(old).toEqual([]);
     });
 
-    test('스터디 페이지 딥스 만들기 → 출제 화면', async ({ page }) => {
+    // 이슈 #158 3단계: 출제 버튼은 개요 배너의 "문제 출제하기"(링크 또는 버튼)
+    test('스터디 페이지 문제 출제하기 → 출제 화면', async ({ page }) => {
         await signIn(page);
         const old = watchOld(page);
         await page.goto(`/study/${S}`);
-        await clickUntilUrl(page, page.getByRole('button', { name: '딥스 만들기' }).first(), `${BROWSER_URL}${CREATE}`);
+        const create = page
+            .getByRole('link', { name: '문제 출제하기', exact: true })
+            .or(page.getByRole('button', { name: '문제 출제하기', exact: true }))
+            .first();
+        await clickUntilUrl(page, create, `${BROWSER_URL}${CREATE}`);
         await expectCreateScreen(page);
         expect(old).toEqual([]);
     });

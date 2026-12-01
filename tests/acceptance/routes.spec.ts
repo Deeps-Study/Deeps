@@ -196,9 +196,10 @@ test.describe('초대 링크', () => {
         await context.grantPermissions(['clipboard-read', 'clipboard-write']);
         await signIn(page);
         await page.goto('/study/study-1');
-        await page.getByRole('button', { name: '스터디 링크 복사' }).click();
+        // 이슈 #158 3단계: 버튼 "스터디 공유", 토스트 문구가 바뀜
+        await page.getByRole('button', { name: '스터디 공유', exact: true }).click();
         await expect(
-            page.getByText('초대 링크가 클립보드에 복사되었습니다!'),
+            page.getByText('스터디 초대 링크가 클립보드에 복사되었습니다.'),
         ).toBeVisible();
         const copied = await page.evaluate(() => navigator.clipboard.readText());
         expect(copied).toBe(`${BROWSER_URL}/?joinStudy=study-1`);
@@ -361,37 +362,55 @@ test.describe('홈 이동은 옛 주소를 거치지 않고 /로 간다', () => 
         expect(old).toEqual([]);
     });
 
-    for (const [name, isHost, open, confirm, call] of [
-        ['나가기', false, '스터디 나가기', '확인', '/studies/study-1/members/me'],
-        ['삭제', true, '스터디 삭제', '삭제', '/studies/study-1'],
-    ] as const) {
-        test(`스터디 ${name}`, async ({ page }) => {
-            await resetFakes(fakes(isHost));
-            await signIn(page);
-            const old = watchOldHome(page);
-            await page.goto('/study/study-1');
-            await page.getByRole('button', { name: open, exact: true }).click();
-            await page.getByRole('button', { name: confirm, exact: true }).click();
-            await expectHome(page);
-            expect(old).toEqual([]);
-            const { calls } = await readFakes();
-            expect(
-                calls.filter((c) => c.method === 'DELETE').map((c) => c.path),
-            ).toEqual([call]);
-        });
-    }
+    // 이슈 #158 3단계: 스터디 삭제 버튼은 없앰. 일반 멤버 나가기는 확인 모달의 "나가기"로 나간다.
+    test('스터디 나가기', async ({ page }) => {
+        await signIn(page);
+        const old = watchOldHome(page);
+        await page.goto('/study/study-1');
+        await page
+            .getByRole('button', { name: '나가기', exact: true })
+            .filter({ visible: true })
+            .first()
+            .click();
+        await page
+            .getByRole('dialog')
+            .or(page.getByRole('alertdialog'))
+            .getByRole('button', { name: '나가기', exact: true })
+            .click();
+        await expectHome(page);
+        expect(old).toEqual([]);
+        const { calls } = await readFakes();
+        expect(
+            calls.filter((c) => c.method === 'DELETE').map((c) => c.path),
+        ).toEqual(['/studies/study-1/members/me']);
+    });
 
-    for (const [status, title] of [
-        [403, '접근 제한'],
-        [404, '조회 실패'],
-    ] as const) {
-        test(`스터디 조회 오류(${status}) 확인`, async ({ page }) => {
+    // 이슈 #158 3단계: 안내 방식(모달·토스트)은 정하지 않는다. 안내 창이 있으면 그 버튼을 누른다.
+    for (const status of [403, 404]) {
+        test(`스터디 조회 오류(${status}) 뒤 홈`, async ({ page }) => {
             await resetFakes({ ...fakes(), failures: { '/studies/study-1': status } });
             await signIn(page);
             const old = watchOldHome(page);
             await page.goto('/study/study-1');
-            await expect(page.getByRole('heading', { name: title })).toBeVisible();
-            await page.getByRole('button', { name: '확인', exact: true }).click();
+            await expect(async () => {
+                const dialog = page
+                    .getByRole('dialog')
+                    .or(page.getByRole('alertdialog'))
+                    .filter({ visible: true })
+                    .first();
+                const ok = page
+                    .getByRole('button', { name: /^(확인|홈으로.*)$/ })
+                    .filter({ visible: true })
+                    .first();
+                if (page.url() !== `${BROWSER_URL}/`) {
+                    if (await dialog.isVisible()) {
+                        await dialog.getByRole('button').last().click({ timeout: 2_000 }).catch(() => undefined);
+                    } else if (await ok.isVisible()) {
+                        await ok.click({ timeout: 2_000 }).catch(() => undefined);
+                    }
+                }
+                await expect(page).toHaveURL(`${BROWSER_URL}/`, { timeout: 2_000 });
+            }).toPass({ timeout: 20_000 });
             await expectHome(page);
             expect(old).toEqual([]);
         });
@@ -431,8 +450,9 @@ test.describe('딥스 생성 화면의 뒤로 가기는 그 스터디로 간다'
             await expect(
                 page.getByRole('heading', { name: title, level: 1 }),
             ).toBeVisible();
+            // 이슈 #158 3단계: 공유 버튼 이름은 "스터디 공유"
             await expect(
-                page.getByRole('button', { name: '스터디 링크 복사' }),
+                page.getByRole('button', { name: '스터디 공유', exact: true }),
             ).toBeVisible();
             // 홈(/, /home)을 거치지 않는다. 느린 환경에서는 하이드레이션 때 지금 주소(create-quiz)의
             // framenavigated가 늦게 한 번 더 올 수 있어, 출발 주소와 도착 주소만 허용한다.

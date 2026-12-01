@@ -32,6 +32,8 @@ export interface FakeState {
     /** 'METHOD 경로'(GET 말고) -> 응답 본문. 없으면 { ok: true } */
     mutations: Record<string, unknown>;
     failures: Record<string, number | 'drop'>;
+    /** 켜면 PATCH 본문을 같은 경로의 GET 응답에 합친다 */
+    mergePatch: boolean;
     redisFailure: {
         commands: string[];
         mode: 'http' | 'command' | 'invalid' | 'drop';
