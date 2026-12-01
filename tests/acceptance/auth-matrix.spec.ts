@@ -31,6 +31,16 @@ const matrix: Row[] = [
     },
     { route: `GET ${S}/members`, backend: 'GET /studies/s1/members' },
     { route: `DELETE ${S}/members/me`, backend: 'DELETE /studies/s1/members/me' },
+    // 이슈 #158 4단계: 방장 위임하기·내보내기
+    {
+        route: `PATCH ${S}/host`,
+        backend: 'PATCH /studies/s1/host',
+        body: { nextHostId: 'u2' },
+    },
+    {
+        route: `DELETE ${S}/members/[userId]`,
+        backend: 'DELETE /studies/s1/members/u2',
+    },
     { route: `GET ${S}/deeps`, backend: 'GET /studies/s1/deeps' },
     {
         route: `POST ${S}/deeps`,
@@ -96,7 +106,8 @@ function call(request: APIRequestContext, row: Row, refreshToken?: string) {
     const url = (row.url ?? route)
         .replace('[studyId]', 's1')
         .replace('[deepsId]', 'd1')
-        .replace('[answerId]', 'a1');
+        .replace('[answerId]', 'a1')
+        .replace('[userId]', 'u2');
     return request.fetch(url, {
         method,
         maxRedirects: 0,
