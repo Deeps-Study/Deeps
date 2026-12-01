@@ -779,9 +779,10 @@ test.describe('16. 접근 권한이 없거나 없는 스터디면 안내 후 홈
                 const notice = page.getByText(NOTICE).filter({ visible: true }).first();
                 if (await notice.isVisible()) noticed = true;
                 // 안내 창(role=dialog가 아니어도)의 확인·홈 버튼이 있으면 누른다.
+                // 안내 글을 본 뒤에만 누른다(느린 환경에서 글을 읽기 전에 눌러 닫아 버리는 경쟁 방지).
                 const dialog = dialogs(page).filter({ visible: true }).first();
                 const ok = page.getByRole('button', { name: /^(확인|홈으로.*)$/ }).filter({ visible: true }).first();
-                if (page.url() !== HOME_URL) {
+                if (noticed && page.url() !== HOME_URL) {
                     if (await dialog.isVisible()) {
                         await dialog.getByRole('button').last().click({ timeout: 2_000 }).catch(() => undefined);
                     } else if (await ok.isVisible()) {
