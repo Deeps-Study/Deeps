@@ -80,12 +80,17 @@ export const periodField = (dialog: Locator) =>
         .or(dialog.getByLabel(/스터디 기간/))
         .first();
 
-/** 달력의 날짜 버튼. 이름이 "16" 또는 "2030년 3월 16일"처럼 날짜를 담는다. 달력이 모달 밖(포털)에 있어도 찾는다. */
-export const dayButton = (page: Page, day: number) =>
-    page
+/**
+ * 달력에 보이는 달의 날짜 버튼. 이름이 "16" 또는 "2030년 3월 16일"처럼 날짜를 담는다. 달력이 모달 밖(포털)에 있어도 찾는다.
+ * 달력은 앞뒤 달 미리보기 칸(같은 숫자)도 그린다. 앞 칸은 지난달 23일 이후, 뒤 칸은 다음 달 1~6일뿐이라,
+ * 숫자가 겹치면 15일 이후는 마지막(앞 칸이 먼저 나옴), 14일 이전은 첫 번째(뒤 칸이 나중에 나옴)가 보이는 달의 칸이다.
+ */
+export const dayButton = (page: Page, day: number) => {
+    const matches = page
         .getByRole('button', { name: new RegExp(`^(${day}|.*\\D${day}일.*)$`) })
-        .filter({ visible: true })
-        .first();
+        .filter({ visible: true });
+    return day >= 15 ? matches.last() : matches.first();
+};
 
 /** 기간 칸에 보이는 값(입력칸 value + 글자) */
 export const fieldText = (field: Locator) =>
