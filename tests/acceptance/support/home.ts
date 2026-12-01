@@ -135,7 +135,8 @@ export async function fillCreateForm(page: Page, dialog: Locator, input: CreateI
     for (const tag of input.tags) {
         await tagInput(dialog).fill(tag);
         await tagInput(dialog).press('Enter');
-        await expect(dialog.getByText(`#${tag}`, { exact: true }).first()).toBeVisible();
+        // 칩은 "# 태그"(# 뒤 한 칸, PM 결정 2026-12-01)
+        await expect(dialog.getByText(`# ${tag}`, { exact: true }).first()).toBeVisible();
     }
 }
 

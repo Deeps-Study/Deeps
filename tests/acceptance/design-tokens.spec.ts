@@ -17,26 +17,43 @@ import { collectColors, editorState, prepare, screens, settle } from './support/
 import { buildCss } from './support/tailwind';
 
 /**
- * 토큰 이름 목록(QA 제안, 팀장 확인 필요). Tailwind 색 이름이며 `bg-이름`, `text-이름`,
+ * 토큰 이름 목록(QA 제안, 팀장 확인 2026-11-26). Tailwind 색 이름이며 `bg-이름`, `text-이름`,
  * `border-이름`처럼 쓸 수 있어야 한다. CSS 변수 이름은 묻지 않는다(유틸리티가 참조하는
  * 변수를 테스트가 직접 찾는다).
  * 값이 null이면 아직 값이 정해지지 않아 존재만 확인한다.
+ *
+ * 값: PM 결정(2026-12-01) "색·테두리 등 디자인 값은 Figma Make 원본 그대로"에 따라 팀장이 정한 값.
+ * 11-25 대비 결정("버튼·글자 #047857, #10B981은 장식")과 입력칸 진한 테두리 결정을 대체한다.
+ * 2단계 홈에서 생긴 토큰(primary-border 이하, error-hover 제외)은 값이 그대로다.
  */
 const TOKENS: Record<string, { label: string; value: string | null }> = {
-    primary: { label: '대표색(장식)', value: '#10B981' },
-    'primary-strong': { label: '버튼·강조 글자', value: '#047857' },
-    'primary-hover': { label: '버튼 hover', value: '#065F46' },
+    primary: { label: '기본 버튼 배경·탭 밑줄·장식', value: '#10B981' },
+    'primary-strong': { label: '활성 메뉴·탭 글자, 강조 글자', value: '#047857' },
+    'primary-hover': { label: '버튼 hover, 필수 *', value: '#059669' },
     'primary-subtle': { label: '연한 대표색 배경', value: '#ECFDF5' },
     canvas: { label: '배경(canvas)', value: '#F8FAFC' },
     surface: { label: '표면(surface)', value: '#FFFFFF' },
     inverse: { label: '반전 배경(inverse)', value: '#0F172A' },
     foreground: { label: '글자', value: '#0F172A' },
     'foreground-muted': { label: '보조 글자', value: '#64748B' },
+    'foreground-subtle': { label: '메타 글자(Figma slate-400)', value: '#94A3B8' },
+    'foreground-placeholder': { label: 'placeholder(Figma slate-300)', value: '#CBD5E1' },
     border: { label: '테두리', value: '#E2E8F0' },
-    'border-input': { label: '입력 테두리', value: '#64748B' },
+    'border-input': { label: '입력 테두리(Figma slate-200)', value: '#E2E8F0' },
     success: { label: '성공', value: '#047857' },
-    error: { label: '오류', value: '#DC2626' },
+    error: { label: '오류(Figma rose-600)', value: '#E11D48' },
+    'error-hover': { label: '오류 버튼 hover(Figma rose-700)', value: '#BE123C' },
     focus: { label: '포커스', value: '#059669' },
+    // 2단계 홈 토큰(값 그대로)
+    'primary-border': { label: '연한 대표색 테두리', value: '#D1FAE5' },
+    'primary-soft': { label: '연한 장식 글자', value: '#A7F3D0' },
+    'foreground-secondary': { label: '본문·보조 버튼 글자', value: '#475569' },
+    'border-strong': { label: 'hover 테두리·장식 아이콘', value: '#CBD5E1' },
+    'surface-muted': { label: '태그·구분선·옅은 배경', value: '#F1F5F9' },
+    'error-subtle': { label: '연한 오류 배경', value: '#FEF2F2' },
+    'hint-subtle': { label: '힌트 배경', value: '#FFFBEB' },
+    'hint-border': { label: '힌트 테두리', value: '#FDE68A' },
+    'hint-strong': { label: '힌트 글자', value: '#92400E' },
 };
 
 const UTILITIES = [
@@ -198,24 +215,40 @@ test.describe('3. 루트의 변수 값 하나를 바꾸면 그 토큰을 쓰는 
 test.describe('4. 글자·버튼 조합 대비', () => {
     const pairs: [string, string, string, number][] = [
         // [설명, 앞(글자·선), 뒤(배경), 최소 대비]
-        ['흰 글자 / 버튼색', 'surface', 'primary-strong', 4.5],
-        ['흰 글자 / 버튼 hover', 'surface', 'primary-hover', 4.5],
         ['강조 글자 / surface', 'primary-strong', 'surface', 4.5],
         ['강조 글자 / canvas', 'primary-strong', 'canvas', 4.5],
         ['강조 글자 / 연한 배경', 'primary-strong', 'primary-subtle', 4.5],
         ['보조 글자 / surface', 'foreground-muted', 'surface', 4.5],
         ['보조 글자 / canvas', 'foreground-muted', 'canvas', 4.5],
-        ['입력 테두리 / surface', 'border-input', 'surface', 3],
+        // 포커스 표시 관련 검사는 PM 결정(2026-12-01)의 예외라 그대로 둔다.
         ['포커스 / canvas', 'focus', 'canvas', 3],
-        // 추가 경계: 기본 글자와 오류 문구, 반전 배경 위 글자
+        ['포커스 / surface', 'focus', 'surface', 3],
+        // 추가 경계: 기본 글자와 오류 문구, 반전 배경 위 글자, 오류 버튼
         ['글자 / surface', 'foreground', 'surface', 4.5],
         ['글자 / canvas', 'foreground', 'canvas', 4.5],
+        ['본문 글자 / surface', 'foreground-secondary', 'surface', 4.5],
         ['오류 글자 / surface', 'error', 'surface', 4.5],
-        ['오류 글자 / canvas', 'error', 'canvas', 4.5],
+        ['흰 글자 / 오류 버튼', 'surface', 'error', 4.5],
+        ['흰 글자 / 오류 버튼 hover', 'surface', 'error-hover', 4.5],
         ['surface 글자 / inverse', 'surface', 'inverse', 4.5],
-        ['포커스 / surface', 'focus', 'surface', 3],
+        ['힌트 글자 / 힌트 배경', 'hint-strong', 'hint-subtle', 4.5],
         ['성공 글자 / surface', 'success', 'surface', 4.5],
         ['성공 글자 / canvas', 'success', 'canvas', 4.5],
+    ];
+    /**
+     * 기준에서 뺀 조합. PM 결정(2026-12-01): 디자인 값은 Figma Make 원본 그대로이고,
+     * 11-25 대비 결정(버튼·글자 #047857)을 대체한다. 원본 값이 4.5(글자)·3(선) 기준을 넘지 못하지만
+     * PM이 원본 그대로를 정했으므로 실패로 보지 않는다. 대비 값은 결과의 annotation에 남긴다.
+     */
+    const excluded: [string, string, string, number, string][] = [
+        ['흰 글자 / 기본 버튼', 'surface', 'primary', 4.5, '기본 버튼 배경이 Figma 원본 #10B981'],
+        ['흰 글자 / 버튼 hover', 'surface', 'primary-hover', 4.5, 'Figma 원본 hover #059669'],
+        ['필수 * / surface', 'primary-hover', 'surface', 4.5, 'Figma 원본 필수 표시 #059669'],
+        ['메타 글자 / surface', 'foreground-subtle', 'surface', 4.5, 'Figma 원본 slate-400'],
+        ['메타 글자 / canvas', 'foreground-subtle', 'canvas', 4.5, 'Figma 원본 slate-400'],
+        ['placeholder / surface', 'foreground-placeholder', 'surface', 4.5, 'Figma 원본 slate-300'],
+        ['입력 테두리 / surface', 'border-input', 'surface', 3, 'Figma 원본 입력칸 slate-200(진한 테두리 결정 대체)'],
+        ['오류 글자 / canvas', 'error', 'canvas', 4.5, 'Figma 원본 rose-600, canvas 위 4.49'],
     ];
     test('모든 조합이 기준 이상', async ({ page }) => {
         const colors = await tokenColors(page);
@@ -223,6 +256,10 @@ test.describe('4. 글자·버튼 조합 대비', () => {
             const ratio = contrast(colors[fg], colors[bg]);
             return { label, ratio: Math.round(ratio * 100) / 100, min, ok: ratio >= min };
         });
+        for (const [label, fg, bg, min, reason] of excluded) {
+            const ratio = Math.round(contrast(colors[fg], colors[bg]) * 100) / 100;
+            test.info().annotations.push({ type: '대비 기준 제외(PM 2026-12-01)', description: `${label}: ${ratio} (기준 ${min}) - ${reason}` });
+        }
         expect(results.filter((r) => !r.ok), JSON.stringify(results)).toEqual([]);
     });
 

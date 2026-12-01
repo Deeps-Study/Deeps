@@ -635,21 +635,34 @@ test.describe('7. 없는 주소는 404 화면', () => {
         await page.goto('/none');
         await expectNotFound(page);
         await page.mouse.move(0, 0);
+        // 토큰 값은 design-tokens.spec.ts와 같다(PM 결정 2026-12-01: Figma Make 원본 값, 팀장이 정한 토큰 값).
         const tokens: Record<string, string> = {
             primary: '#10B981',
             'primary-strong': '#047857',
-            'primary-hover': '#065F46',
+            'primary-hover': '#059669',
             'primary-subtle': '#ECFDF5',
             canvas: '#F8FAFC',
             surface: '#FFFFFF',
             inverse: '#0F172A',
             foreground: '#0F172A',
             'foreground-muted': '#64748B',
+            'foreground-subtle': '#94A3B8',
+            'foreground-placeholder': '#CBD5E1',
             border: '#E2E8F0',
-            'border-input': '#64748B',
+            'border-input': '#E2E8F0',
             success: '#047857',
-            error: '#DC2626',
+            error: '#E11D48',
+            'error-hover': '#BE123C',
             focus: '#059669',
+            'primary-border': '#D1FAE5',
+            'primary-soft': '#A7F3D0',
+            'foreground-secondary': '#475569',
+            'border-strong': '#CBD5E1',
+            'surface-muted': '#F1F5F9',
+            'error-subtle': '#FEF2F2',
+            'hint-subtle': '#FFFBEB',
+            'hint-border': '#FDE68A',
+            'hint-strong': '#92400E',
         };
         const rgb = (hex: string) => {
             const n = parseInt(hex.slice(1), 16);
@@ -704,6 +717,8 @@ test.describe('7. 없는 주소는 404 화면', () => {
             return m && (m[4] === undefined || Number(m[4]) > 0) && primary.includes(`${m[1]}, ${m[2]}, ${m[3]}`);
         });
         expect(isPrimary, `"홈으로 돌아가기"의 배경 또는 글자가 primary 계열: ${look.join(' / ')}`).toBe(true);
+        // 기본 버튼은 primary 배경·흰 글자(팀장 지시 2026-12-01, PM 결정 "Figma Make 원본 그대로").
+        expect(look, '"홈으로 돌아가기" [배경, 글자]').toEqual([`rgb(${rgb(tokens.primary)})`, `rgb(${rgb(tokens.surface)})`]);
     });
 });
 

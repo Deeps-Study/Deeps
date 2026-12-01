@@ -16,6 +16,11 @@
 // - 2~10 밖의 인원은 막거나 범위로 맞추거나 오류를 보여도 된다. 저장 요청에 2~10 밖 값이 가지 않으면 된다.
 // - 기존 참여 오류 처리: 백엔드 403·400·그 밖 오류의 메시지가 보이고 이동하지 않음, 409는 스터디로 이동,
 //   네트워크 오류 문구, 초대 미리보기 404·실패 문구. 보이는 방식(알림 창·입력 아래 글)은 정하지 않는다.
+// - PM 결정(2026-12-01): 태그는 "# 태그"(# 뒤 한 칸). 그려지는 글자(innerText)에 # 다음 공백 문자 하나가 있는지로 본다.
+//   여백(margin·gap)만으로 띄운 것은 인정하지 않는다. 접근성 이름(칩 삭제 버튼 등)은 형식을 정하지 않는다.
+// - PM 결정(2026-12-01): 기간 캘린더는 시작일만 고르면 범위 표시(배경 띠·선)가 없다. 다른 날짜에 마우스를 올려도 없다.
+//   "범위 표시 없음"은 시작일 말고 다른 날짜 칸의 모양(배경·테두리·그림자·글자색, ::before·::after 포함)이
+//   아무것도 고르지 않았을 때와 같은 것으로 본다. 마우스를 올린 칸 자체의 hover 모양은 허용한다.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { BROWSER_URL } from './support/env';
@@ -224,6 +229,48 @@ function textBox(locator: Locator, text: string) {
     }, text);
 }
 
+/** 태그 표시가 "# 태그"(# 다음 공백 한 칸)인지 그려진 글자로 본다(PM 결정 2026-12-01). */
+async function expectTagText(scope: Locator, tag: string) {
+    const el = scope.getByText(new RegExp(`^#\\s*${tag}$`)).filter({ visible: true }).first();
+    await expect(el, `태그 ${tag}`).toBeVisible();
+    const text = await el.evaluate((e) => (e as HTMLElement).innerText.trim());
+    expect(text, `태그 ${tag}의 보이는 글자`).toMatch(new RegExp(`^#[ \\u00a0]${tag}$`));
+}
+
+/**
+ * 달력 날짜 칸의 모양: 버튼과 위로 두 단계(달력 격자 줄 전까지)의 배경·테두리·그림자·글자색.
+ * 범위 띠를 ::before·::after로 그려도 잡도록 가상 요소도 읽는다. skipButton이면 버튼 자체는 빼고 칸(조상)만 본다.
+ */
+function dayLook(page: Page, day: number, { skipButton = false } = {}) {
+    return dayButton(page, day).evaluate((el, skip) => {
+        const parts: string[] = [];
+        let e: Element | null = el;
+        for (let i = 0; i < 3 && e && e.parentElement; i++) {
+            for (const pseudo of i === 0 && skip ? [] : [null, '::before', '::after']) {
+                const s = getComputedStyle(e, pseudo);
+                if (pseudo && (s.content === 'none' || s.content === 'normal')) continue;
+                const sides = ['top', 'right', 'bottom', 'left'].map((side) =>
+                    ['style', 'width', 'color'].map((k) => s.getPropertyValue(`border-${side}-${k}`)).join(' '),
+                );
+                parts.push(
+                    [
+                        `${i}${pseudo ?? ''}`,
+                        s.backgroundColor,
+                        s.backgroundImage,
+                        ...sides,
+                        s.boxShadow,
+                        s.color,
+                        s.textDecorationLine,
+                    ].join(' | '),
+                );
+            }
+            if (e.parentElement.children.length >= 7) break;
+            e = e.parentElement;
+        }
+        return parts.join(' / ');
+    }, skipButton);
+}
+
 /** 이후 열리는 모달(dialog)을 기록한다. 화면 안 이동(같은 문서) 동안 유지된다. */
 async function watchDialogs(page: Page) {
     await page.evaluate(() => {
@@ -363,6 +410,12 @@ test.describe('4. 카드 배치와 내용', () => {
         }
     });
 
+    test('카드 태그는 "# 태그"(# 뒤 한 칸)로 보인다', async ({ page }) => {
+        await openHome(page);
+        for (const s of [SECRET, BEFORE, ENDED]) await expectTagText(card(page, s.title), s.tags[0]);
+        for (const tag of ING.tags.slice(0, 3)) await expectTagText(card(page, ING.title), tag);
+    });
+
     test('카드에 스터디 설명 자리가 없다(백엔드가 설명을 줄 때까지)', async ({ page }) => {
         await openHome(page);
         for (const s of ALL) await expect(card(page, s.title)).not.toContainText('설명');
@@ -464,6 +517,11 @@ test.describe('7. 상세 모달', () => {
         await expect(dialog, '설명 자리 없음').not.toContainText('설명');
     });
 
+    test('태그는 "# 태그"(# 뒤 한 칸)로 보인다', async ({ page }) => {
+        const dialog = await openDetail(page, ING);
+        for (const tag of ING.tags) await expectTagText(dialog, tag);
+    });
+
     test('비공개 스터디면 [비공개] 배지가 있다', async ({ page }) => {
         const dialog = await openDetail(page, SECRET);
         await expect(dialog.getByText('비공개', { exact: true })).toBeVisible();
@@ -542,6 +600,51 @@ test.describe('8. 만들기 모달', () => {
         }
     });
 
+    test('시작일만 고르면 다른 날짜에 범위 표시가 없고, 다른 날짜에 마우스를 올려도 없다', async ({ page }) => {
+        const dialog = await openCreate(page);
+        await periodField(dialog).click();
+        await expect(dayButton(page, 19), '캘린더가 열린다').toBeVisible();
+        await page.mouse.move(2, 2);
+        const days = [17, 18, 19, 20, 21, 22, 23, 26];
+        // 아무것도 고르지 않았을 때의 모양(기본)
+        const before = new Map<number, string>();
+        for (const day of [16, ...days]) before.set(day, await dayLook(page, day));
+
+        await dayButton(page, 16).click();
+        if (!(await dayButton(page, 19).isVisible())) await periodField(dialog).click();
+        await expect(dayButton(page, 19), '시작일만 고르면 캘린더가 열려 있다').toBeVisible();
+        await page.mouse.move(2, 2);
+        await expect.poll(() => dayLook(page, 16), '시작일 칸은 표시된다').not.toBe(before.get(16));
+        await page.waitForTimeout(300);
+        for (const day of days) {
+            expect(await dayLook(page, day), `시작일만 고른 상태: ${day}일은 기본 모양`).toBe(before.get(day));
+        }
+
+        // 종료일 후보(22일)에 마우스를 올려도 16~22 사이·바깥에 범위 띠가 생기지 않는다.
+        await dayButton(page, 22).hover();
+        await page.waitForTimeout(300);
+        for (const day of days.filter((d) => d !== 22)) {
+            expect(await dayLook(page, day), `22일에 마우스를 올린 상태: ${day}일은 기본 모양`).toBe(before.get(day));
+        }
+    });
+
+    // QA 해석(팀장 확인 필요): 시작일 칸도 날짜 버튼 바깥(칸 배경)에 띠 조각을 그리지 않는다.
+    // 버튼(동그라미) 자체의 선택 표시는 허용한다. 종료일을 고르기 전의 띠 조각도 "범위 표시"로 본다.
+    test('시작일만 고르면 시작일 칸도 버튼 바깥에 띠 조각이 없다', async ({ page }) => {
+        const dialog = await openCreate(page);
+        await periodField(dialog).click();
+        await expect(dayButton(page, 19), '캘린더가 열린다').toBeVisible();
+        await page.mouse.move(2, 2);
+        const before = await dayLook(page, 16, { skipButton: true });
+        const beforeButton = await dayLook(page, 16);
+        await dayButton(page, 16).click();
+        if (!(await dayButton(page, 19).isVisible())) await periodField(dialog).click();
+        await page.mouse.move(2, 2);
+        await expect.poll(() => dayLook(page, 16), '시작일 버튼은 표시된다').not.toBe(beforeButton);
+        await page.waitForTimeout(300);
+        expect(await dayLook(page, 16, { skipButton: true }), '시작일 칸(버튼 바깥)은 기본 모양').toBe(before);
+    });
+
     test('지난 날짜는 고를 수 없다', async ({ page }) => {
         const dialog = await openCreate(page);
         await periodField(dialog).click();
@@ -577,17 +680,18 @@ test.describe('8. 만들기 모달', () => {
         });
     }
 
-    test('검색 태그는 Enter로 #태그 칩이 생기고 칩의 X로 지운다', async ({ page }) => {
+    test('검색 태그는 Enter로 "# 태그" 칩이 생기고 칩의 X로 지운다', async ({ page }) => {
         const dialog = await openCreate(page);
         await tagInput(dialog).fill('react');
         await tagInput(dialog).press('Enter');
-        await expect(dialog.getByText('#react', { exact: true }).first()).toBeVisible();
+        await expect(dialog.getByText('# react', { exact: true }).first()).toBeVisible();
+        await expectTagText(dialog, 'react');
         await expect(tagInput(dialog)).toHaveValue('');
         // 칩의 X: 이름에 태그가 들어간 버튼(예: aria-label "#react 삭제")
         const remove = dialog.getByRole('button', { name: /react/ });
         await expect(remove.first()).toBeVisible();
         await remove.last().click();
-        await expect(dialog.getByText('#react', { exact: true })).toHaveCount(0);
+        await expect(dialog.getByText(/^#\s*react$/)).toHaveCount(0);
     });
 
     test('한글 조합 중 Enter로는 칩이 생기지 않는다', async ({ page }) => {
@@ -608,7 +712,7 @@ test.describe('8. 만들기 모달', () => {
         await expect(dialog.getByText(/^#/), '조합 중 Enter로 생긴 칩 없음').toHaveCount(0);
         await expect(tagInput(dialog)).toHaveValue('리액');
         await page.keyboard.press('Enter');
-        await expect(dialog.getByText('#리액', { exact: true }).first()).toBeVisible();
+        await expect(dialog.getByText('# 리액', { exact: true }).first()).toBeVisible();
         await expect(dialog.getByText(/^#/)).toHaveCount(1);
     });
 
@@ -702,6 +806,13 @@ test.describe('9. 초대 링크 참여 모달', () => {
         await expect(dialog.getByRole('button', { name: '스터디 입장하기', exact: true })).toBeEnabled();
         await expect(dialog.getByText('비공개', { exact: true })).toHaveCount(0);
         await expect(dialog.getByLabel('스터디 비밀번호 입력')).toHaveCount(0);
+    });
+
+    test('태그는 "# 태그"(# 뒤 한 칸)로 보인다', async ({ page }) => {
+        await openHome(page, 1280, invite(ING));
+        const dialog = joinDialog(page, ING);
+        await expect(dialog).toBeVisible();
+        for (const tag of ING.tags) await expectTagText(dialog, tag);
     });
 
     test('비공개면 [비공개]와 "스터디 비밀번호 입력" 칸이 있고, 넣은 비밀번호로 참여해 스터디 페이지로 간다', async ({ page }) => {
