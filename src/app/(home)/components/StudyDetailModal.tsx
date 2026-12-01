@@ -10,7 +10,7 @@ import {
     StudyFacts,
     primaryButtonClass,
     secondaryButtonClass,
-} from './studyParts';
+} from '@/components/studyParts';
 
 interface StudyDetailModalProps {
     study: StudyResponse;

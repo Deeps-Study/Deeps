@@ -1,8 +1,9 @@
+import Image from 'next/image';
 import cn from 'classnames';
 import type { StudyResponse } from '@/types/study';
 import { LockIcon } from './icons';
 
-/* 홈 카드·상세 모달·참여 모달이 함께 쓰는 작은 조각(docs/redesign2-design.md 2단계). */
+/* 홈(카드·상세·참여 모달)과 스터디 페이지가 함께 쓰는 작은 조각. */
 
 /** 'YYYY-MM-DD'(또는 ISO) → 'YYYY. MM. DD' */
 export function formatDate(value: string): string {
@@ -93,3 +94,40 @@ export const primaryButtonClass =
 
 export const secondaryButtonClass =
     'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-extrabold text-foreground-secondary transition hover:cursor-pointer hover:border-border-strong hover:bg-canvas disabled:cursor-default disabled:bg-canvas disabled:text-foreground-muted';
+
+export const dangerButtonClass =
+    'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-error px-4 py-2.5 text-sm font-extrabold text-surface transition hover:cursor-pointer hover:bg-error-hover disabled:cursor-default disabled:bg-border disabled:text-foreground-muted';
+
+export const ghostDangerButtonClass =
+    'inline-flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-foreground-subtle transition hover:cursor-pointer hover:bg-error-subtle hover:text-error';
+
+export const iconButtonClass =
+    'relative grid size-9 shrink-0 place-items-center rounded-xl text-foreground-muted transition hover:cursor-pointer hover:bg-surface-muted hover:text-foreground';
+
+/** 프로필 이미지가 없으면 닉네임 첫 글자. 장식이라 aria-hidden(이름은 옆 글자로 읽는다). */
+export function Avatar({
+    nickname,
+    imageUrl,
+}: {
+    nickname: string;
+    imageUrl?: string | null;
+}) {
+    return (
+        <span
+            aria-hidden="true"
+            className="relative inline-grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-primary-subtle text-[10px] font-black text-primary-strong ring-2 ring-surface"
+        >
+            {imageUrl ? (
+                <Image
+                    src={imageUrl}
+                    alt=""
+                    fill
+                    sizes="28px"
+                    className="object-cover"
+                />
+            ) : (
+                nickname.slice(0, 1)
+            )}
+        </span>
+    );
+}

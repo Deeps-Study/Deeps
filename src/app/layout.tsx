@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { preconnect } from 'react-dom';
 import AlertModal from '@/components/AlertModal';
+import Toast from '@/components/Toast';
 import localFont from 'next/font/local';
 import './globals.css';
 
@@ -27,6 +28,7 @@ export default function RootLayout({
             <body className="font-sans bg-white">
                 {children}
                 <AlertModal />
+                <Toast />
             </body>
         </html>
     );
