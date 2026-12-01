@@ -518,6 +518,8 @@ test.describe('13. 저장 중', () => {
         const sent = countRequests(page, 'PATCH', `/api/studies/${S}`);
         const { held, release } = await holdRequests(page, 'PATCH', `/api/studies/${S}`);
         await titleInput(page).fill('가짜 저장 중 제목');
+        // 1280x720에서 저장 버튼이 화면 아래에 있어 좌표로 누르기 전에 화면 안으로 스크롤한다.
+        await saveButton(page).scrollIntoViewIfNeeded();
         const b = await box(saveButton(page));
         await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
         await expect.poll(() => held.length).toBe(1);
@@ -724,6 +726,7 @@ test.describe('20. 위임·내보내기 요청 중과 실패', () => {
             const { held, release } = await holdRequests(page, c.method, c.api);
             const dialog = await openBy(c.trigger(page), c.dialog(page));
             const confirm = dialog.getByRole('button', { name: c.confirm, exact: true });
+            await confirm.scrollIntoViewIfNeeded();
             const b = await box(confirm);
             await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
             await expect.poll(() => held.length).toBe(1);
