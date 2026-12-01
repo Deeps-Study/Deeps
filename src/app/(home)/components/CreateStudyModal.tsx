@@ -5,18 +5,18 @@ import { useRouter } from 'next/navigation';
 import cn from 'classnames';
 import Dialog from '@/components/Dialog';
 import Calendar from './Calendar';
-import { CalendarDaysIcon, XIcon } from './icons';
+import { CalendarDaysIcon, XIcon } from '@/components/icons';
 import {
     primaryButtonClass,
     secondaryButtonClass,
     tagClass,
-} from './studyParts';
+} from '@/components/studyParts';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { triggerAlertModal } from '@/utils/alertModalStore';
 
 /*
  * 스터디 만들기 모달(Figma 원본 + 기간은 기획대로 입력 칸 1개 + 캘린더).
- * 바깥 클릭으로 닫히지 않는다(docs/decisions.md 2026-11-30). 설명 칸은 백엔드가 운영에 나간 뒤 넣는다.
+ * 바깥 클릭으로 닫히지 않는다(2026-11-30 결정). 설명 칸은 백엔드가 운영에 나간 뒤 넣는다.
  */
 
 const MIN_MEMBERS = 2;

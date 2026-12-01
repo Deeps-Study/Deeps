@@ -1,6 +1,7 @@
 export interface StudyResponse {
     id: string;
     title: string;
+    description?: string | null;
     rule?: string;
     status: 'BEFORE_START' | 'IN_PROGRESS' | 'ENDED';
     startDate: string;

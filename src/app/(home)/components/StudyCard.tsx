@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import cn from 'classnames';
 import { StudyResponse, mapServerStatusToUI } from '@/types/study';
-import { ArrowRightIcon, CalendarDaysIcon, UsersIcon } from './icons';
-import { PrivateBadge, StatusBadge, formatPeriod, tagClass } from './studyParts';
+import { ArrowRightIcon, CalendarDaysIcon, UsersIcon } from '@/components/icons';
+import { PrivateBadge, StatusBadge, formatPeriod, tagClass } from '@/components/studyParts';
 
 const MAX_VISIBLE_TAGS = 3;
 

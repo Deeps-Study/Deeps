@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import cn from 'classnames';
 
 /*
- * 개편 2차 모달 틀(docs/redesign2-design.md "Modal").
+ * 개편 2차 모달 틀.
  * - role="dialog" aria-modal, 제목은 aria-labelledby로 연결한다.
  * - 열리면 첫 입력칸(없으면 첫 버튼)으로 포커스, Tab은 모달 안에서 돈다, Esc로 닫는다.
  * - 닫히면 연 요소로 포커스를 돌려준다.
@@ -17,6 +17,7 @@ const FOCUSABLE =
 
 interface DialogProps {
     labelledBy: string;
+    describedBy?: string;
     onClose: () => void;
     closeOnBackdrop?: boolean;
     className?: string;
@@ -25,6 +26,7 @@ interface DialogProps {
 
 export default function Dialog({
     labelledBy,
+    describedBy,
     onClose,
     closeOnBackdrop = true,
     className,
@@ -93,6 +95,7 @@ export default function Dialog({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={labelledBy}
+                aria-describedby={describedBy}
                 tabIndex={-1}
                 onKeyDown={handleKeyDown}
                 className={cn(
