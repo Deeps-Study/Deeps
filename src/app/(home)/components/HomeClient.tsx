@@ -140,7 +140,7 @@ export default function HomeClient({
     return (
         <div className="mx-auto w-full max-w-[1280px] px-4 py-8 md:px-8 md:py-10">
             <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                <h1 className="text-3xl font-black tracking-tight text-foreground md:text-[34px]">
+                <h1 className="text-3xl font-black tracking-tight text-foreground-strong md:text-[34px]">
                     오늘도 깊이 공부해볼까요?
                 </h1>
                 <button

@@ -206,9 +206,10 @@ export default function Calendar({
 
                     const isStartDate = currentStr === startDate;
                     const isEndDate = currentStr === endDate;
+                    // 범위 띠는 종료일까지 고른 뒤에만 그린다(시작일만 고른 상태·hover 미리보기 없음).
+                    const hasRange = Boolean(startDate && endDate);
                     const isInRange =
-                        startDate &&
-                        endDate &&
+                        hasRange &&
                         currentStr > startDate &&
                         currentStr < endDate;
                     const isPast = currentStr < todayStr;
@@ -226,12 +227,14 @@ export default function Calendar({
                                 isInRange ? 'bg-primary-subtle' : ''
                             } ${
                                 // 시작일이거나, 범위 내에 있으면서 일요일(줄의 시작)이면 왼쪽을 둥글게 깎습니다.
-                                isStartDate || (isInRange && isRowLeftEnd)
+                                (hasRange && isStartDate) ||
+                                (isInRange && isRowLeftEnd)
                                     ? 'bg-primary-subtle rounded-l-full'
                                     : ''
                             } ${
                                 // 종료일이거나, 범위 내에 있으면서 토요일(줄의 끝)이면 오른쪽을 둥글게 깎습니다.
-                                isEndDate || (isInRange && isRowRightEnd)
+                                (hasRange && isEndDate) ||
+                                (isInRange && isRowRightEnd)
                                     ? 'bg-primary-subtle rounded-r-full'
                                     : ''
                             }`}
@@ -244,7 +247,7 @@ export default function Calendar({
                                 onClick={() => handleDayClick(dayObj)}
                                 className={`h-8 w-8 rounded-full text-xs font-medium transition-all ${
                                     isStartDate || isEndDate
-                                        ? 'bg-primary-strong text-surface font-bold z-10 shadow-sm'
+                                        ? 'bg-primary text-surface font-bold z-10 shadow-sm'
                                         : isPast
                                           ? 'text-border-strong cursor-not-allowed'
                                           : isCurrentMonth

@@ -23,14 +23,14 @@ const MIN_MEMBERS = 2;
 const MAX_MEMBERS = 10;
 const DEFAULT_MEMBERS = String(MAX_MEMBERS);
 
-const labelClass = 'block text-sm font-extrabold text-foreground';
-const subClass = 'text-xs font-medium text-foreground-muted';
+const labelClass = 'block text-sm font-extrabold text-foreground-label';
+const subClass = 'text-xs font-medium text-foreground-subtle';
 const inputClass =
-    'mt-2 h-11 w-full rounded-xl border border-border-input bg-surface px-3.5 text-sm text-foreground outline-none placeholder:text-foreground-muted';
+    'mt-2 h-11 w-full rounded-xl border border-border-input bg-surface px-3.5 text-sm text-foreground-body outline-none placeholder:text-foreground-placeholder';
 
 function Required() {
     return (
-        <b className="text-primary-strong" aria-hidden="true">
+        <b className="text-primary-hover" aria-hidden="true">
             {' '}
             *
         </b>
@@ -212,8 +212,8 @@ export default function CreateStudyModal({
                             <span
                                 className={
                                     startDate
-                                        ? 'text-foreground'
-                                        : 'text-foreground-muted'
+                                        ? 'text-foreground-body'
+                                        : 'text-foreground-placeholder'
                                 }
                             >
                                 {startDate
@@ -235,7 +235,7 @@ export default function CreateStudyModal({
                         )}
                         <p
                             id={ids.periodHint}
-                            className="mt-2 text-xs font-medium text-foreground-muted"
+                            className="mt-2 text-xs font-medium text-foreground-subtle"
                         >
                             달력에서 시작일과 종료일을 선택해주세요.
                         </p>
@@ -273,7 +273,7 @@ export default function CreateStudyModal({
                             className={cn(
                                 'mt-2 block text-xs font-medium',
                                 isMembersValid
-                                    ? 'text-foreground-muted'
+                                    ? 'text-foreground-subtle'
                                     : 'text-error',
                             )}
                         >
@@ -311,7 +311,7 @@ export default function CreateStudyModal({
                         >
                             {tags.map((tag) => (
                                 <span key={tag} className={tagClass}>
-                                    #{tag}
+                                    {`# ${tag}`}
                                     <button
                                         type="button"
                                         aria-label={`#${tag} 삭제`}
@@ -336,7 +336,7 @@ export default function CreateStudyModal({
                                 onKeyDown={handleTagKeyDown}
                                 placeholder="태그 입력 후 Enter"
                                 disabled={isSubmitting}
-                                className="min-w-28 flex-1 border-0 bg-transparent p-1 outline-none placeholder:text-foreground-muted"
+                                className="min-w-28 flex-1 border-0 bg-transparent p-1 outline-none placeholder:text-foreground-placeholder"
                             />
                         </div>
                     </div>

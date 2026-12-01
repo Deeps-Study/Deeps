@@ -96,7 +96,7 @@ export default function Dialog({
                 tabIndex={-1}
                 onKeyDown={handleKeyDown}
                 className={cn(
-                    'max-h-[92vh] w-full overflow-y-auto rounded-[28px] bg-surface p-6 text-foreground shadow-2xl outline-none',
+                    'max-h-[92vh] w-full overflow-y-auto rounded-[28px] bg-surface p-6 text-foreground-body shadow-2xl outline-none',
                     className,
                 )}
             >

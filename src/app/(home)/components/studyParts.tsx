@@ -58,13 +58,13 @@ export function StudyFacts({ study }: { study: StudyResponse }) {
     return (
         <dl className="mt-6 grid grid-cols-2 gap-4 rounded-2xl bg-canvas p-4 text-sm">
             <div>
-                <dt className="block text-xs text-foreground-muted">
+                <dt className="block text-xs text-foreground-subtle">
                     스터디 기간
                 </dt>
                 <dd className="mt-1 block font-bold">{formatPeriod(study)}</dd>
             </div>
             <div>
-                <dt className="block text-xs text-foreground-muted">
+                <dt className="block text-xs text-foreground-subtle">
                     참여 인원
                 </dt>
                 <dd className="mt-1 block font-bold">
@@ -81,7 +81,7 @@ export function AllTags({ tags }: { tags: string[] }) {
         <ul className="mt-4 flex flex-wrap gap-2" aria-label="태그">
             {tags.map((tag, index) => (
                 <li key={`${tag}-${index}`} className={tagClass}>
-                    #{tag}
+                    {`# ${tag}`}
                 </li>
             ))}
         </ul>
@@ -89,7 +89,7 @@ export function AllTags({ tags }: { tags: string[] }) {
 }
 
 export const primaryButtonClass =
-    'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary-strong px-4 py-2.5 text-sm font-extrabold text-surface shadow-[0_5px_14px_rgb(16_185_129/0.2)] transition hover:bg-primary-hover hover:cursor-pointer disabled:cursor-default disabled:bg-border disabled:text-foreground-muted disabled:shadow-none';
+    'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-surface shadow-[0_5px_14px_rgb(16_185_129/0.2)] transition hover:bg-primary-hover hover:cursor-pointer disabled:cursor-default disabled:bg-border disabled:text-foreground-muted disabled:shadow-none';
 
 export const secondaryButtonClass =
     'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-extrabold text-foreground-secondary transition hover:cursor-pointer hover:border-border-strong hover:bg-canvas disabled:cursor-default disabled:bg-canvas disabled:text-foreground-muted';

@@ -34,9 +34,10 @@
     --color-red-200: #c83535;
 
     /* 의미 토큰(#152). 테마를 바꿀 때는 이 변수 값만 바꾼다. */
-    --color-primary: #10b981; /* 장식 */
-    --color-primary-strong: #047857; /* 버튼·강조 글자 */
-    --color-primary-hover: #065f46;
+    /* 색 값은 Figma Make 원본 그대로(2026-12-01 PM 지시) */
+    --color-primary: #10b981; /* 기본 버튼 배경·탭 밑줄·장식 (emerald-500) */
+    --color-primary-strong: #047857; /* 활성 메뉴·탭 글자, 강조 글자 (emerald-700) */
+    --color-primary-hover: #059669; /* 버튼 hover, 필수 * (emerald-600) */
     --color-primary-subtle: #ecfdf5;
     --color-canvas: #f8fafc;
     --color-surface: #ffffff;
@@ -44,9 +45,9 @@
     --color-foreground: #0f172a;
     --color-foreground-muted: #64748b;
     --color-border: #e2e8f0;
-    --color-border-input: #64748b;
+    --color-border-input: #e2e8f0; /* 입력칸 테두리 (slate-200) */
     --color-success: #047857;
-    --color-error: #dc2626;
+    --color-error: #e11d48; /* rose-600 */
     --color-focus: #059669;
 
     /* 개편 2차 추가 토큰(#158 2단계) */
@@ -55,11 +56,18 @@
     --color-foreground-secondary: #475569; /* 본문·보조 버튼 글자 */
     --color-border-strong: #cbd5e1; /* hover 테두리·장식 아이콘 */
     --color-surface-muted: #f1f5f9; /* 태그·구분선·옅은 배경 */
-    --color-error-hover: #b91c1c;
+    --color-error-hover: #be123c; /* rose-700 */
     --color-error-subtle: #fef2f2;
     --color-hint-subtle: #fffbeb;
     --color-hint-border: #fde68a;
     --color-hint-strong: #92400e;
+
+    /* Figma 글자색 그대로(2026-12-01) */
+    --color-foreground-strong: #020617; /* 페이지·상세 모달 제목 (slate-950) */
+    --color-foreground-body: #1e293b; /* 모달 기본 글자·입력 글자 (slate-800) */
+    --color-foreground-label: #334155; /* 입력 라벨 (slate-700) */
+    --color-foreground-subtle: #94a3b8; /* 메타·도움말 글자 (slate-400) */
+    --color-foreground-placeholder: #cbd5e1; /* placeholder (slate-300) */
 
     /* 커스텀 이펙트 */
     --shadow-mint: 0 0 10px 0 #cceedd;
