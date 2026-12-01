@@ -105,7 +105,7 @@ export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) 
             <div className="flex items-start gap-3">
                 <h2
                     id={titleId}
-                    className="flex-1 text-2xl font-black break-words"
+                    className="flex-1 text-2xl font-black break-words text-foreground-strong"
                 >
                     {study.title}
                 </h2>
@@ -123,7 +123,7 @@ export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) 
                 <div className="mt-5">
                     <label
                         htmlFor={passwordId}
-                        className="block text-sm font-extrabold text-foreground"
+                        className="block text-sm font-extrabold text-foreground-label"
                     >
                         스터디 비밀번호 입력
                     </label>
@@ -144,7 +144,7 @@ export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) 
                         }}
                         disabled={isSubmitting}
                         autoComplete="off"
-                        className="mt-2 h-11 w-full rounded-xl border border-border-input bg-surface px-3.5 text-sm text-foreground outline-none placeholder:text-foreground-muted"
+                        className="mt-2 h-11 w-full rounded-xl border border-border-input bg-surface px-3.5 text-sm text-foreground-body outline-none placeholder:text-foreground-placeholder"
                     />
                 </div>
             )}

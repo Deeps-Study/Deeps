@@ -123,7 +123,7 @@ export function NicknameForm() {
                     aria-invalid={isInvalid || undefined}
                     aria-describedby={STATUS_ID}
                     className={cn(
-                        'h-12 w-full min-w-0 rounded-xl border bg-surface px-4 text-base text-foreground placeholder:text-foreground-muted focus:outline-none min-[360px]:flex-1',
+                        'h-12 w-full min-w-0 rounded-xl border bg-surface px-4 text-base text-foreground-body placeholder:text-foreground-placeholder focus:outline-none min-[360px]:flex-1',
                         isInvalid
                             ? 'border-error'
                             : isAvailable
@@ -150,7 +150,7 @@ export function NicknameForm() {
             <button
                 type="submit"
                 disabled={!canSave}
-                className="mt-6 h-12 w-full cursor-pointer rounded-xl bg-primary-strong px-4 text-[15px] leading-5.5 font-semibold text-surface enabled:hover:bg-primary-hover disabled:cursor-default disabled:bg-border disabled:text-foreground-muted"
+                className="mt-6 h-12 w-full cursor-pointer rounded-xl bg-primary px-4 text-[15px] leading-5.5 font-semibold text-surface enabled:hover:bg-primary-hover disabled:cursor-default disabled:bg-border disabled:text-foreground-muted"
             >
                 Deeps 시작하기
             </button>

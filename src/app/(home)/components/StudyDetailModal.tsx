@@ -27,7 +27,7 @@ function StudyDetailModal({ study, onClose }: StudyDetailModalProps) {
             <div className="flex items-start gap-3">
                 <h2
                     id={titleId}
-                    className="flex-1 text-2xl font-black break-words"
+                    className="flex-1 text-2xl font-black break-words text-foreground-strong"
                 >
                     {study.title}
                 </h2>

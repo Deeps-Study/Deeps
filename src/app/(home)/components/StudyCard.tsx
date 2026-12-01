@@ -66,7 +66,7 @@ function StudyCard({ study, onOpen }: StudyCardProps) {
                 <ul className="mt-4 flex flex-wrap gap-2" aria-label="태그">
                     {visibleTags.map((tag, index) => (
                         <li key={`${tag}-${index}`} className={tagClass}>
-                            #{tag}
+                            {`# ${tag}`}
                         </li>
                     ))}
                     {restTags.length > 0 && (
@@ -83,7 +83,7 @@ function StudyCard({ study, onOpen }: StudyCardProps) {
                                 aria-hidden="true"
                                 className="pointer-events-none invisible absolute bottom-[calc(100%+7px)] left-1/2 z-20 w-max max-w-56 -translate-x-1/2 rounded-lg bg-inverse px-2.5 py-1.5 text-[10px] font-bold text-surface opacity-0 shadow-lg transition-opacity peer-hover:visible peer-hover:opacity-100 peer-focus:visible peer-focus:opacity-100"
                             >
-                                {restTags.map((tag) => `#${tag}`).join(' ')}
+                                {restTags.map((tag) => `# ${tag}`).join(' ')}
                             </span>
                         </li>
                     )}
