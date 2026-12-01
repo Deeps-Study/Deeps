@@ -25,6 +25,16 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { test, expect } from './support/browser';
 import { BROWSER_URL } from './support/env';
 import { readFakes, resetFakes, type FakeState } from './support/fakes';
+import {
+    CALENDAR_TODAY,
+    LIMIT_MESSAGE,
+    TITLE_PLACEHOLDER,
+    clickUntilVisible,
+    createDialog,
+    fillCreateForm,
+    studyPageResponses,
+    submitButton,
+} from './support/home';
 
 const WIDE = 1024;
 const NARROW = WIDE - 1;
@@ -621,7 +631,7 @@ test.describe('6-1. 헤더 높이 72px, 좁은 폭 56px', () => {
 
 /**
  * 버튼 후보 중 헤더·메뉴 안에 있는 것은 없고, 본문 상단(헤더 아래, 스크롤 없이 첫 화면)에 있는 것이
- * 하나 이상인지 본다. 홈에는 목록 안의 "딥스터디 만들기" 빈 카드가 원래 있어서 후보가 여럿일 수 있다.
+ * 하나 이상인지 본다. 홈에는 같은 이름의 버튼이 여럿일 수 있다(빈 상태 등).
  * 본문 상단에 있는 첫 후보를 돌려준다.
  */
 async function bodyTopButton(page: Page, candidates: Locator): Promise<Locator> {
@@ -648,9 +658,9 @@ test.describe('7. 스터디 만들기·나가기는 각 화면 본문 상단에�
             await open(page, appPages[0], width);
             const candidates = page.getByRole('button', { name: /스터디 만들기/ }).filter({ visible: true });
             const create = await bodyTopButton(page, candidates);
-            await create.click();
-            await expect(page.getByRole('heading', { name: '딥스터디 만들기' })).toBeVisible();
-            await expect(page.getByPlaceholder('스터디 제목을 입력해주세요')).toBeVisible();
+            // 이슈 #158 2단계: 만들기 모달 제목은 "스터디 만들기"
+            await clickUntilVisible(create, createDialog(page));
+            await expect(page.getByPlaceholder(TITLE_PLACEHOLDER)).toBeVisible();
         });
 
         test(`스터디(${width}px): 나가기가 본문 상단에 있고 나가기 창을 연다`, async ({ page }) => {
@@ -663,23 +673,17 @@ test.describe('7. 스터디 만들기·나가기는 각 화면 본문 상단에�
         });
     }
 
+    // 이슈 #158 2단계: 새 만들기 모달로 만들고, 만들면 그 스터디 페이지로 간다.
     test('홈: 스터디 만들기로 실제로 만들어진다', async ({ page }) => {
+        await resetFakes(fakes({ responses: studyPageResponses({ ...study, id: 'created-2' }) }));
+        await page.clock.setFixedTime(CALENDAR_TODAY);
         await open(page, appPages[0], 1280);
         const candidates = page.getByRole('button', { name: /스터디 만들기/ }).filter({ visible: true });
-        await (await bodyTopButton(page, candidates)).click();
-        await page.getByPlaceholder('스터디 제목을 입력해주세요').fill('새로 만든 가짜 스터디');
-        await page.getByRole('button', { name: '날짜를 선택해 주세요' }).click();
-        await page.getByRole('button', { name: '›' }).click();
-        await page.getByRole('button', { name: '10', exact: true }).click();
-        await page.getByRole('button', { name: '12', exact: true }).click();
-        await page.getByRole('button', { name: '4명', exact: true }).click();
-        // 해시태그는 기존부터 필수다(e2e.spec.ts의 같은 흐름과 같다).
-        const tagInput = page.getByPlaceholder('태그 입력 후 엔터 (클릭 시 삭제)');
-        await tagInput.fill('faketag');
-        await tagInput.press('Enter');
-        await page.getByRole('button', { name: '확인', exact: true }).click();
-        await expect(page.getByRole('heading', { name: '딥스터디 만들기' })).toBeHidden();
-        await expect(page.getByText('새로 만든 가짜 스터디')).toBeVisible();
+        const dialog = createDialog(page);
+        await clickUntilVisible(await bodyTopButton(page, candidates), dialog);
+        await fillCreateForm(page, dialog, { title: '새로 만든 가짜 스터디', start: 16, end: 22, members: '4', tags: ['faketag'] });
+        await submitButton(dialog).click();
+        await expect(page).toHaveURL(`${BROWSER_URL}/study/created-2`);
         const { calls } = await readFakes();
         expect(calls.filter((c) => c.method === 'POST' && c.path === '/studies')).toHaveLength(1);
     });
@@ -694,9 +698,9 @@ test.describe('7. 스터디 만들기·나가기는 각 화면 본문 상단에�
         await signIn(page);
         await page.goto('/');
         await expect(page.getByText('가짜 스터디 3')).toBeVisible();
-        await page.getByRole('button', { name: /스터디 만들기/ }).filter({ visible: true }).first().click();
-        await expect(page.getByText('스터디 참여 제한 안내')).toBeVisible();
-        await expect(page.getByRole('heading', { name: '딥스터디 만들기' })).toBeHidden();
+        const create = page.getByRole('button', { name: '스터디 만들기', exact: true }).filter({ visible: true }).first();
+        await clickUntilVisible(create, page.getByText(LIMIT_MESSAGE).filter({ visible: true }).first());
+        await expect(createDialog(page)).toHaveCount(0);
     });
 
     test('스터디: 나가기를 확인하면 나가고 홈으로 간다', async ({ page }) => {
@@ -860,10 +864,9 @@ test.describe('10. 넓은 폭 접힘·펼침 상태를 기억한다(2026-11-28)'
         await open(page, appPages[0], 1280);
         await collapseAndWait(page);
 
-        // 홈 카드를 누르면 상세 모달("입장"/"취소")이 뜬다. 모달의 "입장"으로 스터디로 간다.
-        await page.getByText(study.title).first().click();
-        const enter = page.getByRole('button', { name: '입장', exact: true });
-        await expect(enter, '카드를 누르면 상세 모달의 "입장" 버튼이 보인다').toBeVisible();
+        // 홈 카드를 누르면 상세 모달("닫기"/"입장하기")이 뜬다. 모달의 "입장하기"로 스터디로 간다(이슈 #158 2단계).
+        const enter = page.getByRole('button', { name: '입장하기', exact: true });
+        await clickUntilVisible(page.getByText(study.title).first(), enter);
         await enter.click();
         await expect(page).toHaveURL(`${BROWSER_URL}/study/study-1`);
         await appPages[1].ready(page);
@@ -1475,8 +1478,9 @@ test.describe('14. 경계 사례: 스크롤바 보정의 복구, 쿠키 막힘�
         });
         await open(page, appPages[0], 1280);
         await setExpanded(page, await theToggle(page), false);
-        await page.getByText(study.title).first().click();
-        await page.getByRole('button', { name: '입장', exact: true }).click();
+        const enter = page.getByRole('button', { name: '입장하기', exact: true });
+        await clickUntilVisible(page.getByText(study.title).first(), enter);
+        await enter.click();
         await expect(page).toHaveURL(`${BROWSER_URL}/study/study-1`);
         await appPages[1].ready(page);
         await expectSidebar(page, false, '쿠키 막힘: 스터디로 이동');
