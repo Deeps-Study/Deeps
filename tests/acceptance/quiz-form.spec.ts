@@ -529,6 +529,18 @@ test.describe('6. 마감 날짜 범위(질문 1): 한국 시간 오늘 ~ min(오
                 const today = kstDate();
                 await expect(deadlineInput(page)).toHaveAttribute('min', today);
                 await expect(deadlineInput(page)).toHaveAttribute('max', addDays(today, 6));
+                // 속성은 서버 HTML 값이 남을 수 있어(하이드레이션은 속성 차이를 고치지 않음) 브라우저의 범위 판정도 본다.
+                await fillForm(page, { deadline: today });
+                expect(await deadlineInput(page).getAttribute('aria-invalid'), '오늘은 범위 안').not.toBe('true');
+                await expect(submitButton(page)).toBeEnabled();
+                await deadlineInput(page).fill(addDays(today, 6));
+                expect(await deadlineInput(page).getAttribute('aria-invalid'), '오늘+6일은 범위 안').not.toBe('true');
+                await expect(submitButton(page)).toBeEnabled();
+                for (const outside of [addDays(today, -1), addDays(today, 7)]) {
+                    await deadlineInput(page).fill(outside);
+                    await expect(deadlineInput(page), `${outside}는 범위 밖`).toHaveAttribute('aria-invalid', 'true');
+                    await expect(submitButton(page)).toBeDisabled();
+                }
             });
         });
     }
