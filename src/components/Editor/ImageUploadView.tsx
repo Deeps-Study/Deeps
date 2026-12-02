@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NodeViewWrapper } from '@tiptap/react';
 import type { NodeViewRendererProps } from '@tiptap/core';
 import Icon from '@/ui/Icon/Icon';
@@ -9,6 +9,7 @@ import {
     DEEPS_IMAGE_UPLOAD_GUIDE,
 } from '@/utils/uploadDeepsImage';
 import { triggerAlertModal } from '@/utils/alertModalStore';
+import { takePickerRequest } from './imageUploadPicker';
 
 const MAX_SIZE = 5 * 1024 * 1024;
 
@@ -19,6 +20,11 @@ export function ImageUploadView({
 }: NodeViewRendererProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isUploading, setIsUploading] = useState(false);
+
+    // 도구 줄의 이미지 첨부로 넣은 상자면 파일 선택 창을 바로 연다.
+    useEffect(() => {
+        if (takePickerRequest()) fileInputRef.current?.click();
+    }, []);
 
     async function insertImage(file: File) {
         if (!file.type.startsWith('image/') || file.size > MAX_SIZE) {
@@ -83,7 +89,7 @@ export function ImageUploadView({
                     if (!isUploading && (e.key === 'Enter' || e.key === ' '))
                         fileInputRef.current?.click();
                 }}
-                className="flex flex-col items-center justify-center gap-4 border-2 border-dashed border-gray-200 rounded-xl py-10 my-3 cursor-pointer hover:border-main-100 transition-colors select-none"
+                className="flex flex-col items-center justify-center gap-4 border-2 border-dashed border-border rounded-xl py-10 my-3 cursor-pointer hover:border-primary transition-colors select-none"
             >
                 <Icon name="imageFile" className="w-16 h-16 text-gray-300" />
                 <div className="flex flex-col items-center gap-1 text-center">
