@@ -516,21 +516,20 @@ export function EditQuizForm({
             try {
                 const [deepsRes, studyRes] = await Promise.all([
                     fetch(`${base}/deeps/${encodeURIComponent(deepsId)}`),
-                    fetch(base).catch(() => null),
+                    fetch(base),
                 ]);
                 if (isStale()) return;
-                if (deepsRes.status === 401) {
+                if (deepsRes.status === 401 || studyRes.status === 401) {
                     triggerSessionExpired();
                     return;
                 }
-                if (!deepsRes.ok) {
+                // 스터디 상세(마감 날짜 범위의 종료일)도 못 읽으면 문제 상세 실패와 같게 본다.
+                if (!deepsRes.ok || !studyRes.ok) {
                     setState({ status: 'failed' });
                     return;
                 }
                 const deeps: DeepsDetailModel = await deepsRes.json();
-                const study: StudyResponse | null = studyRes?.ok
-                    ? await studyRes.json().catch(() => null)
-                    : null;
+                const study: StudyResponse = await studyRes.json();
                 if (isStale()) return;
                 const blocked = editBlockMessage(deeps);
                 if (blocked) {
@@ -539,7 +538,7 @@ export function EditQuizForm({
                 }
                 setState({
                     status: 'ready',
-                    studyEndDate: study?.endDate,
+                    studyEndDate: study.endDate,
                     values: {
                         title: deeps.title,
                         description: deeps.description,
