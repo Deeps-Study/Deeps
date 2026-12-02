@@ -10,13 +10,37 @@ interface EditorToolbarProps {
     editor: Editor;
 }
 
+/*
+ * 편집기 도구 줄. 도구는 그대로이고 겉모양만 #158 5단계 틀에 맞췄다.
+ * 도구 버튼마다 aria-label, 켜고 끄는 도구는 aria-pressed.
+ */
+
 function Group({ children }: { children: React.ReactNode }) {
-    return <div className="flex items-center gap-1">{children}</div>;
+    return <div className="flex items-center gap-0.5">{children}</div>;
 }
 
 function Sep() {
-    return <div className="w-px h-5 bg-gray-200 mx-2" />;
+    return <div aria-hidden="true" className="mx-1 h-4 w-px bg-border" />;
 }
+
+const toolClass = (on: boolean) =>
+    cn(
+        'flex h-6 min-w-6 items-center justify-center rounded-md px-1 transition-colors hover:cursor-pointer',
+        on
+            ? 'bg-primary-subtle text-primary-strong'
+            : 'text-foreground-muted hover:text-foreground',
+    );
+
+function hasImageUpload(editor: Editor) {
+    let found = false;
+    editor.state.doc.descendants((node) => {
+        if (node.type.name === 'imageUpload') found = true;
+        return !found;
+    });
+    return found;
+}
+
+const iconClass = 'h-4 w-4 stroke-[1.5] stroke-current';
 
 export function EditorToolbar({ editor }: EditorToolbarProps) {
     const [showLink, setShowLink] = useState(false);
@@ -34,12 +58,9 @@ export function EditorToolbar({ editor }: EditorToolbarProps) {
             orderedList: e.isActive('orderedList'),
             bulletList: e.isActive('bulletList'),
             taskList: e.isActive('taskList'),
+            imageUpload: hasImageUpload(e),
         }),
     });
-
-    function active(key: keyof typeof activeMap) {
-        return activeMap[key] ? 'bg-main-10 text-main-100' : 'text-gray-400';
-    }
 
     function openLink() {
         if (showLink) {
@@ -67,7 +88,12 @@ export function EditorToolbar({ editor }: EditorToolbarProps) {
                 .deleteRange({ from: pos, to: pos + 1 })
                 .run();
         } else {
-            editor.chain().focus().insertImageUpload().run();
+            // 업로드 상자를 넣고 바로 파일 선택 창을 연다(상자에 끌어놓기도 그대로 된다).
+            editor
+                .chain()
+                .focus()
+                .insertImageUpload({ openPicker: true })
+                .run();
         }
     }
 
@@ -86,151 +112,118 @@ export function EditorToolbar({ editor }: EditorToolbarProps) {
         setLinkUrl('');
     }
 
-    const attachActive = findImageUploadPos() !== -1;
+    const attachActive = activeMap.imageUpload;
 
     return (
-        <div className="relative flex items-center px-2 h-full">
+        <div className="flex flex-wrap items-center">
             <Group>
                 <button
                     type="button"
+                    aria-label="제목"
+                    aria-pressed={activeMap.heading}
                     onClick={() =>
                         editor.chain().focus().toggleHeading({ level: 2 }).run()
                     }
-                    className={cn(
-                        'px-1.5 py-1 rounded-md text-[17px] font-medium transition-colors',
-                        active('heading'),
-                    )}
+                    className={toolClass(activeMap.heading)}
                 >
                     H
                 </button>
                 <button
                     type="button"
+                    aria-label="굵게"
+                    aria-pressed={activeMap.bold}
                     onClick={() => editor.chain().focus().toggleBold().run()}
-                    className={cn(
-                        'px-1.5 py-1 rounded-md text-[17px] font-medium transition-colors',
-                        active('bold'),
-                    )}
+                    className={toolClass(activeMap.bold)}
                 >
                     B
                 </button>
                 <button
                     type="button"
+                    aria-label="기울임"
+                    aria-pressed={activeMap.italic}
                     onClick={() => editor.chain().focus().toggleItalic().run()}
-                    className={cn(
-                        'px-1.5 py-1 rounded-md text-[17px] font-medium italic transition-colors',
-                        active('italic'),
-                    )}
+                    className={cn(toolClass(activeMap.italic), 'italic')}
                 >
                     I
                 </button>
                 <button
                     type="button"
+                    aria-label="코드 블록"
+                    aria-pressed={activeMap.codeBlock}
                     onClick={() =>
                         editor.chain().focus().toggleCodeBlock().run()
                     }
-                    className={cn(
-                        'p-1.5 rounded-md flex items-center transition-colors',
-                        active('codeBlock'),
-                    )}
+                    className={toolClass(activeMap.codeBlock)}
                 >
-                    <Icon
-                        name="code"
-                        className="w-4.5 h-4.5 stroke-1 stroke-gray-400"
-                    />
+                    <Icon name="code" className={iconClass} />
                 </button>
                 <button
                     type="button"
+                    aria-label="링크"
+                    aria-expanded={showLink}
                     onClick={openLink}
-                    className={cn(
-                        'p-1.5 rounded-md flex items-center transition-colors',
-                        active('link'),
-                    )}
+                    className={toolClass(activeMap.link)}
                 >
-                    <Icon
-                        name="link"
-                        className="w-4.5 h-4.5 stroke-1 stroke-gray-400"
-                    />
+                    <Icon name="link" className={iconClass} />
                 </button>
                 <button
                     type="button"
+                    aria-label="인용"
+                    aria-pressed={activeMap.blockquote}
                     onClick={() =>
                         editor.chain().focus().toggleBlockquote().run()
                     }
-                    className={cn(
-                        'p-1.5 rounded-md flex items-center transition-colors',
-                        active('blockquote'),
-                    )}
+                    className={toolClass(activeMap.blockquote)}
                 >
-                    <Icon
-                        name="quote"
-                        className="w-4.5 h-4.5 stroke-1 stroke-gray-400"
-                    />
+                    <Icon name="quote" className={iconClass} />
                 </button>
             </Group>
             <Sep />
             <Group>
                 <button
                     type="button"
+                    aria-label="번호 목록"
+                    aria-pressed={activeMap.orderedList}
                     onClick={() =>
                         editor.chain().focus().toggleOrderedList().run()
                     }
-                    className={cn(
-                        'p-1.5 rounded-md flex items-center transition-colors',
-                        active('orderedList'),
-                    )}
+                    className={toolClass(activeMap.orderedList)}
                 >
-                    <Icon
-                        name="listOrdered"
-                        className="w-4.5 h-4.5 stroke-1 stroke-gray-400"
-                    />
+                    <Icon name="listOrdered" className={iconClass} />
                 </button>
                 <button
                     type="button"
+                    aria-label="글머리 목록"
+                    aria-pressed={activeMap.bulletList}
                     onClick={() =>
                         editor.chain().focus().toggleBulletList().run()
                     }
-                    className={cn(
-                        'p-1.5 rounded-md flex items-center transition-colors',
-                        active('bulletList'),
-                    )}
+                    className={toolClass(activeMap.bulletList)}
                 >
-                    <Icon
-                        name="list"
-                        className="w-4.5 h-4.5 stroke-1 stroke-gray-400"
-                    />
+                    <Icon name="list" className={iconClass} />
                 </button>
                 <button
                     type="button"
+                    aria-label="할 일 목록"
+                    aria-pressed={activeMap.taskList}
                     onClick={() =>
                         editor.chain().focus().toggleTaskList().run()
                     }
-                    className={cn(
-                        'p-1.5 rounded-md flex items-center transition-colors',
-                        active('taskList'),
-                    )}
+                    className={toolClass(activeMap.taskList)}
                 >
-                    <Icon
-                        name="listTodo"
-                        className="w-4.5 h-4.5 stroke-1 stroke-gray-400"
-                    />
+                    <Icon name="listTodo" className={iconClass} />
                 </button>
             </Group>
             <Sep />
             <Group>
                 <button
                     type="button"
+                    aria-label="이미지 첨부"
+                    aria-pressed={attachActive}
                     onClick={handleAttach}
-                    className={cn(
-                        'p-1.5 rounded-md flex items-center transition-colors',
-                        attachActive
-                            ? 'bg-main-10 text-main-100'
-                            : 'text-gray-400',
-                    )}
+                    className={toolClass(attachActive)}
                 >
-                    <Icon
-                        name="attach"
-                        className="w-4.5 h-4.5 stroke-1 stroke-gray-400"
-                    />
+                    <Icon name="attach" className={iconClass} />
                 </button>
             </Group>
             {showLink && (

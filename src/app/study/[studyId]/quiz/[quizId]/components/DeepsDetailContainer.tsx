@@ -10,8 +10,11 @@ import type { DeepsDetailModel } from '@/types/deeps';
 import type { MyAnswerModel, OtherAnswerModel } from '@/types/deepsAnswerModel';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { DeepsDetailSkeleton } from './DeepsDetailSkeleton';
-import { DeepsDetailHeader as EditHeader } from '@/app/study/[studyId]/create-quiz/components/DeepsDetailHeader';
-import { DeepsForm } from '@/app/study/[studyId]/create-quiz/components/DeepsForm';
+import {
+    EditQuizForm,
+    QUIZ_UPDATED_TOAST,
+} from '@/app/study/[studyId]/create-quiz/components/DeepsForm';
+import { triggerToast } from '@/utils/toastStore';
 
 interface DeepsDetailContainerProps {
     studyId: string;
@@ -140,23 +143,18 @@ export function DeepsDetailContainer({
     function handleSaved() {
         setIsEditing(false);
         setReloadCount((n) => n + 1);
+        triggerToast(QUIZ_UPDATED_TOAST);
     }
 
     if (isEditing) {
+        // 수정 화면(#158 5단계): 열 때 최신 문제를 다시 읽고, 수정할 수 없으면 폼 대신 안내를 보인다.
         return (
-            <div className="flex flex-col h-screen bg-white">
-                <EditHeader
-                    title="딥스 수정하기"
-                    backHref={`/study/${studyId}/quiz/${deepsId}`}
-                    onBack={() => setIsEditing(false)}
-                />
-                <DeepsForm
-                    studyId={studyId}
-                    deepsId={deepsId}
-                    onSaved={handleSaved}
-                    onCancel={() => setIsEditing(false)}
-                />
-            </div>
+            <EditQuizForm
+                studyId={studyId}
+                deepsId={deepsId}
+                onSaved={handleSaved}
+                onCancel={() => setIsEditing(false)}
+            />
         );
     }
 
