@@ -183,9 +183,10 @@ export const editorState: Partial<FakeState> = {
 };
 
 /**
- * 이슈 #158 1단계: 출제·문제 화면은 새 주소에서 연다(화면 내용은 기존과 같다).
- * 포커스 기준값(fixtures/focus-baseline.json)의 "딥스 생성"·"딥스 풀이"는 옛 주소에서 만든 것이므로,
- * 새 주소에서도 같아야 "화면 내용은 기존과 같다"가 된다.
+ * 이슈 #158 1단계: 출제·문제 화면은 새 주소에서 연다.
+ * 이슈 #158 5단계: 출제 화면은 새 디자인(h1 "문제 출제하기"), 문제 화면은 AppShell 안이다. 그래서 design-tokens.spec.ts는
+ * 두 화면을 포커스 기준값(fixtures/focus-baseline.json, 옛 화면)과 비교하지 않고 "새 포커스 표시 없음"으로 본다.
+ * 편집기 Write/Preview 탭은 그대로 남는다(질문 6).
  */
 export const editorScreens: Screen[] = [
     {
@@ -193,6 +194,7 @@ export const editorScreens: Screen[] = [
         open: async (page) => {
             await logIn(page);
             await page.goto('/study/study-1/create-quiz');
+            await expect(page.getByRole('heading', { name: '문제 출제하기', level: 1 })).toBeVisible();
             await expect(page.getByRole('button', { name: 'Write' }).first()).toBeVisible();
         },
     },

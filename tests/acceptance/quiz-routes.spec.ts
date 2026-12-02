@@ -4,9 +4,10 @@
 // "기존"은 develop의 옛 화면(/deepsCreator, /deepsDetail) 동작이다.
 //
 // QA가 정한 값(팀장 확인 필요):
-// - 화면 구분: 문제 화면은 문제 제목이 h1, 출제 화면은 제목 입력칸(placeholder "딥스 제목을 입력해주세요")이 비어 있음,
-//   수정 화면은 같은 입력칸에 기존 제목이 채워져 있음. 문구는 5·6단계에서 바뀌므로 1단계 기준이다.
-// - 출제 후 이동: 기존처럼 새로 만든 문제의 문제 화면(/study/{s}/quiz/{새 ID})으로 간다(5단계에서 바뀔 수 있음).
+// - 화면 구분: 문제 화면은 문제 제목이 h1, 출제 화면은 h1 "문제 출제하기"와 빈 "문제 제목" 입력칸,
+//   수정 화면은 h1 "문제 수정하기"와 기존 제목이 채워진 "문제 제목" 입력칸(5단계에서 바뀜, docs/stage5-frontend.md).
+// - 출제 후 이동: 5단계부터 그 스터디 페이지(/study/{s})로 replace 이동한다(1단계는 새 문제 화면이었다).
+// - 5단계 출제·수정 화면 자체의 완료 조건은 quiz-form.spec.ts가 본다.
 // - "옛 주소를 거치지 않는다"는 /deepsCreator·/deepsDetail로 시작하는 요청·이동이 하나도 없는 것으로 본다.
 // - 옛 주소 이동은 서버 응답(3xx, Location)과 브라우저 최종 주소 둘 다 본다. 쿼리는 순서·값·중복까지 같아야 한다.
 // - "홈으로 돌아가기"는 버튼 또는 링크(접근 가능한 이름이 정확히 "홈으로 돌아가기")면 된다.
@@ -145,7 +146,14 @@ function watchOld(page: Page) {
     return seen;
 }
 
-const titleInput = (page: Page) => page.getByPlaceholder('딥스 제목을 입력해주세요');
+// 이슈 #158 5단계: 제목 입력은 라벨 "문제 제목"(필수 * 는 aria-hidden)
+const titleInput = (page: Page) => page.getByLabel(/^\s*문제 제목\s*\*?\s*$/);
+const backControl = (page: Page, name: string) =>
+    page
+        .getByRole('button', { name, exact: true })
+        .or(page.getByRole('link', { name, exact: true }))
+        .filter({ visible: true })
+        .first();
 const editButton = (page: Page) => page.getByRole('button', { name: '수정하기', exact: true });
 const exitButton = (page: Page) => page.getByRole('button', { name: '스터디 나가기' });
 
@@ -156,20 +164,28 @@ async function expectQuizScreen(page: Page, title = quiz().title) {
 }
 
 async function expectCreateScreen(page: Page) {
+    await expect(page.getByRole('heading', { name: '문제 출제하기', level: 1 })).toBeVisible();
     await expect(titleInput(page)).toBeVisible();
     await expect(titleInput(page)).toHaveValue('');
-    await expect(page.getByRole('button', { name: '1 시간', exact: true })).toBeVisible();
-    await expect(page.getByPlaceholder('힌트를 입력해 주세요')).toBeVisible();
-    await expect(page.getByRole('button', { name: '취소', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '확인', exact: true })).toBeVisible();
+    await expect(page.getByLabel(/^\s*마감 날짜\s*\*?\s*$/)).toHaveAttribute('type', 'date');
+    await expect(page.getByPlaceholder('풀이의 방향을 알려주세요.')).toBeVisible();
+    await expect(page.getByRole('button', { name: '문제 출제하기', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '취소', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '1 시간', exact: true })).toHaveCount(0);
 }
 
 async function expectEditScreen(page: Page, title = quiz().title) {
+    await expect(page.getByRole('heading', { name: '문제 수정하기', level: 1 })).toBeVisible();
     await expect(titleInput(page)).toBeVisible();
     await expect(titleInput(page)).toHaveValue(title);
-    await expect(page.getByRole('button', { name: '취소', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '확인', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '수정 내용 저장하기', exact: true })).toBeVisible();
+    await expect(backControl(page, '문제로 돌아가기')).toBeVisible();
+    await expect(page.getByRole('button', { name: '취소', exact: true })).toHaveCount(0);
 }
+
+/** 문제 화면(6단계 전 옛 내용) 머리의 뒤로 가기 화살표: h1(문제 제목)이 든 header의 첫 버튼. AppShell 헤더(banner)와 구분한다. */
+const quizBackArrow = (page: Page) =>
+    page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) }).getByRole('button').first();
 
 test.beforeEach(async () => {
     await resetFakes(fakes());
@@ -183,11 +199,11 @@ test.describe('1. /study/{s}/create-quiz에서 출제 화면이 열린다(내용
         expect(res?.status()).toBe(200);
         await expect(page).toHaveURL(`${BROWSER_URL}${CREATE}`);
         await expectCreateScreen(page);
-        await expect(page.getByRole('link', { name: '딥스 생성하기' })).toBeVisible();
+        await expect(backControl(page, '이전 화면')).toBeVisible();
         await expect(page.locator('[contenteditable="true"]')).toHaveCount(2);
-        await expect(page.getByRole('button', { name: '확인', exact: true })).toBeDisabled();
+        await expect(page.getByRole('button', { name: '문제 출제하기', exact: true })).toBeDisabled();
     });
-    // 포커스 순서·모양이 기존과 같은지는 design-tokens.spec.ts 5절("딥스 생성")이 새 주소로 본다.
+    // 이슈 #158 5단계: 출제 화면은 새 디자인이라 design-tokens.spec.ts 5절("딥스 생성")은 "새 포커스 표시 없음"으로 본다.
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -260,11 +276,12 @@ test.describe('2. /study/{s}/quiz/{q}에서 문제 화면이 열린다(출제자
         await expect(editButton(page)).toBeVisible();
         await expect(editButton(page)).toHaveCount(0, { timeout: 15_000 });
     });
-    // 포커스 순서·모양이 기존과 같은지는 design-tokens.spec.ts 5절("딥스 풀이")이 새 주소로 본다.
+    // 이슈 #158 5단계: 문제 화면이 AppShell 안으로 들어가 design-tokens.spec.ts 5절("딥스 풀이")은 "새 포커스 표시 없음"으로 본다.
 });
 
 // ─────────────────────────────────────────────────────────────
-test.describe('3. 수정하기는 같은 주소에서 수정 화면으로 바뀌고, 저장·취소하면 같은 주소의 문제 화면이다', () => {
+// 이슈 #158 5단계: 취소 → "문제로 돌아가기", 확인 → "수정 내용 저장하기", 옛 머리 "딥스 수정하기" 없음
+test.describe('3. 수정하기는 같은 주소에서 수정 화면으로 바뀌고, 저장·문제로 돌아가기를 하면 같은 주소의 문제 화면이다', () => {
     const mine = quiz({ mine: true });
 
     async function openEdit(page: Page, search = '') {
@@ -286,10 +303,10 @@ test.describe('3. 수정하기는 같은 주소에서 수정 화면으로 바뀌
         expect(old).toEqual([]);
     });
 
-    test('취소하면 같은 주소의 문제 화면', async ({ page }) => {
+    test('문제로 돌아가기를 누르면 같은 주소의 문제 화면', async ({ page }) => {
         const old = watchOld(page);
         const url = await openEdit(page);
-        await page.getByRole('button', { name: '취소', exact: true }).click();
+        await backControl(page, '문제로 돌아가기').click();
         await expectQuizScreen(page);
         expect(page.url()).toBe(url);
         await expect(editButton(page)).toBeVisible();
@@ -298,11 +315,12 @@ test.describe('3. 수정하기는 같은 주소에서 수정 화면으로 바뀌
         expect(calls.filter((c) => c.method === 'PATCH')).toEqual([]);
     });
 
-    test('수정 화면 머리의 뒤로 가기도 같은 주소의 문제 화면', async ({ page }) => {
+    test('수정 화면에는 옛 머리("딥스 수정하기")가 없고, 문제로 돌아가기는 같은 주소다', async ({ page }) => {
         const old = watchOld(page);
         const url = await openEdit(page);
-        // 기존 수정 화면 머리: 왼쪽 화살표 + "딥스 수정하기" 링크
-        await page.locator('header a').first().click();
+        await expect(page.getByText('딥스 수정하기')).toHaveCount(0);
+        await expect(page.getByRole('link', { name: '딥스 수정하기' })).toHaveCount(0);
+        await backControl(page, '문제로 돌아가기').click();
         await expectQuizScreen(page);
         expect(page.url()).toBe(url);
         expect(old).toEqual([]);
@@ -318,7 +336,7 @@ test.describe('3. 수정하기는 같은 주소에서 수정 화면으로 바뀌
         await resetFakes(
             fakes(saved, { mutations: { [`PATCH /studies/${S}/deeps/${Q}`]: { id: Q } } }),
         );
-        await page.getByRole('button', { name: '확인', exact: true }).click();
+        await page.getByRole('button', { name: '수정 내용 저장하기', exact: true }).click();
         await expectQuizScreen(page, newTitle);
         expect(page.url()).toBe(url);
         expect(old).toEqual([]);
@@ -330,7 +348,7 @@ test.describe('3. 수정하기는 같은 주소에서 수정 화면으로 바뀌
 
     test('쿼리가 있는 주소에서도 주소는 그대로', async ({ page }) => {
         const url = await openEdit(page, '?from=link&a=1');
-        await page.getByRole('button', { name: '취소', exact: true }).click();
+        await backControl(page, '문제로 돌아가기').click();
         await expectQuizScreen(page);
         expect(page.url()).toBe(url);
     });
@@ -365,7 +383,7 @@ test.describe('3-1. 기존 수정 가능 규칙(답변 있음·마감·남의 �
         await expect(editButton(page)).toBeVisible();
         await resetFakes(fakes(quiz({ mine: true, hasAnswers: true })));
         await editButton(page).click();
-        // 기존: 최신 문제를 다시 읽고 "접근 불가" 안내를 띄웠다. 안내 방식은 보지 않고 폼이 열리지 않는 것만 본다.
+        // 5단계: 대화상자 없이 빈 상태 문구(quiz-form.spec.ts 28). 여기서는 폼이 열리지 않는 것만 본다.
         await page.waitForTimeout(1_500);
         await expect(titleInput(page)).toHaveCount(0);
         const { calls } = await readFakes();
@@ -453,55 +471,55 @@ test.describe('5. 앱 안의 이동은 옛 주소를 거치지 않는다', () =>
         expect(old).toEqual([]);
     });
 
-    test('출제 후 새 문제의 문제 화면으로 간다', async ({ page }) => {
-        const created = quiz({ mine: true, id: 'deeps-new', title: '가짜 문제: 새로 낸 문제' });
-        const base = fakes();
-        await resetFakes({
-            ...base,
-            responses: {
-                ...base.responses,
-                [`/studies/${S}/deeps/deeps-new`]: created,
-                [`/studies/${S}/deeps/deeps-new/answers`]: [],
-            },
-            mutations: { [`POST /studies/${S}/deeps`]: { id: 'deeps-new' } },
-        });
+    // 이슈 #158 5단계: 출제 후에는 그 스터디 페이지로 replace 이동한다.
+    test('출제 후 그 스터디 페이지로 간다', async ({ page }) => {
+        const title = '가짜 문제: 새로 낸 문제';
+        await resetFakes(fakes(quiz(), { mutations: { [`POST /studies/${S}/deeps`]: { id: 'deeps-new', title } } }));
         await signIn(page);
         const old = watchOld(page);
         await page.goto(CREATE);
         await expectCreateScreen(page);
-        await titleInput(page).fill(created.title);
+        await expect
+            .poll(() => titleInput(page).evaluate((el) => Object.keys(el).some((k) => k.startsWith('__react'))), { timeout: 20_000 })
+            .toBe(true);
+        await titleInput(page).fill(title);
         const editors = page.locator('[contenteditable="true"]');
         await editors.nth(0).click();
         await page.keyboard.type('가짜 본문');
-        await page.getByRole('button', { name: '1 시간', exact: true }).click();
+        // 마감 날짜: 한국 시간 내일(범위 안)
+        const tomorrow = new Date(Date.now() + 9 * HOUR + 24 * HOUR).toISOString().slice(0, 10);
+        await page.getByLabel(/^\s*마감 날짜\s*\*?\s*$/).fill(tomorrow);
         await editors.nth(1).click();
         await page.keyboard.type('가짜 해설');
-        const submit = page.getByRole('button', { name: '확인', exact: true });
+        const submit = page.getByRole('button', { name: '문제 출제하기', exact: true });
         await expect(submit).toBeEnabled();
         await submit.click();
-        await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}/quiz/deeps-new`);
-        await expectQuizScreen(page, created.title);
+        await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}`);
+        await expect(page.getByRole('heading', { name: study.title, level: 1 })).toBeVisible();
         expect(old).toEqual([]);
         const { calls } = await readFakes();
         expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([`/studies/${S}/deeps`]);
     });
 
-    test('출제 화면 취소 → 스터디', async ({ page }) => {
+    test('출제 화면에 취소 버튼이 없다', async ({ page }) => {
         await signIn(page);
-        const old = watchOld(page);
         await page.goto(CREATE);
         await expectCreateScreen(page);
-        await clickUntilUrl(page, page.getByRole('button', { name: '취소', exact: true }), `${BROWSER_URL}/study/${S}`);
-        expect(old).toEqual([]);
+        await expect(page.getByRole('button', { name: '취소', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('link', { name: '딥스 생성하기' })).toHaveCount(0);
     });
 
-    test('출제 화면 뒤로 가기(머리 링크) → 스터디', async ({ page }) => {
+    test('스터디 → 출제 화면 → 이전 화면 → 스터디', async ({ page }) => {
         await signIn(page);
         const old = watchOld(page);
-        await page.goto(CREATE);
+        await page.goto(`/study/${S}`);
+        const create = page
+            .getByRole('link', { name: '문제 출제하기', exact: true })
+            .or(page.getByRole('button', { name: '문제 출제하기', exact: true }))
+            .first();
+        await clickUntilUrl(page, create, `${BROWSER_URL}${CREATE}`);
         await expectCreateScreen(page);
-        await page.getByRole('link', { name: '딥스 생성하기' }).click();
-        await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}`);
+        await clickUntilUrl(page, backControl(page, '이전 화면'), `${BROWSER_URL}/study/${S}`);
         expect(old).toEqual([]);
     });
 
@@ -512,8 +530,8 @@ test.describe('5. 앱 안의 이동은 옛 주소를 거치지 않는다', () =>
             const old = watchOld(page);
             await page.goto(QUIZ);
             await expectQuizScreen(page);
-            // 기존 문제 화면 머리의 첫 버튼이 왼쪽 화살표(이름 없음)다.
-            await page.locator('header button').first().click();
+            // 기존 문제 화면 머리의 첫 버튼이 왼쪽 화살표(이름 없음)다. 5단계부터 AppShell 헤더가 따로 있다.
+            await quizBackArrow(page).click();
             await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}`);
             expect(old).toEqual([]);
         });

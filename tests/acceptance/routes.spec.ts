@@ -419,9 +419,11 @@ test.describe('홈 이동은 옛 주소를 거치지 않고 /로 간다', () => 
 
 // PM 변경(화면 확인): 딥스 생성의 뒤로 가기는 홈이 아니라 그 스터디로 간다.
 // 이슈 #158 1단계: 출제 화면은 새 주소(/study/{s}/create-quiz)에서 연다.
-test.describe('딥스 생성 화면의 뒤로 가기는 그 스터디로 간다', () => {
+// 이슈 #158 5단계: 머리 링크 "딥스 생성하기" 대신 "이전 화면"(기록이 있으면 뒤로, 없으면 그 스터디).
+// 기록이 없는 경우(새 탭에서 바로 열기)를 본다. page.goto로 연 페이지는 about:blank가 기록에 남아 window.open(noopener)으로 연다.
+test.describe('문제 출제 화면의 이전 화면은 기록이 없으면 그 스터디로 간다', () => {
     for (const id of ['study-1', 'study-2']) {
-        test(id, async ({ page }) => {
+        test(id, async ({ page, context }) => {
             const title = `가짜 스터디 ${id}`;
             const base = fakes();
             const target = { ...study, id, title, isHost: false };
@@ -435,24 +437,34 @@ test.describe('딥스 생성 화면의 뒤로 가기는 그 스터디로 간다'
                 },
             });
             await signIn(page);
-            await page.goto(`/study/${id}/create-quiz`);
-            await expect(
-                page.getByPlaceholder('딥스 제목을 입력해주세요'),
-            ).toBeVisible();
+            const [tab] = await Promise.all([
+                context.waitForEvent('page'),
+                page.evaluate((url) => void window.open(url, '_blank', 'noopener,noreferrer'), `${BROWSER_URL}/study/${id}/create-quiz`),
+            ]);
+            await expect(tab.getByRole('heading', { name: '문제 출제하기', level: 1 })).toBeVisible();
+            expect(await tab.evaluate(() => history.length), '기록 없음').toBe(1);
 
             const visited: string[] = [];
-            page.on('framenavigated', (frame) => {
-                if (frame === page.mainFrame()) visited.push(frame.url());
+            tab.on('framenavigated', (frame) => {
+                if (frame === tab.mainFrame()) visited.push(frame.url());
             });
-            await page.getByRole('link', { name: '딥스 생성하기' }).click();
-
-            await expect(page).toHaveURL(`${BROWSER_URL}/study/${id}`);
+            const back = tab
+                .getByRole('button', { name: '이전 화면', exact: true })
+                .or(tab.getByRole('link', { name: '이전 화면', exact: true }))
+                .filter({ visible: true })
+                .first();
+            await expect(async () => {
+                if (new URL(tab.url()).pathname !== `/study/${id}`) {
+                    await back.click({ timeout: 3_000 }).catch(() => undefined);
+                }
+                await expect(tab).toHaveURL(`${BROWSER_URL}/study/${id}`, { timeout: 3_000 });
+            }).toPass({ timeout: 20_000 });
             await expect(
-                page.getByRole('heading', { name: title, level: 1 }),
+                tab.getByRole('heading', { name: title, level: 1 }),
             ).toBeVisible();
             // 이슈 #158 3단계: 공유 버튼 이름은 "스터디 공유"
             await expect(
-                page.getByRole('button', { name: '스터디 공유', exact: true }),
+                tab.getByRole('button', { name: '스터디 공유', exact: true }),
             ).toBeVisible();
             // 홈(/, /home)을 거치지 않는다. 느린 환경에서는 하이드레이션 때 지금 주소(create-quiz)의
             // framenavigated가 늦게 한 번 더 올 수 있어, 출발 주소와 도착 주소만 허용한다.

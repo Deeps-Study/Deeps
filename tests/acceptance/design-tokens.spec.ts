@@ -75,9 +75,10 @@ const root = path.resolve(__dirname, '../..');
  * layout-nav.spec.ts(헤더·사이드바)에서 본다. 스터디 화면은 이 파일의 화면 목록에 없다.
  * 기준값 파일은 고치지 않고 이 화면 항목만 비교에서 뺀다.
  */
-const REDESIGNED = new Set(['로그인', '로그인 실패', '닉네임', '홈', '마이페이지']);
+// 이슈 #158 5단계: 출제 화면(딥스 생성)은 새 디자인, 문제 화면(딥스 풀이)은 AppShell 안으로 들어가고 편집기 겉모양이 바뀐다
+// (docs/stage5-frontend.md 질문 5·6). 두 편집기 화면도 포커스는 "앱이 새 포커스 표시를 그리지 않는다"로 본다.
+const REDESIGNED = new Set(['로그인', '로그인 실패', '닉네임', '홈', '마이페이지', '딥스 생성', '딥스 풀이']);
 const unchangedScreens = screens.filter((s) => !REDESIGNED.has(s.name));
-const redesignedScreens = screens.filter((s) => REDESIGNED.has(s.name));
 const baseline = JSON.parse(
     fs.readFileSync(path.join(__dirname, 'fixtures/design-tokens-baseline.json'), 'utf8'),
 ) as {
@@ -304,10 +305,10 @@ test.describe('5. 포커스 동작(Tab 이동·입력칸 클릭)의 표시가 de
 test.describe('5. (새 디자인 화면) 앱이 새 포커스 표시를 그리지 않는다', () => {
     // 팀장 결정(2026-11-26): 포커스만으로 outline·box-shadow·테두리가 바뀌지 않는다.
     // 브라우저 기본 링은 허용하고, 그 색은 같은 실행에서 읽는다(uaRingColor). 상태는 같고 포커스 여부만 다르게 비교한다.
-    for (const screen of redesignedScreens) {
+    for (const { screen, editor } of focusScreens.filter(({ screen }) => REDESIGNED.has(screen.name))) {
         test(`${screen.name}`, async ({ page }) => {
             await page.setViewportSize({ width: 1280, height: 800 });
-            await prepare(page);
+            await prepare(page, editor ? editorState : {});
             await screen.open(page);
             await settle(page);
             await page.mouse.move(0, 0);
@@ -324,8 +325,8 @@ test.describe('5. (새 디자인 화면) 앱이 새 포커스 표시를 그리�
             expect(seen.length, 'Tab으로 닿는 요소').toBeGreaterThan(0);
             // 마지막 입력이 키보드일 때 읽어야 기본 링이 나온다.
             const ring = await uaRingColor(page);
-            // 입력칸 클릭
-            const inputs = page.locator('input:visible, textarea:visible');
+            // 입력칸 클릭(편집기 화면은 편집 본문도)
+            const inputs = page.locator('input:visible, textarea:visible, [contenteditable="true"]:visible');
             for (let i = 0; i < (await inputs.count()); i++) {
                 await inputs.nth(i).click();
                 await page.mouse.move(0, 0);
