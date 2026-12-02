@@ -220,7 +220,8 @@ const deadlineInput = (page: Page) => byLabel(page, '마감 날짜');
 const solEditor = (page: Page) => byLabel(page, '해설');
 const submitButton = (page: Page) => page.getByRole('button', { name: SUBMIT, exact: true });
 const saveButton = (page: Page) => page.getByRole('button', { name: SAVE, exact: true });
-const editButton = (page: Page) => page.getByRole('button', { name: '수정하기', exact: true });
+// 이슈 #158 6단계: 문제 화면의 수정 버튼 이름은 "문제 수정하기"(docs/stage6-frontend.md)
+const editButton = (page: Page) => page.getByRole('button', { name: '문제 수정하기', exact: true });
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 /** 편집기 틀: 편집 영역에서 위로 올라가며 버튼(도구 줄)이 처음 들어오는 조상 */
 const editorFrame = (editor: Locator) => editor.locator('xpath=ancestor::*[.//button][1]');

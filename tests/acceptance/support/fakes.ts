@@ -8,6 +8,16 @@ export interface BackendCall {
     body: unknown;
 }
 
+export interface FakeAnswer {
+    answerId: string;
+    authorId: string;
+    author: { nickname: string; image: string };
+    content: string;
+    /** 추천한 사용자 id */
+    likedBy: string[];
+    createdAt: string;
+}
+
 export interface FakeState {
     calls: BackendCall[];
     redisCommands: string[][];
@@ -38,6 +48,12 @@ export interface FakeState {
     mergePatch: boolean;
     /** 켜면 문제 출제·수정을 백엔드 규칙(deeps-server #37)대로 흉내 낸다 */
     deepsBackend: boolean;
+    /** 켜면 문제 상세(GET)·답변 경로를 백엔드 규칙(answers.service, deeps-server #39)대로 흉내 낸다 */
+    answersBackend: boolean;
+    /** 문제 id -> 답변(작성자 id·추천한 사람 id 포함). 목록은 본인 답변을 빼고 제출 순으로 준다 */
+    answers: Record<string, FakeAnswer[]>;
+    /** false면 answers/me 응답에 recommendCount가 없다(#39 배포 전 백엔드) */
+    myRecommendCount: boolean;
     /** 'METHOD 경로' -> 응답 전에 기다릴 ms */
     delays: Record<string, number>;
     redisFailure: {
