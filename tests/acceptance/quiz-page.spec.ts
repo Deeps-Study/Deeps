@@ -520,6 +520,17 @@ test.describe('3. 이전 화면: 이름 있는 버튼 하나, 기록이 있으�
             expect(old).toEqual([]);
         });
 
+        // 스터디 페이지에서 들어온 경우만 보면 "늘 /study/{s}로 이동"과 구분되지 않는다. 다른 앞 화면으로도 본다.
+        test(`${who}: 앞 화면이 마이페이지면 이전 화면 → 마이페이지`, async ({ page }) => {
+            await resetFakes(fakes({ q: quiz({ mine }) }));
+            await signIn(page);
+            await page.goto('/mypage');
+            await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible();
+            await page.goto(QUIZ);
+            await expect(h1(page)).toBeVisible();
+            await clickUntilUrl(page, button(page, BACK).first(), `${BROWSER_URL}/mypage`);
+        });
+
         test(`${who}: 새 탭에서 바로 열었으면 이전 화면 → /study/{s}`, async ({ page, context }) => {
             // page.goto로 연 페이지는 about:blank가 기록에 남는다. 새 탭은 window.open(noopener)으로 연다.
             await resetFakes(fakes({ q: quiz({ mine }) }));
@@ -706,6 +717,41 @@ test.describe('10. 상세가 그 밖의 이유로 실패', () => {
 });
 
 test.describe('11. 불러오는 동안', () => {
+    // 팀장 결정(2026-12-02): 상세를 1초까지 기다려 상태 코드를 정하고, 늦으면 Suspense Skeleton을 먼저 보낸다.
+    // 1초보다 늦은 404는 HTTP 200이 될 수 있다(알려진 한계). 화면은 404 화면이어야 한다.
+    test('1초보다 늦게 온 404도 404 화면이고 문제 내용이 없다', async ({ page }) => {
+        await resetFakes(
+            fakes({ extra: { errors: { [DETAIL_KEY]: nest(404, '존재하지 않는 딥스입니다.') }, delays: { [DETAIL_KEY]: 2_000 } } }),
+        );
+        await signIn(page);
+        await page.goto(QUIZ, { waitUntil: 'commit' });
+        await expect(page.getByText(NOT_FOUND, { exact: true })).toBeVisible({ timeout: 15_000 });
+        await expect(h1(page)).toHaveCount(0);
+        await expect(editors(page)).toHaveCount(0);
+        await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+    });
+
+    test('1초 안에 온 404는 HTTP 404', async ({ request }) => {
+        await resetFakes(
+            fakes({ extra: { errors: { [DETAIL_KEY]: nest(404, '존재하지 않는 딥스입니다.') }, delays: { [DETAIL_KEY]: 600 } } }),
+        );
+        const res = await request.get(APP_URL + QUIZ, { headers: { Cookie: 'refresh_token=refresh-e2e' }, maxRedirects: 0 });
+        expect(res.status()).toBe(404);
+    });
+
+    test('늦게 온 403·500도 각 화면으로 바뀐다(Skeleton에 머물지 않음)', async ({ page }) => {
+        for (const [error, message] of [
+            [nest(403, '스터디 멤버만 이용할 수 있습니다.'), NOT_MEMBER],
+            [nest(500), QUIZ_LOAD_FAILED],
+        ] as const) {
+            await resetFakes(fakes({ extra: { errors: { [DETAIL_KEY]: error }, delays: { [DETAIL_KEY]: 2_000 } } }));
+            await signIn(page);
+            await page.goto(QUIZ, { waitUntil: 'commit' });
+            await expect(page.getByText(message, { exact: true })).toBeVisible({ timeout: 15_000 });
+            await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+        }
+    });
+
     test('aria-busy="true" 영역(빈 화면 아님)', async ({ page }) => {
         await resetFakes(fakes({ extra: { delays: { [DETAIL_KEY]: 4_000 } } }));
         await signIn(page);
