@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         return NextResponse.json(data);
     } catch (error) {
         return NextResponse.json(
-            { message: backendErrorMessage(error, 'Failed to fetch deeps') },
+            { message: backendErrorMessage(error, '문제를 불러오지 못했어요.') },
             { status: backendErrorStatus(error) },
         );
     }
