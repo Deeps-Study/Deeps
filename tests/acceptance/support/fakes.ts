@@ -36,6 +36,10 @@ export interface FakeState {
     errors: Record<string, { status: number; body?: unknown }>;
     /** 켜면 PATCH 본문을 같은 경로의 GET 응답에 합친다 */
     mergePatch: boolean;
+    /** 켜면 문제 출제·수정을 백엔드 규칙(deeps-server #37)대로 흉내 낸다 */
+    deepsBackend: boolean;
+    /** 'METHOD 경로' -> 응답 전에 기다릴 ms */
+    delays: Record<string, number>;
     redisFailure: {
         commands: string[];
         mode: 'http' | 'command' | 'invalid' | 'drop';
@@ -48,6 +52,18 @@ export async function resetFakes(state: Partial<FakeState> = {}) {
         body: JSON.stringify(state),
     });
     if (!res.ok) throw new Error('가짜 서버 초기화 실패');
+}
+
+/**
+ * 초기화하지 않고 최상위 키를 바꾼다. 둘 다 객체면 한 단계 합치고(responses·errors·delays), 그때 값이 null인 키는 지운다.
+ * 호출 기록은 그대로다.
+ */
+export async function patchFakes(state: { [K in keyof FakeState]?: unknown }) {
+    const res = await fetch(`${BACKEND_URL}/__control/patch`, {
+        method: 'POST',
+        body: JSON.stringify(state),
+    });
+    if (!res.ok) throw new Error('가짜 서버 상태 변경 실패');
 }
 
 export async function readFakes(): Promise<FakeState> {

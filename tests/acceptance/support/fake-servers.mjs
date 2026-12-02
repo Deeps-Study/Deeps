@@ -33,6 +33,11 @@ const initialState = () => ({
     errors: {},
     // 켜면 PATCH 본문을 같은 경로의 GET 응답(responses)에 합친다(저장 뒤 다시 읽기 시험용).
     mergePatch: false,
+    // 켜면 문제 출제(POST /studies/:s/deeps)·수정(PATCH /studies/:s/deeps/:q)을 백엔드 규칙대로 흉내 낸다
+    // (deeps-server #37: deadline, 진행 중 스터디만 출제, 수정 권한). mutations·errors가 있으면 그쪽이 먼저다.
+    deepsBackend: false,
+    // 'METHOD 경로' -> 응답 전에 기다릴 ms(불러오는 중 화면 시험용)
+    delays: {},
     // Upstash 실패: { commands: ['get'], mode: 'http' | 'command' | 'invalid' | 'drop' }
     redisFailure: null,
 });
@@ -85,6 +90,142 @@ function applyKick(studyId, userId) {
     }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KST_MS = 9 * 60 * 60 * 1000;
+/** 시각(ms)의 한국 시간 날짜 YYYY-MM-DD */
+const kstDate = (ms) => new Date(ms + KST_MS).toISOString().slice(0, 10);
+const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+const nest = (status, message) => ({
+    status,
+    body: { statusCode: status, message, error: status === 403 ? 'Forbidden' : status === 404 ? 'Not Found' : 'Bad Request' },
+});
+const DEEPS_FIELDS = ['title', 'description', 'deadline', 'durationSeconds', 'hint', 'solution'];
+
+/** 생성·수정 본문 확인(DTO). 문제가 있으면 Nest 오류, 없으면 null */
+function checkDeepsBody(body) {
+    if (!body || typeof body !== 'object') return nest(400, 'fake: 본문이 없습니다.');
+    const extra = Object.keys(body).filter((k) => !DEEPS_FIELDS.includes(k));
+    if (extra.length > 0) return nest(400, `fake: property ${extra[0]} should not exist`);
+    const hasDeadline = body.deadline !== undefined;
+    const hasDuration = body.durationSeconds !== undefined;
+    if (hasDeadline === hasDuration) return nest(400, 'fake: deadline과 durationSeconds 중 하나만 보내야 합니다.');
+    if (hasDeadline) {
+        const ok = typeof body.deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.deadline)
+            && new Date(`${body.deadline}T00:00:00Z`).toISOString().slice(0, 10) === body.deadline;
+        if (!ok) return nest(400, 'fake: deadline 형식이 아닙니다.');
+    }
+    for (const key of ['title', 'description', 'solution']) {
+        if (typeof body[key] !== 'string' || body[key].length === 0) return nest(400, `fake: ${key}가 없습니다.`);
+    }
+    return null;
+}
+
+/** deadline 범위: 한국 시간 오늘 ~ min(오늘+6일, 스터디 종료일) */
+function checkDeadlineRange(deadline, study) {
+    const today = kstDate(Date.now());
+    let end = addDays(today, 6);
+    if (study && typeof study.endDate === 'string' && study.endDate < end) end = study.endDate;
+    if (deadline < today || deadline > end) {
+        return nest(400, `마감 날짜는 ${today}부터 ${end}까지 선택할 수 있습니다.`);
+    }
+    return null;
+}
+
+const deadlineAt = (deadline) => new Date(`${deadline}T23:59:59.999+09:00`).toISOString();
+
+function sendError(res, error) {
+    return send(res, error.status, error.body);
+}
+
+/** POST /studies/:s/deeps (deeps-server #37 규칙) */
+function createDeeps(studyId, call, res) {
+    const study = state.responses[`/studies/${studyId}`];
+    if (!study) return sendError(res, nest(404, '스터디를 찾을 수 없습니다.'));
+    if (study.status === 'BEFORE_START') return sendError(res, nest(403, '시작 전인 스터디에는 문제를 출제할 수 없습니다.'));
+    if (study.status === 'ENDED') return sendError(res, nest(403, '종료된 스터디에는 문제를 출제할 수 없습니다.'));
+    const invalid = checkDeepsBody(call.body);
+    if (invalid) return sendError(res, invalid);
+    const body = call.body;
+    let expiredAt;
+    if (body.deadline !== undefined) {
+        const out = checkDeadlineRange(body.deadline, study);
+        if (out) return sendError(res, out);
+        expiredAt = deadlineAt(body.deadline);
+    } else {
+        expiredAt = new Date(Date.now() + body.durationSeconds * 1000).toISOString();
+    }
+    const listKey = `/studies/${studyId}/deeps`;
+    const list = Array.isArray(state.responses[listKey]) ? state.responses[listKey] : [];
+    const id = `deeps-new-${list.length + 1}`;
+    const createdAt = new Date().toISOString();
+    const nickname = state.user?.nickname ?? 'tester';
+    state.responses[`/studies/${studyId}/deeps/${id}`] = {
+        id,
+        title: body.title,
+        description: body.description,
+        durationSeconds: Math.max(1, Math.ceil((Date.parse(expiredAt) - Date.now()) / 1000)),
+        createdAt,
+        expiredAt,
+        hint: body.hint ?? null,
+        myAnswerStatus: 'NOT_SUBMITTED',
+        isCreatedByMe: true,
+        hasAnswers: false,
+        creator: { nickname },
+        explanation: body.solution,
+    };
+    state.responses[`/studies/${studyId}/deeps/${id}/answers`] = [];
+    state.failures[`/studies/${studyId}/deeps/${id}/answers/me`] = 404;
+    state.responses[listKey] = [
+        ...list,
+        {
+            id,
+            title: body.title,
+            creator: { nickname, profileImageUrl: '' },
+            createdAt,
+            expiredAt,
+            isSubmitted: false,
+            isCreator: true,
+            submittedCount: 0,
+        },
+    ];
+    return send(res, 201, { id, title: body.title, expiredAt });
+}
+
+/** PATCH /studies/:s/deeps/:q (deeps-server #37 규칙) */
+function updateDeeps(studyId, deepsId, call, res) {
+    const key = `/studies/${studyId}/deeps/${deepsId}`;
+    const detail = state.responses[key];
+    if (!detail) return sendError(res, nest(404, '딥스를 찾을 수 없습니다.'));
+    if (!detail.isCreatedByMe) return sendError(res, nest(403, '본인이 출제한 딥스만 수정할 수 있습니다.'));
+    if (Date.parse(detail.expiredAt) <= Date.now()) return sendError(res, nest(403, '제한 시간이 종료된 딥스는 수정할 수 없습니다.'));
+    if (detail.hasAnswers) return sendError(res, nest(403, '이미 답변이 제출된 딥스는 수정할 수 없습니다.'));
+    const invalid = checkDeepsBody(call.body);
+    if (invalid) return sendError(res, invalid);
+    const body = call.body;
+    let { expiredAt } = detail;
+    if (body.deadline !== undefined && body.deadline !== kstDate(Date.parse(detail.expiredAt))) {
+        const out = checkDeadlineRange(body.deadline, state.responses[`/studies/${studyId}`]);
+        if (out) return sendError(res, out);
+        expiredAt = deadlineAt(body.deadline);
+    }
+    const next = {
+        ...detail,
+        title: body.title,
+        description: body.description,
+        hint: body.hint ?? null,
+        explanation: body.solution,
+        expiredAt,
+    };
+    state.responses[key] = next;
+    const listKey = `/studies/${studyId}/deeps`;
+    if (Array.isArray(state.responses[listKey])) {
+        state.responses[listKey] = state.responses[listKey].map((q) =>
+            q && q.id === deepsId ? { ...q, title: body.title, expiredAt } : q,
+        );
+    }
+    return send(res, 200, { id: deepsId, title: body.title, expiredAt });
+}
+
 function send(res, status, body) {
     res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(body));
@@ -96,10 +237,26 @@ function control(url, body, res) {
         return send(res, 200, {});
     }
     if (url.pathname === '/__control/state') return send(res, 200, state);
+    if (url.pathname === '/__control/patch') {
+        // 최상위 키를 바꾼다. 둘 다 객체(배열 아님)면 한 단계 합치고, 합칠 때 값이 null인 키는 지운다.
+        const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
+        for (const [key, value] of Object.entries(body ?? {})) {
+            if (isObject(state[key]) && isObject(value)) {
+                const merged = { ...state[key], ...value };
+                for (const [k, v] of Object.entries(value)) if (v === null) delete merged[k];
+                state[key] = merged;
+            } else {
+                state[key] = value;
+            }
+        }
+        return send(res, 200, {});
+    }
     return send(res, 200, { ok: true });
 }
 
-function business(call, res) {
+async function business(call, res) {
+    const delay = state.delays[`${call.method} ${call.path}`];
+    if (delay) await new Promise((r) => setTimeout(r, delay));
     if (!state.accessTokens.some((t) => call.authorization === `Bearer ${t}`)) {
         return send(res, 401, { message: 'fake unauthorized' });
     }
@@ -121,6 +278,11 @@ function business(call, res) {
     if (call.method === 'DELETE' && kick && kick[2] !== 'me' && !(mutation in state.mutations)) {
         applyKick(kick[1], kick[2]);
         return sendEmpty(res, 204);
+    }
+    const deeps = call.path.match(/^\/studies\/([^/]+)\/deeps(?:\/([^/]+))?$/);
+    if (state.deepsBackend && deeps && !(mutation in state.mutations)) {
+        if (call.method === 'POST' && !deeps[2]) return createDeeps(deeps[1], call, res);
+        if (call.method === 'PATCH' && deeps[2] && deeps[2] !== 'images') return updateDeeps(deeps[1], deeps[2], call, res);
     }
     if (
         state.mergePatch &&
