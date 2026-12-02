@@ -55,7 +55,10 @@ export function TiptapViewer({ html, className }: TiptapViewerProps) {
         <div
             className={cn(
                 'prose prose-sm max-w-none',
-                '[--tw-prose-body:var(--color-gray-600)]',
+                // 글 색은 감싼 요소의 색을 따른다(자리별 디자인 값, #158 6단계).
+                '[--tw-prose-body:currentColor]',
+                // 코드 블록(#158 6단계 질문 5): 문제 화면의 모든 보기에 같은 모양
+                '[&_pre]:rounded-xl [&_pre]:bg-inverse! [&_pre]:p-5 [&_pre]:font-mono [&_pre]:text-[13px] [&_pre]:text-surface!',
                 '[&_.tiptap_p]:my-[0.2em]',
                 '[&_.tiptap_h1]:my-[0.5em] [&_.tiptap_h2]:my-[0.5em] [&_.tiptap_h3]:my-[0.5em]',
                 '[&_.tiptap_h4]:my-[0.5em] [&_.tiptap_h5]:my-[0.5em] [&_.tiptap_h6]:my-[0.5em]',

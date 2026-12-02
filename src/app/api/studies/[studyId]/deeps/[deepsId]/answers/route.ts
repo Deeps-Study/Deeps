@@ -22,7 +22,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
         return NextResponse.json(data);
     } catch (error) {
         return NextResponse.json(
-            { message: backendErrorMessage(error, 'Failed to fetch answers') },
+            { message: backendErrorMessage(error, '답변을 불러오지 못했어요.') },
             { status: backendErrorStatus(error) },
         );
     }
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         return NextResponse.json(data);
     } catch (error) {
         return NextResponse.json(
-            { message: backendErrorMessage(error, 'Failed to submit answer') },
+            { message: backendErrorMessage(error, '답변을 제출하지 못했어요. 잠시 후 다시 시도해 주세요.') },
             { status: backendErrorStatus(error) },
         );
     }

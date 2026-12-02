@@ -3,12 +3,19 @@
 import { createContext, useContext } from 'react';
 import AppShell from '@/components/AppShell';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import type { UserProfileModel } from '@/types/user';
 
 /** 스터디 페이지 안에서 쓰는 내 사용자 id(추천 랭킹의 "나" 표시). 불러오기 전에는 null. */
 const CurrentUserIdContext = createContext<string | null>(null);
+/** 내 닉네임·프로필 이미지(문제 화면 멤버 답변의 내 답변 표시). 불러오기 전에는 null. */
+const CurrentUserProfileContext = createContext<UserProfileModel | null>(null);
 
 export function useCurrentUserId() {
     return useContext(CurrentUserIdContext);
+}
+
+export function useCurrentUserProfile() {
+    return useContext(CurrentUserProfileContext);
 }
 
 export default function StudyLayoutClient({
@@ -34,7 +41,11 @@ export default function StudyLayoutClient({
             initialCollapsed={sidebarCollapsed}
         >
             <CurrentUserIdContext.Provider value={currentUser?.id ?? null}>
-                <div className="flex flex-1 bg-canvas">{children}</div>
+                <CurrentUserProfileContext.Provider
+                    value={userProfileData ?? null}
+                >
+                    <div className="flex flex-1 bg-canvas">{children}</div>
+                </CurrentUserProfileContext.Provider>
             </CurrentUserIdContext.Provider>
         </AppShell>
     );

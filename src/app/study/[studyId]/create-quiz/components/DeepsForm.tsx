@@ -76,7 +76,8 @@ function Required() {
     );
 }
 
-function BackButton({
+/** 이전 화면·문제로 돌아가기(문제 화면 상단 줄도 같이 쓴다) */
+export function BackButton({
     label,
     onClick,
 }: {
