@@ -60,6 +60,8 @@ export function AnswerCard({
     const [submitting, setSubmitting] = useState(false);
     const submittingRef = useRef(false);
     const [error, setError] = useState('');
+    // 마감 순간 자동 제출이 실패했을 때 잃지 않게 보여 줄 쓰던 글
+    const [unsent, setUnsent] = useState<string | null>(null);
 
     const wantsEdit =
         my.status === 'none' || (my.status === 'ready' && revising);
@@ -70,7 +72,7 @@ export function AnswerCard({
         setDraft(html);
     };
 
-    const submit = async (html: string) => {
+    const submit = async (html: string, auto = false) => {
         if (submittingRef.current) return;
         submittingRef.current = true;
         setSubmitting(true);
@@ -90,6 +92,7 @@ export function AnswerCard({
             }
             if (!res.ok) {
                 setError(await failureMessage(res, fallback));
+                if (auto) setUnsent(html);
                 return;
             }
             onSubmitted(html, isNew);
@@ -97,6 +100,7 @@ export function AnswerCard({
             triggerToast(isNew ? SUBMITTED_TOAST : UPDATED_TOAST);
         } catch {
             setError(fallback);
+            if (auto) setUnsent(html);
         } finally {
             submittingRef.current = false;
             setSubmitting(false);
@@ -109,7 +113,7 @@ export function AnswerCard({
         if (!expired || autoSubmittedRef.current) return;
         autoSubmittedRef.current = true;
         if (wantsEdit && hasEditorContent(draftRef.current)) {
-            void submit(draftRef.current);
+            void submit(draftRef.current, true);
         } else {
             setRevising(false);
         }
@@ -234,6 +238,16 @@ export function AnswerCard({
                     <p role="alert" className="mt-4 text-xs text-error">
                         {error}
                     </p>
+                )}
+                {unsent !== null && (
+                    <div className="mt-4 rounded-xl border border-dashed border-border p-4">
+                        <p className="text-xs font-bold text-foreground-muted">
+                            보내지 못한 답변이에요. 필요하면 복사해 두세요.
+                        </p>
+                        <div className="mt-2 text-sm leading-6 text-foreground-secondary select-text">
+                            <TiptapViewer html={unsent} />
+                        </div>
+                    </div>
                 )}
                 {my.status === 'ready' && !expired && (
                     <button
