@@ -14,6 +14,9 @@
 // - 404의 "의미 토큰 사용"은 404 화면에 보이는 글자·배경·테두리 색이 모두 토큰 값이고(html·body 배경 제외),
 //   "홈으로 돌아가기"의 배경 또는 글자가 primary 계열이며, class에 main-* 이 없는 것으로 본다.
 // - 수정 화면으로 바꿀 때 이미 답변이 생겼으면(화면을 연 뒤의 변화) 기존처럼 수정 폼이 열리지 않는다.
+// - 이슈 #158 6단계(docs/stage6-frontend.md): 문제 화면 이름이 바뀐다. 수정 버튼 "문제 수정하기"(답변 있으면 꺼진
+//   "풀이자가 있어 수정 불가"), 해설 "공식 해설"(출제자는 "등록한 해설"), 마감 후 "멤버 답변", 풀이자 편집기 h2 "답변 작성",
+//   뒤로 가기는 "이전 화면" 버튼. 6단계 화면 자체의 완료 조건은 quiz-page.spec.ts가 본다.
 // - 새 의존성 없음은 design-tokens.spec.ts "9. 새 의존성이 없다"가 본다.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
@@ -154,12 +157,17 @@ const backControl = (page: Page, name: string) =>
         .or(page.getByRole('link', { name, exact: true }))
         .filter({ visible: true })
         .first();
-const editButton = (page: Page) => page.getByRole('button', { name: '수정하기', exact: true });
+const editButton = (page: Page) => page.getByRole('button', { name: '문제 수정하기', exact: true });
+/** 6단계: 답변이 있으면 수정 버튼이 꺼지고 이름이 바뀐다 */
+const lockedEditButton = (page: Page) => page.getByRole('button', { name: '풀이자가 있어 수정 불가', exact: true });
 const exitButton = (page: Page) => page.getByRole('button', { name: '스터디 나가기' });
 
 async function expectQuizScreen(page: Page, title = quiz().title) {
     await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '딥스 설명', level: 2 })).toBeVisible();
+    // 6단계: 문제 본문과 aside, 이전 화면 버튼
+    await expect(page.getByText('가짜 문제 본문')).toBeVisible();
+    await expect(page.locator('aside').filter({ visible: true }).filter({ has: page.getByRole('heading', { level: 2 }) }).first()).toBeVisible();
+    await expect(backControl(page, '이전 화면')).toBeVisible();
     await expect(titleInput(page)).toHaveCount(0);
 }
 
@@ -183,10 +191,6 @@ async function expectEditScreen(page: Page, title = quiz().title) {
     await expect(page.getByRole('button', { name: '취소', exact: true })).toHaveCount(0);
 }
 
-/** 문제 화면(6단계 전 옛 내용) 머리의 뒤로 가기 화살표: h1(문제 제목)이 든 header의 첫 버튼. AppShell 헤더(banner)와 구분한다. */
-const quizBackArrow = (page: Page) =>
-    page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) }).getByRole('button').first();
-
 test.beforeEach(async () => {
     await resetFakes(fakes());
 });
@@ -207,68 +211,75 @@ test.describe('1. /study/{s}/create-quiz에서 출제 화면이 열린다(내용
 });
 
 // ─────────────────────────────────────────────────────────────
-test.describe('2. /study/{s}/quiz/{q}에서 문제 화면이 열린다(출제자·풀이자, 마감 전·후 분기는 기존과 같다)', () => {
-    test('풀이자, 마감 전: 힌트(보기), 나의 풀이 편집기. 해설·다른 답변·수정하기 없음', async ({ page }) => {
+test.describe('2. /study/{s}/quiz/{q}에서 문제 화면이 열린다(출제자·풀이자, 마감 전·후 분기)', () => {
+    // 이슈 #158 6단계: 이름이 바뀌었다(docs/stage6-frontend.md). 분기는 그대로다.
+    test('풀이자, 마감 전: 힌트 보기, 답변 작성 편집기. 해설·멤버 답변·문제 수정하기 없음', async ({ page }) => {
         await signIn(page);
         const res = await page.goto(QUIZ);
         expect(res?.status()).toBe(200);
         await expectQuizScreen(page);
-        await expect(page.getByRole('heading', { name: '힌트', level: 2 })).toBeVisible();
-        await expect(page.getByRole('button', { name: '보기', exact: true })).toBeVisible();
-        await expect(page.getByRole('heading', { name: '나의 풀이', level: 2 })).toBeVisible();
+        await expect(page.getByRole('button', { name: '힌트 보기', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '답변 작성', level: 2 })).toBeVisible();
         await expect(page.locator('[contenteditable="true"]')).toHaveCount(1);
-        await expect(page.getByRole('heading', { name: '출제자 설명' })).toHaveCount(0);
-        await expect(page.getByRole('heading', { name: '다른 멤버들의 답변' })).toHaveCount(0);
+        await expect(page.getByText('공식 해설')).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: '멤버 답변' })).toHaveCount(0);
         await expect(page.getByText('가짜 해설 본문')).toHaveCount(0);
         await expect(editButton(page)).toHaveCount(0);
+        await expect(lockedEditButton(page)).toHaveCount(0);
     });
 
-    test('풀이자, 마감 후: 출제자 설명(해설)과 다른 멤버들의 답변이 보이고 편집기는 없다', async ({ page }) => {
+    test('풀이자, 마감 후: 공식 해설과 멤버 답변이 보이고 편집기는 없다', async ({ page }) => {
         await resetFakes(fakes(quiz({ expired: true })));
         await signIn(page);
         await page.goto(QUIZ);
         await expectQuizScreen(page);
-        await expect(page.getByRole('heading', { name: '출제자 설명', level: 2 })).toBeVisible();
+        await expect(page.getByText('공식 해설', { exact: true })).toBeVisible();
         await expect(page.getByText('가짜 해설 본문')).toBeVisible();
-        await expect(page.getByRole('heading', { name: '다른 멤버들의 답변', level: 2 })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '멤버 답변', level: 2 })).toBeVisible();
         await expect(page.getByText('다른 멤버의 가짜 답변')).toBeVisible();
-        await expect(page.getByRole('heading', { name: '나의 답변', level: 2 })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '내 답변', level: 2 })).toBeVisible();
         await expect(page.locator('[contenteditable="true"]')).toHaveCount(0);
         await expect(editButton(page)).toHaveCount(0);
+        await expect(lockedEditButton(page)).toHaveCount(0);
     });
 
-    test('출제자, 마감 전·답변 없음: 출제자 설명, 다른 멤버들의 답변, 수정하기', async ({ page }) => {
+    test('출제자, 마감 전·답변 없음: 등록한 해설, 제출 현황, 켜진 문제 수정하기', async ({ page }) => {
         await resetFakes(fakes(quiz({ mine: true })));
         await signIn(page);
         await page.goto(QUIZ);
         await expectQuizScreen(page);
-        await expect(page.getByRole('heading', { name: '출제자 설명', level: 2 })).toBeVisible();
+        await expect(page.getByText('등록한 해설', { exact: true })).toBeVisible();
         await expect(page.getByText('가짜 해설 본문')).toBeVisible();
-        await expect(page.getByRole('heading', { name: '다른 멤버들의 답변', level: 2 })).toBeVisible();
-        await expect(page.getByRole('heading', { name: '나의 풀이' })).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: '제출 현황' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '답변 작성' })).toHaveCount(0);
         await expect(editButton(page)).toBeVisible();
+        await expect(editButton(page)).toBeEnabled();
     });
 
-    test('출제자, 마감 후: 수정하기 없음', async ({ page }) => {
+    test('출제자, 마감 후: 수정 버튼 없음, 멤버 답변', async ({ page }) => {
         await resetFakes(fakes(quiz({ mine: true, expired: true })));
         await signIn(page);
         await page.goto(QUIZ);
         await expectQuizScreen(page);
-        await expect(page.getByRole('heading', { name: '출제자 설명', level: 2 })).toBeVisible();
-        await expect(page.getByText('다른 멤버의 가짜 답변')).toBeVisible();
+        await expect(page.getByText('등록한 해설', { exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '멤버 답변', level: 2 })).toBeVisible();
+        await expect(page.getByText('다른 멤버의 가짜 답변').first()).toBeVisible();
         await expect(editButton(page)).toHaveCount(0);
+        await expect(lockedEditButton(page)).toHaveCount(0);
     });
 
-    test('출제자, 마감 전·답변 있음: 수정하기 없음', async ({ page }) => {
+    test('출제자, 마감 전·답변 있음: 수정 버튼이 꺼져 있다("풀이자가 있어 수정 불가")', async ({ page }) => {
         await resetFakes(fakes(quiz({ mine: true, hasAnswers: true })));
         await signIn(page);
         await page.goto(QUIZ);
         await expectQuizScreen(page);
-        await expect(page.getByRole('heading', { name: '출제자 설명', level: 2 })).toBeVisible();
+        await expect(page.getByText('등록한 해설', { exact: true })).toBeVisible();
         await expect(editButton(page)).toHaveCount(0);
+        await expect(lockedEditButton(page)).toBeVisible();
+        await expect(lockedEditButton(page)).toBeDisabled();
     });
 
-    test('출제자가 보는 중에 마감되면 새로고침 없이 수정하기가 사라진다', async ({ page }) => {
+    test('출제자가 보는 중에 마감되면 새로고침 없이 문제 수정하기가 사라진다', async ({ page }) => {
         await resetFakes(fakes(quiz({ mine: true, expiresIn: 5_000 })));
         await signIn(page);
         await page.goto(QUIZ);
@@ -356,6 +367,7 @@ test.describe('3. 수정하기는 같은 주소에서 수정 화면으로 바뀌
 
 // ─────────────────────────────────────────────────────────────
 test.describe('3-1. 기존 수정 가능 규칙(답변 있음·마감·남의 문제면 수정 불가)이 유지된다', () => {
+    // 6단계: 답변 있음은 버튼이 꺼져 있다(누를 수 없음). 마감·남의 문제는 버튼이 없다.
     for (const [name, options] of [
         ['답변 있음', { mine: true, hasAnswers: true }],
         ['마감', { mine: true, expired: true }],
@@ -367,6 +379,14 @@ test.describe('3-1. 기존 수정 가능 규칙(답변 있음·마감·남의 �
             await page.goto(QUIZ);
             await expectQuizScreen(page);
             await expect(editButton(page)).toHaveCount(0);
+            if (name === '답변 있음') {
+                await expect(lockedEditButton(page)).toBeDisabled();
+                await lockedEditButton(page).click({ force: true });
+                await page.waitForTimeout(1_000);
+                await expect(titleInput(page)).toHaveCount(0);
+            } else {
+                await expect(lockedEditButton(page)).toHaveCount(0);
+            }
             await page.goto(`/deepsCreator/${S}/${Q}`);
             await expectQuizScreen(page);
             await expect(titleInput(page)).toHaveCount(0);
@@ -523,16 +543,31 @@ test.describe('5. 앱 안의 이동은 옛 주소를 거치지 않는다', () =>
         expect(old).toEqual([]);
     });
 
+    // 이슈 #158 6단계: 머리 화살표 대신 "이전 화면" 버튼. 기록이 있으면 앞 화면, 없으면 /study/{s}.
     for (const who of ['풀이자', '출제자'] as const) {
-        test(`문제 화면 뒤로 가기(머리 화살표) → 스터디: ${who}`, async ({ page }) => {
+        test(`문제 화면 이전 화면: 스터디에서 들어왔으면 스터디로(${who})`, async ({ page }) => {
             await resetFakes(fakes(quiz({ mine: who === '출제자' })));
             await signIn(page);
             const old = watchOld(page);
-            await page.goto(QUIZ);
+            await page.goto(`/study/${S}`);
+            await clickUntilUrl(page, page.getByText(quiz().title), `${BROWSER_URL}${QUIZ}`);
             await expectQuizScreen(page);
-            // 기존 문제 화면 머리의 첫 버튼이 왼쪽 화살표(이름 없음)다. 5단계부터 AppShell 헤더가 따로 있다.
-            await quizBackArrow(page).click();
-            await expect(page).toHaveURL(`${BROWSER_URL}/study/${S}`);
+            await clickUntilUrl(page, backControl(page, '이전 화면'), `${BROWSER_URL}/study/${S}`);
+            expect(old).toEqual([]);
+        });
+
+        test(`문제 화면 이전 화면: 새 탭에서 바로 열었으면 /study/{s}(${who})`, async ({ page, context }) => {
+            await resetFakes(fakes(quiz({ mine: who === '출제자' })));
+            await signIn(page);
+            // page.goto로 연 페이지는 about:blank가 기록에 남는다. 새 탭은 window.open(noopener)으로 연다.
+            const [tab] = await Promise.all([
+                context.waitForEvent('page'),
+                page.evaluate((url) => void window.open(url, '_blank', 'noopener,noreferrer'), `${BROWSER_URL}${QUIZ}`),
+            ]);
+            const old = watchOld(tab);
+            await expectQuizScreen(tab);
+            expect(await tab.evaluate(() => history.length), '기록 없음').toBe(1);
+            await clickUntilUrl(tab, backControl(tab, '이전 화면'), `${BROWSER_URL}/study/${S}`);
             expect(old).toEqual([]);
         });
     }

@@ -36,6 +36,15 @@ const initialState = () => ({
     // 켜면 문제 출제(POST /studies/:s/deeps)·수정(PATCH /studies/:s/deeps/:q)을 백엔드 규칙대로 흉내 낸다
     // (deeps-server #37: deadline, 진행 중 스터디만 출제, 수정 권한). mutations·errors가 있으면 그쪽이 먼저다.
     deepsBackend: false,
+    // 켜면 문제 상세(GET)와 답변 경로(목록·내 답변·제출·수정·추천)를 백엔드 규칙대로 흉내 낸다
+    // (deeps-server answers.service, #39: answers/me에 recommendCount, 목록은 제출 순).
+    // 문제 상세는 responses의 값을 원본으로 쓰고, explanation(해설)·myAnswerStatus·hasAnswers는 지금 시각과 answers로 계산한다.
+    // errors·failures·mutations가 있으면 그쪽이 먼저다.
+    answersBackend: false,
+    // 문제 id -> 답변 [{ answerId, authorId, author: { nickname, image }, content, likedBy: [userId], createdAt }]
+    answers: {},
+    // false면 answers/me 응답에 recommendCount를 넣지 않는다(#39 배포 전 백엔드 흉내)
+    myRecommendCount: true,
     // 'METHOD 경로' -> 응답 전에 기다릴 ms(불러오는 중 화면 시험용)
     delays: {},
     // Upstash 실패: { commands: ['get'], mode: 'http' | 'command' | 'invalid' | 'drop' }
@@ -226,6 +235,185 @@ function updateDeeps(studyId, deepsId, call, res) {
     return send(res, 200, { id: deepsId, title: body.title, expiredAt });
 }
 
+// ─── 답변(deeps-server answers.service 흉내) ─────────────────────
+const REVEAL_WAIT_MS = 30_000;
+const GRACE_MS = 2_000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const me = () => state.user?.id ?? 'user-1';
+const answersOf = (deepsId) => (Array.isArray(state.answers[deepsId]) ? state.answers[deepsId] : []);
+const byCreatedAt = (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt);
+
+/** 마감 30초 이내면 마감 순간까지 기다린다(waitIfCloseToDeadline). */
+async function waitIfClose(expiredAt) {
+    const remaining = Date.parse(expiredAt) - Date.now();
+    if (remaining > 0 && remaining <= REVEAL_WAIT_MS) await sleep(remaining);
+}
+
+/** 답변이 바뀌면 저장된 상세의 hasAnswers도 맞춘다(문제 수정 흉내 deepsBackend가 본다). */
+function syncHasAnswers(studyId, deepsId) {
+    const key = `/studies/${studyId}/deeps/${deepsId}`;
+    const detail = state.responses[key];
+    if (detail && typeof detail === 'object') {
+        state.responses[key] = { ...detail, hasAnswers: answersOf(deepsId).length > 0 };
+    }
+}
+
+function checkContent(body) {
+    const content = body && typeof body === 'object' ? body.content : undefined;
+    if (typeof content !== 'string' || content.length === 0) return nest(400, 'fake: content가 없습니다.');
+    if (content.length > 10000) return nest(400, 'fake: content는 10000자 이하여야 합니다.');
+    const extra = Object.keys(body).filter((k) => k !== 'content');
+    if (extra.length > 0) return nest(400, `fake: property ${extra[0]} should not exist`);
+    return null;
+}
+
+/** 답변 흉내가 맡는 요청이면 응답하고 true, 아니면 false */
+async function answersRoute(call, res) {
+    const m = call.path.match(/^\/studies\/([^/]+)\/deeps\/([^/]+)(\/answers(?:\/(me|[^/]+\/like))?)?$/);
+    if (!m || m[2] === 'images') return false;
+    const [, studyId, deepsId, answersPart, sub] = m;
+    const detail = state.responses[`/studies/${studyId}/deeps/${deepsId}`];
+    if (!detail || typeof detail !== 'object') {
+        sendError(res, nest(404, '존재하지 않는 딥스입니다.'));
+        return true;
+    }
+    const userId = me();
+    const list = answersOf(deepsId);
+    const mine = list.find((a) => a.authorId === userId);
+    const expiredMs = Date.parse(detail.expiredAt);
+
+    // GET 상세
+    if (!answersPart) {
+        if (call.method !== 'GET') return false;
+        if (new URLSearchParams(call.search).get('awaitReveal') === 'true') await waitIfClose(detail.expiredAt);
+        const isExpired = Date.now() >= expiredMs;
+        const now = answersOf(deepsId);
+        send(res, 200, {
+            ...detail,
+            myAnswerStatus: now.some((a) => a.authorId === userId) ? 'SUBMITTED' : 'NOT_SUBMITTED',
+            hasAnswers: now.length > 0,
+            explanation: isExpired || detail.isCreatedByMe ? detail.explanation : null,
+        });
+        return true;
+    }
+
+    // GET 목록(본인 답변 제외, 제출 순)
+    if (!sub) {
+        if (call.method === 'GET') {
+            if (!detail.isCreatedByMe) {
+                if (expiredMs - Date.now() > REVEAL_WAIT_MS) {
+                    sendError(res, nest(403, '제한 시간이 지나야 다른 멤버의 답변을 볼 수 있습니다.'));
+                    return true;
+                }
+                await waitIfClose(detail.expiredAt);
+            }
+            const others = answersOf(deepsId)
+                .filter((a) => a.authorId !== userId)
+                .sort(byCreatedAt)
+                .map((a) => ({
+                    answerId: a.answerId,
+                    author: { nickname: a.author?.nickname ?? '닉네임 없음', image: a.author?.image ?? '' },
+                    content: a.content,
+                    recommendCount: (a.likedBy ?? []).length,
+                    recommended: (a.likedBy ?? []).includes(userId),
+                }));
+            send(res, 200, others);
+            return true;
+        }
+        if (call.method === 'POST') {
+            if (Date.now() >= expiredMs + GRACE_MS) {
+                sendError(res, nest(403, '제한 시간이 지나 답변을 제출할 수 없습니다.'));
+                return true;
+            }
+            const invalid = checkContent(call.body);
+            if (invalid) {
+                sendError(res, invalid);
+                return true;
+            }
+            if (mine) {
+                sendError(res, { status: 409, body: { statusCode: 409, message: '이미 제출한 답변이 있습니다. 수정 기능을 이용해주세요.', error: 'Conflict' } });
+                return true;
+            }
+            const createdAt = new Date().toISOString();
+            const answer = {
+                answerId: `answer-${userId}-${list.length + 1}`,
+                authorId: userId,
+                author: { nickname: state.user?.nickname ?? 'tester', image: '' },
+                content: call.body.content,
+                likedBy: [],
+                createdAt,
+            };
+            state.answers = { ...state.answers, [deepsId]: [...list, answer] };
+            syncHasAnswers(studyId, deepsId);
+            send(res, 201, { answerId: answer.answerId, content: answer.content, createdAt });
+            return true;
+        }
+        return false;
+    }
+
+    // GET·PATCH 내 답변
+    if (sub === 'me') {
+        if (call.method === 'GET') {
+            if (!mine) {
+                sendError(res, nest(404, '아직 제출한 답변이 없습니다.'));
+                return true;
+            }
+            const body = { answerId: mine.answerId, content: mine.content };
+            if (state.myRecommendCount) body.recommendCount = (mine.likedBy ?? []).length;
+            send(res, 200, body);
+            return true;
+        }
+        if (call.method === 'PATCH') {
+            if (Date.now() >= expiredMs + GRACE_MS) {
+                sendError(res, nest(403, '제한 시간이 지나 답변을 수정할 수 없습니다.'));
+                return true;
+            }
+            const invalid = checkContent(call.body);
+            if (invalid) {
+                sendError(res, invalid);
+                return true;
+            }
+            if (!mine) {
+                sendError(res, nest(404, '아직 제출한 답변이 없습니다.'));
+                return true;
+            }
+            const updatedAt = new Date().toISOString();
+            state.answers = {
+                ...state.answers,
+                [deepsId]: list.map((a) => (a === mine ? { ...a, content: call.body.content } : a)),
+            };
+            send(res, 200, { answerId: mine.answerId, content: call.body.content, updatedAt });
+            return true;
+        }
+        return false;
+    }
+
+    // POST 추천 토글
+    if (call.method !== 'POST') return false;
+    const answerId = sub.slice(0, -'/like'.length);
+    if (Date.now() < expiredMs) {
+        sendError(res, nest(403, '제한 시간이 지나야 다른 멤버의 답변에 추천할 수 있습니다.'));
+        return true;
+    }
+    const target = list.find((a) => a.answerId === answerId);
+    if (!target) {
+        sendError(res, nest(404, '존재하지 않는 답변입니다.'));
+        return true;
+    }
+    if (target.authorId === userId) {
+        sendError(res, nest(403, '자신의 답변에는 추천할 수 없습니다.'));
+        return true;
+    }
+    const liked = (target.likedBy ?? []).includes(userId);
+    const likedBy = liked ? target.likedBy.filter((u) => u !== userId) : [...(target.likedBy ?? []), userId];
+    state.answers = {
+        ...state.answers,
+        [deepsId]: answersOf(deepsId).map((a) => (a.answerId === answerId ? { ...a, likedBy } : a)),
+    };
+    send(res, 200, { answerId, recommended: !liked, recommendCount: likedBy.length });
+    return true;
+}
+
 function send(res, status, body) {
     res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(body));
@@ -266,6 +454,7 @@ async function business(call, res) {
     const mutation = `${call.method} ${call.path}`;
     const error = state.errors[mutation];
     if (error) return send(res, error.status, error.body ?? {});
+    if (state.answersBackend && !(mutation in state.mutations) && (await answersRoute(call, res))) return;
     if (call.method === 'GET' && call.path in state.responses) {
         return send(res, 200, state.responses[call.path]);
     }
