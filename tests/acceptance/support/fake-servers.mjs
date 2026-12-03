@@ -47,6 +47,15 @@ const initialState = () => ({
     myRecommendCount: true,
     // 'METHOD 경로' -> 응답 전에 기다릴 ms(불러오는 중 화면 시험용)
     delays: {},
+    // 닉네임 중복 확인(GET /users/me/nickname/check)이 "사용 중"으로 답할 닉네임
+    takenNicknames: [],
+    // 닉네임 값 -> 중복 확인 응답 전에 기다릴 ms(늦은 응답 시험용, delays는 경로 단위라 값을 가리지 못한다)
+    checkDelays: {},
+    // 켜면 내 정보 경로를 백엔드 규칙(deeps-server users.controller)대로 흉내 낸다.
+    // 닉네임 저장(PATCH /users/me/nickname)은 user.nickname을 바꾸고 바뀐 사용자를 돌려주며,
+    // 다른 사람이 쓰는 닉네임(takenNicknames, 내 지금 닉네임 제외)이면 409 "이미 사용 중인 닉네임입니다.".
+    // 탈퇴(DELETE /users/me)는 { message: '회원 탈퇴가 완료되었습니다.' }이고 세션(redis·토큰)을 지운다. errors·failures·mutations가 있으면 그쪽이 먼저다.
+    usersBackend: false,
     // Upstash 실패: { commands: ['get'], mode: 'http' | 'command' | 'invalid' | 'drop' }
     redisFailure: null,
 });
@@ -487,11 +496,38 @@ async function business(call, res) {
     if (call.method !== 'GET' && mutation in state.mutations) {
         return send(res, 200, state.mutations[mutation]);
     }
+    if (state.usersBackend && mutation === 'PATCH /users/me/nickname') {
+        const nickname = call.body && typeof call.body === 'object' ? call.body.nickname : undefined;
+        if (typeof nickname !== 'string' || nickname.length === 0) return sendError(res, nest(400, 'fake: nickname이 없습니다.'));
+        const current = state.user && typeof state.user === 'object' ? state.user.nickname : undefined;
+        if (nickname !== current && state.takenNicknames.includes(nickname)) {
+            return send(res, 409, { statusCode: 409, message: '이미 사용 중인 닉네임입니다.', error: 'Conflict' });
+        }
+        state.takenNicknames = [...state.takenNicknames.filter((n) => n !== current), nickname];
+        state.user = { ...(state.user ?? {}), nickname };
+        return send(res, 200, state.user);
+    }
+    if (state.usersBackend && mutation === 'DELETE /users/me') {
+        // 실제 백엔드는 사용자와 refresh token을 지운다. 세션 저장소와 토큰도 비워 다시 로그인해야 하게 한다.
+        state.redis = {};
+        state.accessTokens = [];
+        state.refreshTokens = {};
+        return send(res, 200, { message: '회원 탈퇴가 완료되었습니다.' });
+    }
     if (call.method === 'GET' && call.path === '/users/me') {
         return send(res, 200, state.user ?? {});
     }
     if (call.method === 'GET' && call.path === '/users/me/nickname/check') {
-        return send(res, 200, { available: true });
+        const nickname = new URLSearchParams(call.search).get('nickname') ?? '';
+        const wait = state.checkDelays[nickname];
+        if (wait) await sleep(wait);
+        return send(res, 200, { available: !state.takenNicknames.includes(nickname) });
+    }
+    if (call.method === 'GET' && call.path === '/users/me/activity') {
+        // 응답을 정하지 않았으면 백엔드처럼 오늘(KST)까지 84일을 모두 0회로 준다.
+        const today = kstDate(Date.now());
+        const days = Array.from({ length: 84 }, (_, i) => ({ date: addDays(today, i - 83), count: 0 }));
+        return send(res, 200, { days });
     }
     if (call.method === 'GET' && call.path === '/studies/me') {
         return send(res, 200, state.studies);

@@ -56,6 +56,12 @@ export interface FakeState {
     myRecommendCount: boolean;
     /** 'METHOD 경로' -> 응답 전에 기다릴 ms */
     delays: Record<string, number>;
+    /** 닉네임 중복 확인이 "사용 중"(available: false)으로 답할 닉네임 */
+    takenNicknames: string[];
+    /** 닉네임 값 -> 중복 확인 응답 전에 기다릴 ms */
+    checkDelays: Record<string, number>;
+    /** 켜면 닉네임 저장(user.nickname 변경, 남의 닉네임이면 409)·탈퇴를 백엔드 규칙대로 흉내 낸다 */
+    usersBackend: boolean;
     redisFailure: {
         commands: string[];
         mode: 'http' | 'command' | 'invalid' | 'drop';
