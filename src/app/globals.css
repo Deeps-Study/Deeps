@@ -69,6 +69,12 @@
     --color-foreground-subtle: #94a3b8; /* 메타·도움말 글자 (slate-400) */
     --color-foreground-placeholder: #cbd5e1; /* placeholder (slate-300) */
 
+    /* 학습 잔디 4단계(0회·1회·2회·3회 이상), PM 컬러칩(#158 7단계) */
+    --color-grass-0: #f0f0f0;
+    --color-grass-1: #cceedd;
+    --color-grass-2: #93e7a2;
+    --color-grass-3: #00d169;
+
     /* 커스텀 이펙트 */
     --shadow-mint: 0 0 10px 0 #cceedd;
     --shadow-green: 0 0 10px 0 #55ae8399;

@@ -1,30 +1,28 @@
-import Image from 'next/image';
-import { UserProfileModel } from '@/types/user';
-import Icon from '@/ui/Icon/Icon';
+import cn from 'classnames';
+import { cardClass } from '@/app/study/components/StudyQuizzes';
+import { Avatar } from '@/components/studyParts';
 
-export function ProfileCard({ nickname, profileImageUrl }: UserProfileModel) {
+interface ProfileCardProps {
+    nickname: string;
+    imageUrl: string | null;
+    /** 연동 계정 첫 번째의 이메일. 없으면 줄을 두지 않는다. */
+    email?: string;
+}
+
+export function ProfileCard({ nickname, imageUrl, email }: ProfileCardProps) {
     return (
-        <div className="border border-main-20 rounded-2xl h-53 flex flex-col items-center justify-center gap-4 py-5">
-            <div className="flex items-center justify-center size-25 rounded-full border border-main-30 overflow-hidden text-3xl">
-                {profileImageUrl ? (
-                    <Image
-                        src={profileImageUrl}
-                        alt={nickname}
-                        width={100}
-                        height={100}
-                        priority
-                        className="size-full object-cover"
-                    />
-                ) : (
-                    <div className="flex items-center justify-center w-full h-full bg-gray-50 p-3">
-                        <Icon
-                            name="user"
-                            className="w-12 h-12 text-main-100 stroke-2 fill-current"
-                        />
-                    </div>
-                )}
+        <section className={cn(cardClass, 'p-6 text-center')}>
+            <div className="relative mx-auto w-fit">
+                <Avatar nickname={nickname} imageUrl={imageUrl} size="lg" />
             </div>
-            <p className="text-base font-semibold text-gray-600">{nickname}</p>
-        </div>
+            <h2 className="mt-4 text-lg font-black break-all text-foreground">
+                {nickname}
+            </h2>
+            {email && (
+                <p className="mt-1 text-xs break-all text-foreground-muted">
+                    {email}
+                </p>
+            )}
+        </section>
     );
 }

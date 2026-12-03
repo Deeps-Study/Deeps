@@ -104,25 +104,35 @@ export const ghostDangerButtonClass =
 export const iconButtonClass =
     'relative grid size-9 shrink-0 place-items-center rounded-xl text-foreground-muted transition hover:cursor-pointer hover:bg-surface-muted hover:text-foreground';
 
+const avatarSize = {
+    sm: { className: 'size-7 text-[10px]', px: 28 },
+    lg: { className: 'size-16 text-xl', px: 64 }, // 마이페이지 프로필 Card
+} as const;
+
 /** 프로필 이미지가 없으면 닉네임 첫 글자. 장식이라 aria-hidden(이름은 옆 글자로 읽는다). */
 export function Avatar({
     nickname,
     imageUrl,
+    size = 'sm',
 }: {
     nickname: string;
     imageUrl?: string | null;
+    size?: keyof typeof avatarSize;
 }) {
     return (
         <span
             aria-hidden="true"
-            className="relative inline-grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-primary-subtle text-[10px] font-black text-primary-strong ring-2 ring-surface"
+            className={cn(
+                'relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-primary-subtle font-black text-primary-strong ring-2 ring-surface',
+                avatarSize[size].className,
+            )}
         >
             {imageUrl ? (
                 <Image
                     src={imageUrl}
                     alt=""
                     fill
-                    sizes="28px"
+                    sizes={`${avatarSize[size].px}px`}
                     className="object-cover"
                 />
             ) : (

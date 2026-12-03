@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { api, backendErrorStatus } from '@/api';
+import { api, backendErrorMessage, backendErrorStatus } from '@/api';
 import { requireAccessToken } from '@/api/authSession';
 
 export async function GET(request: NextRequest) {
@@ -16,7 +16,12 @@ export async function GET(request: NextRequest) {
         return NextResponse.json(data);
     } catch (error) {
         return NextResponse.json(
-            { message: 'Failed to check nickname' },
+            {
+                message: backendErrorMessage(
+                    error,
+                    '확인하지 못했어요. 다시 시도해주세요.',
+                ),
+            },
             { status: backendErrorStatus(error) },
         );
     }
