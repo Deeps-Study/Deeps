@@ -27,7 +27,8 @@ export function LinkPopover({
     return (
         <>
             <div className="fixed inset-0 z-40" onClick={onClose} />
-            <div className="absolute top-full right-0 mt-1 z-50 flex items-center gap-2 bg-surface border border-border-input rounded-lg px-3 py-2 shadow-sm min-w-65">
+            {/* 폭이 좁은 편집기(풀이자 aside 등)에서도 바깥 상자(overflow-hidden)에 잘리지 않게 상자 폭을 넘지 않는다 */}
+            <div className="absolute top-full right-0 mt-1 z-50 flex w-65 max-w-full items-center gap-2 bg-surface border border-border-input rounded-lg px-3 py-2 shadow-sm">
                 <Icon name="link" className="w-4 h-4 text-foreground-muted shrink-0" />
                 <input
                     type="url"
@@ -35,7 +36,7 @@ export function LinkPopover({
                     onChange={(e) => setUrl(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder="링크를 입력하세요"
-                    className="flex-1 text-sm font-medium text-foreground-body placeholder:text-foreground-placeholder outline-none"
+                    className="min-w-0 flex-1 text-sm font-medium text-foreground-body placeholder:text-foreground-placeholder outline-none"
                     autoFocus
                 />
                 <button
