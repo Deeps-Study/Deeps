@@ -1770,6 +1770,26 @@ test.describe('39-2. 제출 현황 접힌 항목: 2줄 미리보기, "펼쳐 보
         await expectCollapsedImages(submissionItem(t), FAKE_IMAGE_URL_2, 2);
     });
 
+    // QA 추가 경계 사례: 미리보기 글은 화면에 보이는 글과 같게 이어 붙인다.
+    // 단어 중간의 서식(<strong>·<em>)에는 공백을 넣지 않고, 문단·줄바꿈 사이는 공백 하나로 본다.
+    test('미리보기 글: 인라인 서식 사이에 공백이 생기지 않고, 문단·줄바꿈 사이는 공백 하나', async ({ page }) => {
+        const styled = answer(
+            'answer-styled',
+            'user-3',
+            '다른멤버가',
+            '<p>가짜굵<strong>은글</strong>입니다</p><p>둘째<em>문단</em><br>셋째줄</p>',
+            [],
+            20,
+        );
+        await routeFakeImage(page);
+        await open(page, { q: quiz({ mine: true }), answers: [styled, imageSubmission()] });
+        const card = cardOf(page, SUBMISSIONS_HEADING);
+        const item = submissionItem(submissionToggle(card, '다른멤버가'));
+        const preview = item.getByText(/가짜굵/).filter({ visible: true }).first();
+        await expect(preview).toBeVisible();
+        expect(await visibleText(preview)).toBe('가짜굵은글입니다 둘째문단 셋째줄');
+    });
+
     test('긴 글 답변도 펼치면 "접기", 다시 접으면 2줄 미리보기', async ({ page }) => {
         await routeFakeImage(page);
         await open(page, { q: quiz({ mine: true }), answers: subs() });
