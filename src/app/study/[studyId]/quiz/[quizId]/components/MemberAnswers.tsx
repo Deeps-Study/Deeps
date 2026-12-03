@@ -1,11 +1,12 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import cn from 'classnames';
 import { ChevronDownIcon, ThumbsUpIcon } from '@/components/icons';
 import { Avatar } from '@/components/studyParts';
 import { TiptapViewer } from '@/components/TiptapViewer';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
+import { htmlPreview } from '@/utils/editor';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import type {
     OtherAnswerModel,
@@ -240,30 +241,13 @@ export function MembersCard({
     );
 }
 
-const ENTITIES: Record<string, string> = {
-    '&nbsp;': ' ',
-    '&amp;': '&',
-    '&lt;': '<',
-    '&gt;': '>',
-    '&quot;': '"',
-    '&#39;': "'",
-};
-
-/** 답안 미리보기: HTML 태그를 뺀 글. 글 없이 이미지만 있으면 "(이미지)" */
-export function answerPreview(html: string): string {
-    const textOnly = html
-        .replace(/<[^>]*>/g, ' ')
-        .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m)
-        .replace(/\s+/g, ' ')
-        .trim();
-    if (textOnly) return textOnly;
-    return /<img\b/i.test(html) ? '(이미지)' : '';
-}
-
 /** 제출 현황 항목: 누르면 답변 전체를 펼치고 다시 누르면 접는다 */
 function SubmissionItem({ answer }: { answer: OtherAnswerModel }) {
     const [expanded, setExpanded] = useState(false);
     const contentId = useId();
+    // 글 미리보기(최대 2줄)와 이미지 썸네일은 정리한 HTML에서 꺼낸다.
+    const preview = useMemo(() => htmlPreview(answer.content), [answer.content]);
+    const imageCount = preview.images.length;
 
     return (
         <li className="rounded-xl border border-surface-muted">
@@ -282,16 +266,31 @@ function SubmissionItem({ answer }: { answer: OtherAnswerModel }) {
                     <span className="min-w-0 truncate text-xs font-bold text-foreground">
                         {answer.author.nickname}
                     </span>
-                    <ChevronDownIcon
-                        className={cn(
-                            'ml-auto size-3.5 shrink-0 text-foreground-muted',
-                            expanded && 'rotate-180',
-                        )}
-                    />
+                    <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-foreground-muted">
+                        {expanded ? '접기' : '펼쳐 보기'}
+                        <ChevronDownIcon
+                            className={cn(
+                                'size-3.5',
+                                expanded && 'rotate-180',
+                            )}
+                        />
+                    </span>
                 </span>
-                {!expanded && (
+                {!expanded && preview.text && (
                     <span className="mt-2 line-clamp-2 text-xs break-words text-foreground-muted">
-                        {answerPreview(answer.content)}
+                        {preview.text}
+                    </span>
+                )}
+                {!expanded && imageCount > 0 && (
+                    <span className="mt-2 flex items-center gap-2 text-xs text-foreground-muted">
+                        {/* 답변 이미지는 주소가 정해지지 않은 외부 주소라 next/image 대신 img(장식용, 이름은 옆 글이 준다) */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={preview.images[0]}
+                            alt=""
+                            className="size-12 shrink-0 rounded-lg border border-surface-muted object-cover"
+                        />
+                        이미지 {imageCount}장
                     </span>
                 )}
             </button>
