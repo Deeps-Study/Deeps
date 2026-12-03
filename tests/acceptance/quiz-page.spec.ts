@@ -1370,6 +1370,165 @@ test.describe('39. 제출 현황', () => {
     });
 });
 
+// ─── 39-1. 제출 현황 항목 펼치기(docs/decisions.md 2026-12-02 PM 화면 확인 6번) ─────
+// QA 해석:
+// - 항목 버튼은 제출 현황 Card 안의 aria-expanded가 있는 버튼이고, 접근 가능한 이름에 닉네임이 들어가는 것으로 찾는다.
+// - "답변 전체가 보인다"는 aria-controls가 가리키는 요소 안에 이미지(src 일치, 실제로 불러옴)·마지막 문단이 보이고,
+//   overflow hidden·clip 조상에 잘리지 않는 것으로 본다(안쪽 스크롤은 허용).
+// - 펼쳤을 때 미리보기가 남는지는 보지 않는다(조건에 없음). 접히면 전체 내용(이미지)은 Card에서 보이지 않아야 한다.
+// - 가짜 이미지는 page.route로 1x1 PNG를 돌려준다(가짜 백엔드는 이미지를 주지 않는다).
+const LONG_SUB_LINES = 30;
+const longSubmission = () =>
+    answer(
+        'answer-long',
+        'user-3',
+        '다른멤버가',
+        Array.from({ length: LONG_SUB_LINES }, (_, i) => `<p>가짜 긴 제출 ${i + 1}번째 줄</p>`).join(''),
+        [],
+        20,
+    );
+const imageSubmission = () =>
+    answer('answer-img', 'user-4', '다른멤버나', `<p><img src="${FAKE_IMAGE_URL}"></p>`, [], 10);
+
+const submissionToggles = (card: Locator) =>
+    card.locator('button[aria-expanded], [role="button"][aria-expanded]').filter({ visible: true });
+const submissionToggle = (card: Locator, nickname: string) =>
+    card.getByRole('button', { name: new RegExp(nickname) }).filter({ visible: true });
+
+/** 버튼의 aria-controls가 가리키는 요소(첫 id) */
+async function controlledRegion(page: Page, toggle: Locator) {
+    const ids = await toggle.getAttribute('aria-controls');
+    expect(ids, 'aria-controls').toBeTruthy();
+    const id = (ids ?? '').trim().split(/\s+/)[0];
+    return page.locator(`[id="${id}"]`);
+}
+
+/** 요소가 overflow hidden·clip 조상에 잘리지 않는다(화면 안으로 스크롤한 뒤) */
+async function expectNotClipped(locator: Locator, what: string) {
+    await locator.scrollIntoViewIfNeeded();
+    const clippedBy = await locator.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+            const s = getComputedStyle(a);
+            const hides = (v: string) => v === 'hidden' || v === 'clip';
+            if (!hides(s.overflowX) && !hides(s.overflowY)) continue;
+            const b = a.getBoundingClientRect();
+            if (r.top < b.top - 1 || r.bottom > b.bottom + 1 || r.left < b.left - 1 || r.right > b.right + 1)
+                return `${a.tagName.toLowerCase()}.${a.className}`;
+        }
+        return null;
+    });
+    expect(clippedBy, `${what}이 잘리지 않음`).toBeNull();
+}
+
+async function routeFakeImage(page: Page) {
+    await page.route(FAKE_IMAGE_URL, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+}
+
+async function expectImageShown(region: Locator) {
+    const img = region.locator(`img[src="${FAKE_IMAGE_URL}"]`);
+    await expect(img).toHaveCount(1);
+    await expect(img).toBeVisible();
+    await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth), { message: '이미지 불러옴' }).toBeGreaterThan(0);
+    await expectNotClipped(img, '이미지');
+}
+
+test.describe('39-1. 제출 현황 항목 펼치기', () => {
+    for (const when of ['마감 전', '마감 후'] as const) {
+        const q = () => (when === '마감 전' ? quiz({ mine: true }) : expired({ mine: true }));
+
+        test(`${when}: 항목은 닉네임 이름의 aria-expanded=false 버튼, 미리보기가 보이고 전체 내용은 없다`, async ({ page }) => {
+            await routeFakeImage(page);
+            await open(page, { q: q(), answers: [longSubmission(), imageSubmission()] });
+            const card = cardOf(page, SUBMISSIONS_HEADING);
+            await expect(submissionToggles(card)).toHaveCount(2);
+            for (const nickname of ['다른멤버가', '다른멤버나']) {
+                const t = submissionToggle(card, nickname);
+                await expect(t, `${nickname} 버튼`).toHaveCount(1);
+                await expect(t).toHaveAccessibleName(new RegExp(nickname));
+                await expect(t).toHaveAttribute('aria-expanded', 'false');
+            }
+            await expect(text(card, IMAGE_ONLY)).toHaveCount(1);
+            await expect(card.getByText(/가짜 긴 제출 1번째 줄/).first()).toBeVisible();
+            await expect(card.locator(`img[src="${FAKE_IMAGE_URL}"]`).filter({ visible: true })).toHaveCount(0);
+        });
+
+        test(`${when}: 이미지 답변을 누르면 aria-expanded=true, aria-controls 요소 안에 그 이미지. 다시 누르면 접히고 "(이미지)"`, async ({
+            page,
+        }) => {
+            await routeFakeImage(page);
+            await open(page, { q: q(), answers: [longSubmission(), imageSubmission()] });
+            const card = cardOf(page, SUBMISSIONS_HEADING);
+            const t = submissionToggle(card, '다른멤버나');
+            await expect(t).toHaveCount(1);
+            await waitHydrated(t);
+            await t.click();
+            await expect(t).toHaveAttribute('aria-expanded', 'true');
+            const region = await controlledRegion(page, t);
+            await expect(region).toHaveCount(1);
+            await expectImageShown(region);
+            // 접기
+            await t.click();
+            await expect(t).toHaveAttribute('aria-expanded', 'false');
+            await expect(text(card, IMAGE_ONLY)).toHaveCount(1);
+            await expect(card.locator(`img[src="${FAKE_IMAGE_URL}"]`).filter({ visible: true })).toHaveCount(0);
+        });
+
+        test(`${when}: 긴 글 답변을 누르면 aria-controls 요소 안에 전체 글(마지막 줄까지 잘리지 않음)`, async ({ page }) => {
+            await routeFakeImage(page);
+            await open(page, { q: q(), answers: [longSubmission(), imageSubmission()] });
+            const card = cardOf(page, SUBMISSIONS_HEADING);
+            const t = submissionToggle(card, '다른멤버가');
+            await expect(t).toHaveCount(1);
+            await waitHydrated(t);
+            await t.click();
+            await expect(t).toHaveAttribute('aria-expanded', 'true');
+            const region = await controlledRegion(page, t);
+            await expect(region).toHaveCount(1);
+            const shown = await visibleText(region);
+            for (let i = 1; i <= LONG_SUB_LINES; i++) expect(shown, `${i}번째 줄`).toContain(`가짜 긴 제출 ${i}번째 줄`);
+            const last = region.getByText(`가짜 긴 제출 ${LONG_SUB_LINES}번째 줄`, { exact: true });
+            await expect(last).toBeVisible();
+            await expectNotClipped(last, '마지막 줄');
+            expect(shown).not.toMatch(/<\/?p>/);
+        });
+
+        test(`${when}: 두 항목은 따로 펼친다(하나를 펼쳐도 다른 하나는 접힌 그대로)`, async ({ page }) => {
+            await routeFakeImage(page);
+            await open(page, { q: q(), answers: [longSubmission(), imageSubmission()] });
+            const card = cardOf(page, SUBMISSIONS_HEADING);
+            const img = submissionToggle(card, '다른멤버나');
+            const long = submissionToggle(card, '다른멤버가');
+            await expect(img).toHaveCount(1);
+            await expect(long).toHaveCount(1);
+            await waitHydrated(img);
+            await img.click();
+            await expect(img).toHaveAttribute('aria-expanded', 'true');
+            await page.waitForTimeout(300);
+            await expect(long).toHaveAttribute('aria-expanded', 'false');
+            await expect(card.getByText(`가짜 긴 제출 ${LONG_SUB_LINES}번째 줄`, { exact: true }).filter({ visible: true })).toHaveCount(0);
+            await long.click();
+            await expect(long).toHaveAttribute('aria-expanded', 'true');
+            await expect(img).toHaveAttribute('aria-expanded', 'true');
+            await expectImageShown(await controlledRegion(page, img));
+            await expect((await controlledRegion(page, long)).getByText(`가짜 긴 제출 ${LONG_SUB_LINES}번째 줄`, { exact: true })).toBeVisible();
+            // 하나만 접기
+            await img.click();
+            await expect(img).toHaveAttribute('aria-expanded', 'false');
+            await expect(long).toHaveAttribute('aria-expanded', 'true');
+            await expect(text(card, IMAGE_ONLY)).toHaveCount(1);
+        });
+    }
+
+    for (const s of STATES.filter((x) => x.name.startsWith('풀이자'))) {
+        test(`${s.name}: 풀이자 화면에는 제출 현황이 없다`, async ({ page }) => {
+            await open(page, { q: s.q(), answers: [...s.answers(), imageSubmission()] });
+            await expect(page.getByRole('heading', { name: SUBMISSIONS_HEADING })).toHaveCount(0);
+            await expect(text(page, SUBMISSIONS_HEADING)).toHaveCount(0);
+        });
+    }
+});
+
 // ═════════════════════════════════════════════════════════════
 // 출제자, 마감 후
 // ═════════════════════════════════════════════════════════════
