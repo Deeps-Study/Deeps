@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { api, backendErrorStatus } from '@/api';
+import { api, backendErrorMessage, backendErrorStatus } from '@/api';
 import { requireAccessToken } from '@/api/authSession';
 
 export async function PATCH(request: NextRequest) {
@@ -15,7 +15,12 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ message: 'ok' });
     } catch (error) {
         return NextResponse.json(
-            { message: 'Failed to update nickname' },
+            {
+                message: backendErrorMessage(
+                    error,
+                    '닉네임을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.',
+                ),
+            },
             { status: backendErrorStatus(error) },
         );
     }

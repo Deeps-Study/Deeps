@@ -13,6 +13,12 @@ export interface AttendanceDay {
     attended: boolean;
 }
 
+/** GET /api/users/me/activity의 하루(KST 날짜, 출제·답변 첫 제출 수) */
+export interface ActivityDay {
+    date: string;
+    count: number;
+}
+
 export interface CurrentUserModel {
     id: string;
     nickname: string | null;

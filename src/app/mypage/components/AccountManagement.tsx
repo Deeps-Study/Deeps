@@ -1,50 +1,179 @@
 'use client';
 
-import { useState } from 'react';
-import SquareButton from '@/components/SquareButton';
-import Icon from '@/ui/Icon/Icon';
-import { DeleteAccountModal } from './DeleteAccountModal';
+import { useId, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import cn from 'classnames';
+import { cardClass } from '@/app/study/components/StudyQuizzes';
+import Dialog from '@/components/Dialog';
+import {
+    dangerButtonClass,
+    secondaryButtonClass,
+} from '@/components/studyParts';
+import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 
-interface AccountManagementProps {
-    isProcessing: boolean;
-    onLogout: () => void;
-    onDeleteAccount: () => void;
+const DELETE_FAILED = '회원 탈퇴를 하지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+const textButtonClass =
+    '-m-2 p-2 text-sm font-bold transition hover:cursor-pointer disabled:cursor-default disabled:text-foreground-subtle';
+
+/** 백엔드 message가 있으면 그 글, 없으면 기본 문구 */
+async function failureMessage(res: Response, fallback: string) {
+    const data = await res.json().catch(() => null);
+    return typeof data?.message === 'string' && data.message
+        ? data.message
+        : fallback;
 }
 
-export function AccountManagement({
-    isProcessing,
-    onLogout,
-    onDeleteAccount,
-}: AccountManagementProps) {
-    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+/** "계정 관리" Card: 로그아웃, 회원 탈퇴(확인 모달) */
+export function AccountManagement() {
+    const router = useRouter();
+    const titleId = useId();
+    const descId = useId();
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
+    const logoutRef = useRef(false);
+    const [isDialogOpen, setIsDialogOpen] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const deletingRef = useRef(false);
+    const [deleteError, setDeleteError] = useState('');
+    const confirmRef = useRef<HTMLButtonElement>(null);
+
+    // 로그아웃 BFF는 늘 세션을 지우므로 결과와 상관없이 로그인 화면으로 간다.
+    const logout = async () => {
+        if (logoutRef.current) return;
+        logoutRef.current = true;
+        setIsLoggingOut(true);
+        try {
+            await fetch('/api/auth/logout', { method: 'POST' });
+        } catch {
+            // 세션 쿠키는 BFF가 지운다. 요청이 끊겨도 로그인 화면으로 보낸다.
+        } finally {
+            router.replace('/login');
+        }
+    };
+
+    const closeDialog = () => {
+        if (deletingRef.current) return;
+        setIsDialogOpen(false);
+        setDeleteError('');
+    };
+
+    // 성공하면 로그인 화면으로. 실패하면 모달 안에 이유를 보이고 다시 누를 수 있다.
+    const deleteAccount = async () => {
+        if (deletingRef.current) return;
+        deletingRef.current = true;
+        setIsDeleting(true);
+        setDeleteError('');
+
+        let res: Response | null = null;
+        try {
+            res = await fetch('/api/users/me', { method: 'DELETE' });
+        } catch {
+            res = null;
+        }
+
+        if (res?.ok) {
+            router.replace('/login');
+            return;
+        }
+        if (res?.status === 401) {
+            triggerSessionExpired();
+        }
+        const message = res
+            ? await failureMessage(res, DELETE_FAILED)
+            : DELETE_FAILED;
+        deletingRef.current = false;
+        setIsDeleting(false);
+        setDeleteError(res?.status === 401 ? DELETE_FAILED : message);
+        // 요청 중 꺼졌던 버튼에서 빠진 포커스를 모달 안으로 돌린다.
+        requestAnimationFrame(() => confirmRef.current?.focus());
+    };
 
     return (
-        <div className="border border-main-20 rounded-xl flex flex-col gap-5 py-5">
-            <p className="text-base font-bold text-gray-600 px-4">계정 관리</p>
-            <div className="flex flex-col gap-2.5 px-4">
-                <SquareButton
-                    variant="cancel"
-                    onClick={onLogout}
-                    disabled={isProcessing}
+        <section
+            className={cn(
+                cardClass,
+                'flex flex-col justify-between gap-5 p-6 sm:flex-row sm:items-center',
+            )}
+        >
+            <div>
+                <h3 className="text-base font-black text-foreground">
+                    계정 관리
+                </h3>
+                <p className="mt-1 text-sm text-foreground-muted">
+                    로그아웃하거나 계정을 삭제할 수 있어요.
+                </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-6 sm:justify-end">
+                <button
+                    type="button"
+                    onClick={() => void logout()}
+                    disabled={isLoggingOut}
+                    className={cn(
+                        textButtonClass,
+                        'text-foreground-label hover:text-foreground-strong',
+                    )}
                 >
-                    <Icon name="out" className="w-4 h-4" />
                     로그아웃
-                </SquareButton>
-                <SquareButton
-                    variant="leave"
-                    onClick={() => setIsDeleteModalOpen(true)}
-                    disabled={isProcessing}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setIsDialogOpen(true)}
+                    disabled={isLoggingOut}
+                    className={cn(
+                        textButtonClass,
+                        'text-error hover:text-error-hover',
+                    )}
                 >
-                    <Icon name="trash" className="w-4 h-4 stroke-2" />
-                    회원탈퇴
-                </SquareButton>
+                    회원 탈퇴
+                </button>
             </div>
 
-            <DeleteAccountModal
-                isOpen={isDeleteModalOpen}
-                onClose={() => setIsDeleteModalOpen(false)}
-                onConfirm={onDeleteAccount}
-            />
-        </div>
+            {isDialogOpen && (
+                <Dialog
+                    labelledBy={titleId}
+                    describedBy={descId}
+                    onClose={closeDialog}
+                    className="max-w-xl"
+                >
+                    <h2
+                        id={titleId}
+                        className="text-xl font-black text-foreground-strong"
+                    >
+                        정말 탈퇴하시겠어요?
+                    </h2>
+                    <p
+                        id={descId}
+                        className="mt-2 text-sm leading-6 text-foreground-muted"
+                    >
+                        탈퇴하면 출석 기록과 계정 정보가 모두 삭제되고 복구할
+                        수 없습니다.
+                    </p>
+                    {deleteError && (
+                        <p role="alert" className="mt-4 text-xs text-error">
+                            {deleteError}
+                        </p>
+                    )}
+                    <div className="mt-6 flex gap-2">
+                        <button
+                            type="button"
+                            onClick={closeDialog}
+                            disabled={isDeleting}
+                            className={cn(secondaryButtonClass, 'flex-1')}
+                        >
+                            취소
+                        </button>
+                        <button
+                            ref={confirmRef}
+                            type="button"
+                            onClick={() => void deleteAccount()}
+                            disabled={isDeleting}
+                            className={cn(dangerButtonClass, 'flex-1')}
+                        >
+                            탈퇴하기
+                        </button>
+                    </div>
+                </Dialog>
+            )}
+        </section>
     );
 }

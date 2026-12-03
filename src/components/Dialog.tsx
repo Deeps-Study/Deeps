@@ -86,6 +86,8 @@ export default function Dialog({
             className="fixed inset-0 z-50 flex items-center justify-center bg-inverse/35 p-4 backdrop-blur-[2px]"
             onMouseDown={(event) => {
                 if (closeOnBackdrop && event.target === event.currentTarget) {
+                    // 기본 동작(누른 곳으로 포커스 이동)이 닫힌 뒤 돌려준 포커스를 body로 빼지 않게 막는다.
+                    event.preventDefault();
                     onCloseRef.current();
                 }
             }}
