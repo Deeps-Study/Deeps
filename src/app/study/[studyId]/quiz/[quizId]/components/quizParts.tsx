@@ -18,7 +18,10 @@ export const PAGE_WRAP =
     'mx-auto w-full max-w-[1400px] px-4 py-8 md:px-8 md:py-10';
 export const GRID =
     'grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,.85fr)]';
-export const ASIDE = 'min-w-0 space-y-4 lg:sticky lg:top-24';
+// lg에서는 화면 안 높이로 제한하고 aside 안에서 스크롤한다(top-24 + 아래 여백 1rem).
+// p-1·-m-1: 스크롤 상자에 Card 그림자·focus outline이 잘리지 않게 하는 안쪽 여백.
+export const ASIDE =
+    'min-w-0 space-y-4 lg:sticky lg:top-24 lg:-m-1 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:p-1';
 export const skeletonBlock =
     'animate-pulse rounded-lg bg-surface-muted motion-reduce:animate-none';
 
