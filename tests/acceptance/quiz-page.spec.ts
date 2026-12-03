@@ -74,7 +74,12 @@ const NOT_MEMBER = '스터디 멤버만 문제를 볼 수 있어요.';
 const NO_MY_ANSWER = '제출한 답변이 없어요.';
 const NO_SUBMISSIONS = '아직 제출한 사람이 없어요.';
 const NO_ANSWERS = '아직 제출된 답변이 없어요.';
+/** 2026-12-03 결정 2부터 제출 현황에 더는 나오지 않아야 하는 글 */
 const IMAGE_ONLY = '(이미지)';
+/** 제출 현황 접힌 항목(2026-12-03 결정 1·2) */
+const SUB_EXPAND = '펼쳐 보기';
+const SUB_COLLAPSE = '접기';
+const imageCount = (n: number) => `이미지 ${n}장`;
 const EXPAND = '펼치기';
 const COLLAPSE = '접기';
 const NOT_FOUND = '페이지를 찾을 수 없어요';
@@ -637,6 +642,46 @@ test.describe('6. 배치와 폭', () => {
             expect(m.body).toBeLessThanOrEqual(320);
         });
     }
+});
+
+// ─── 6-1. 그리드 비율(docs/decisions.md 2026-12-03 PM 화면 확인 후속 3) ─────
+// QA 해석: 왼쪽 칸 = 문제 h1이 든 그리드 칸의 폭, 오른쪽 칸 = 그리드 폭 - 왼쪽 칸 - column-gap(계산값).
+// aside 상자는 안쪽 여백·음수 여백이 있을 수 있어 직접 재지 않는다. 오른쪽 비율 .95/2 = 0.475, 허용 ±0.01(옛 비율 0.425는 밖).
+// 1920px에서 그리드는 가장 넓다(PAGE_WRAP 1400px에 안쪽 여백이 들어 실제 1336px, 그래서 폭을 고정값으로 보지 않는다).
+// 거기서 오른쪽 칸은 (그리드 - gap) × 0.475 ±6px, 풀이자 답변 편집기(도구 줄이 든 틀)는 새 오른쪽 칸에서 80px 이상 좁지 않다
+// (옛 비율이면 오른쪽 칸 자체가 새 칸보다 약 66px 좁아 이 기준을 넘지 못한다).
+async function gridColumns(page: Page) {
+    const card = problemCard(page);
+    const grid = card.locator('xpath=..');
+    const gridW = (await box(grid)).width;
+    const left = (await box(card)).width;
+    const gap = await grid.evaluate((g) => parseFloat(getComputedStyle(g).columnGap) || 0);
+    return { gridW, left, gap, right: gridW - left - gap };
+}
+
+test.describe('6-1. 그리드 비율 왼쪽 1.05 : 오른쪽 .95', () => {
+    for (const s of STATES) {
+        test(`1440x900 ${s.name}: 오른쪽 칸이 두 칸 합의 47.5%(±1%)`, async ({ page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await open(page, { q: s.q(), answers: s.answers() });
+            const c = await gridColumns(page);
+            const ratio = c.right / (c.left + c.right);
+            expect(ratio, `오른쪽 비율(${JSON.stringify(c)})`).toBeGreaterThanOrEqual(0.465);
+            expect(ratio, `오른쪽 비율(${JSON.stringify(c)})`).toBeLessThanOrEqual(0.485);
+        });
+    }
+
+    test('1920x1000 풀이자 마감 전: 가장 넓은 그리드에서 오른쪽 칸 (그리드 - gap) × 0.475, 답변 편집기가 그만큼 넓다', async ({ page }) => {
+        await page.setViewportSize({ width: 1920, height: 1000 });
+        await open(page, { q: quiz() });
+        const c = await gridColumns(page);
+        expect(c.gridW, '그리드 폭').toBeLessThanOrEqual(1400);
+        const want = (c.gridW - c.gap) * 0.475;
+        expect(Math.abs(c.right - want), `오른쪽 칸(${JSON.stringify(c)})`).toBeLessThanOrEqual(6);
+        const frame = editors(page).first().locator('xpath=ancestor::*[.//button][1]');
+        await expect(frame).toBeVisible();
+        expect((await box(frame)).width, `답변 편집기 틀 폭(오른쪽 칸 기준 ${want})`).toBeGreaterThanOrEqual(want - 80);
+    });
 });
 
 test.describe('7. main-* class 없음', () => {
@@ -1335,7 +1380,11 @@ test.describe('37·38. 출제자 관리', () => {
 });
 
 test.describe('39. 제출 현황', () => {
-    test('제출한 멤버마다 닉네임과 태그 없는 미리보기, 이미지만이면 "(이미지)". 배지·정답·오답 없음', async ({ page }) => {
+    // 2026-12-03 결정 2: 이미지만 있는 답변은 "(이미지)" 대신 썸네일과 "이미지 N장"(39-2절에서 자세히 본다)
+    test('제출한 멤버마다 닉네임과 태그 없는 미리보기, 이미지만이면 썸네일과 "이미지 1장"("(이미지)" 없음). 배지·정답·오답 없음', async ({
+        page,
+    }) => {
+        await routeFakeImage(page);
         const rich = answer('answer-rich', 'user-3', '다른멤버가', '<p>가짜 <strong>굵은</strong> 미리보기</p>', [], 20);
         const image = answer('answer-img', 'user-4', '다른멤버나', `<p><img src="${FAKE_IMAGE_URL}"></p>`, [], 10);
         await open(page, { q: quiz({ mine: true }), answers: [rich, image] });
@@ -1343,7 +1392,9 @@ test.describe('39. 제출 현황', () => {
         await expect(text(card, '다른멤버가')).toHaveCount(1);
         await expect(text(card, '다른멤버나')).toHaveCount(1);
         await expect(card.getByText('가짜 굵은 미리보기')).toBeVisible();
-        await expect(text(card, IMAGE_ONLY)).toHaveCount(1);
+        await expect(text(card, IMAGE_ONLY)).toHaveCount(0);
+        await expect(text(card, imageCount(1))).toHaveCount(1);
+        await expect(card.locator(`img[src="${FAKE_IMAGE_URL}"]`).filter({ visible: true })).toHaveCount(1);
         const all = await visibleText(card);
         expect(all).not.toMatch(/<\/?(p|strong|img)/);
         for (const word of ['정답', '오답', '채점 대기', '채점']) expect(all, `"${word}"`).not.toContain(word);
@@ -1429,8 +1480,114 @@ async function expectNotClipped(locator: Locator, what: string) {
     expect(clippedBy, `${what}이 잘리지 않음`).toBeNull();
 }
 
+/** 두 번째 가짜 이미지(첫 이미지와 구분) */
+const FAKE_IMAGE_URL_2 = `${BACKEND_URL}/fake-images/qa-answer-2.png`;
+/**
+ * 가짜 이미지는 400x300 SVG로 준다(1x1이면 썸네일과 원래 크기를 크기로 가를 수 없다).
+ * 주소 끝이 .png여도 img는 Content-Type으로 그린다.
+ */
+const FAKE_SVG = (fill: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${fill}"/></svg>`;
 async function routeFakeImage(page: Page) {
-    await page.route(FAKE_IMAGE_URL, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+    await page.route(FAKE_IMAGE_URL, (route) =>
+        route.fulfill({ status: 200, contentType: 'image/svg+xml', body: FAKE_SVG('#88aaff') }),
+    );
+    await page.route(FAKE_IMAGE_URL_2, (route) =>
+        route.fulfill({ status: 200, contentType: 'image/svg+xml', body: FAKE_SVG('#ffaa88') }),
+    );
+}
+
+/** 항목: 토글 버튼의 조상 중 aria-expanded 요소를 하나만 품은 가장 바깥 것(항목이 둘 이상일 때만 쓴다) */
+const submissionItem = (toggle: Locator) =>
+    toggle.locator('xpath=ancestor::*[count(descendant::*[@aria-expanded])=1][last()]');
+
+/** 썸네일 "작다"의 기준(px): 원래 크기(400x300)나 Card 폭으로 그린 이미지와 가른다 */
+const THUMB_MAX = 96;
+
+/** 접힌 항목: 첫 이미지 썸네일(작게) 하나와 "이미지 N장", "(이미지)" 없음, 원래 크기 이미지 없음 */
+async function expectCollapsedImages(item: Locator, firstSrc: string, n: number) {
+    await expect(text(item, IMAGE_ONLY)).toHaveCount(0);
+    await expect(text(item, imageCount(n))).toHaveCount(1);
+    const imgs = item.locator('img').filter({ visible: true });
+    await expect(imgs, '보이는 이미지는 썸네일 하나').toHaveCount(1);
+    await expect(imgs).toHaveAttribute('src', firstSrc);
+    const b = await box(imgs);
+    expect(b.width, '썸네일 폭').toBeLessThanOrEqual(THUMB_MAX);
+    expect(b.height, '썸네일 높이').toBeLessThanOrEqual(THUMB_MAX);
+    expect(b.width * b.height, '썸네일이 보이는 크기').toBeGreaterThan(16 * 16 - 1);
+}
+
+/** 펼친 항목: 썸네일·"이미지 N장"이 사라지고, 보이는 이미지는 모두 aria-controls 요소 안의 원래 이미지 */
+async function expectExpandedImages(page: Page, toggle: Locator, srcs: string[]) {
+    const item = submissionItem(toggle);
+    await expect(item.getByText(/^이미지 \d+장$/).filter({ visible: true })).toHaveCount(0);
+    const region = await controlledRegion(page, toggle);
+    for (const src of srcs) {
+        const img = region.locator(`img[src="${src}"]`);
+        await expect(img).toHaveCount(1);
+        await expect(img).toBeVisible();
+        expect((await box(img)).width, '펼친 이미지는 썸네일보다 크다').toBeGreaterThan(THUMB_MAX);
+    }
+    const outside = await item.locator('img').evaluateAll(
+        (els, regionId) =>
+            els.filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0 && !el.closest(`[id="${regionId}"]`);
+            }).length,
+        (await toggle.getAttribute('aria-controls'))?.trim().split(/\s+/)[0] ?? '',
+    );
+    expect(outside, '펼치면 썸네일이 없다').toBe(0);
+}
+
+/** 접힌 글 미리보기: 보이는 줄이 2줄이고(넘치는 글이 잘림), 말줄임(line-clamp·text-overflow 또는 "…")이 있다 */
+async function expectTwoLinePreview(item: Locator, firstWords: string) {
+    const preview = item.getByText(new RegExp(firstWords)).filter({ visible: true }).first();
+    await expect(preview).toBeVisible();
+    const m = await preview.evaluate((el) => {
+        const er = el.getBoundingClientRect();
+        // 잘라 보이는 상자: 자기 또는 overflow가 visible이 아닌 가장 가까운 조상(버튼 안까지)
+        let clipEl: Element = el;
+        for (let a: Element | null = el; a && a.tagName !== 'BUTTON' && a.tagName !== 'LI'; a = a.parentElement) {
+            const s = getComputedStyle(a);
+            if (s.overflowY !== 'visible') {
+                clipEl = a;
+                break;
+            }
+        }
+        const cr = clipEl.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const tops = new Set<number>();
+        let hiddenLines = 0;
+        for (const r of range.getClientRects()) {
+            if (r.width < 1 || r.height < 1) continue;
+            if (r.top >= cr.top - 1 && r.bottom <= cr.bottom + 1) tops.add(Math.round(r.top));
+            else hiddenLines++;
+        }
+        const ellipsisStyle = (() => {
+            for (let a: Element | null = el; a && a.tagName !== 'LI'; a = a.parentElement) {
+                const s = getComputedStyle(a) as CSSStyleDeclaration & { webkitLineClamp?: string };
+                if ((s.webkitLineClamp && s.webkitLineClamp !== 'none') || s.textOverflow === 'ellipsis') return true;
+            }
+            return false;
+        })();
+        return {
+            visibleLines: tops.size,
+            hiddenLines,
+            ellipsis: ellipsisStyle || /…|\.\.\.$/.test((el as HTMLElement).innerText.trim()),
+            height: er.height,
+        };
+    });
+    expect(m.visibleLines, '보이는 미리보기 줄 수').toBe(2);
+    expect(m.hiddenLines, '넘치는 글은 잘림').toBeGreaterThan(0);
+    expect(m.ellipsis, '말줄임').toBe(true);
+}
+
+/** 버튼 안에 "펼쳐 보기"/"접기" 글과 화살표(보이는 svg) */
+async function expectToggleLabel(toggle: Locator, expanded: boolean) {
+    await expect(text(toggle, expanded ? SUB_COLLAPSE : SUB_EXPAND)).toHaveCount(1);
+    await expect(text(toggle, expanded ? SUB_EXPAND : SUB_COLLAPSE)).toHaveCount(0);
+    await expect(toggle.locator('svg').filter({ visible: true }), '화살표').not.toHaveCount(0);
 }
 
 async function expectImageShown(region: Locator) {
@@ -1456,12 +1613,12 @@ test.describe('39-1. 제출 현황 항목 펼치기', () => {
                 await expect(t).toHaveAccessibleName(new RegExp(nickname));
                 await expect(t).toHaveAttribute('aria-expanded', 'false');
             }
-            await expect(text(card, IMAGE_ONLY)).toHaveCount(1);
+            // 2026-12-03 결정 2: "(이미지)" 대신 썸네일과 "이미지 1장"(원래 크기 이미지는 없음)
+            await expectCollapsedImages(submissionItem(submissionToggle(card, '다른멤버나')), FAKE_IMAGE_URL, 1);
             await expect(card.getByText(/가짜 긴 제출 1번째 줄/).first()).toBeVisible();
-            await expect(card.locator(`img[src="${FAKE_IMAGE_URL}"]`).filter({ visible: true })).toHaveCount(0);
         });
 
-        test(`${when}: 이미지 답변을 누르면 aria-expanded=true, aria-controls 요소 안에 그 이미지. 다시 누르면 접히고 "(이미지)"`, async ({
+        test(`${when}: 이미지 답변을 누르면 aria-expanded=true, aria-controls 요소 안에 그 이미지. 다시 누르면 접히고 썸네일과 "이미지 1장"`, async ({
             page,
         }) => {
             await routeFakeImage(page);
@@ -1478,8 +1635,7 @@ test.describe('39-1. 제출 현황 항목 펼치기', () => {
             // 접기
             await t.click();
             await expect(t).toHaveAttribute('aria-expanded', 'false');
-            await expect(text(card, IMAGE_ONLY)).toHaveCount(1);
-            await expect(card.locator(`img[src="${FAKE_IMAGE_URL}"]`).filter({ visible: true })).toHaveCount(0);
+            await expectCollapsedImages(submissionItem(t), FAKE_IMAGE_URL, 1);
         });
 
         test(`${when}: 긴 글 답변을 누르면 aria-controls 요소 안에 전체 글(마지막 줄까지 잘리지 않음)`, async ({ page }) => {
@@ -1524,7 +1680,7 @@ test.describe('39-1. 제출 현황 항목 펼치기', () => {
             await img.click();
             await expect(img).toHaveAttribute('aria-expanded', 'false');
             await expect(long).toHaveAttribute('aria-expanded', 'true');
-            await expect(text(card, IMAGE_ONLY)).toHaveCount(1);
+            await expectCollapsedImages(submissionItem(img), FAKE_IMAGE_URL, 1);
         });
     }
 
@@ -1535,6 +1691,100 @@ test.describe('39-1. 제출 현황 항목 펼치기', () => {
             await expect(text(page, SUBMISSIONS_HEADING)).toHaveCount(0);
         });
     }
+});
+
+// ─── 39-2. 접힌 항목 미리보기(docs/decisions.md 2026-12-03 PM 화면 확인 후속 1·2) ─────
+// QA 해석:
+// - "2줄"은 미리보기 글 요소에서 잘라 보이는 상자 안에 들어오는 줄(글자 범위의 줄 위치)이 2개이고, 상자 밖으로 넘친 줄이 있는 것으로 본다.
+// - 말줄임은 미리보기 글 요소나 그 조상(항목 안)의 line-clamp·text-overflow: ellipsis, 또는 글 끝 "…"로 본다.
+// - "펼쳐 보기"/"접기"는 버튼 안의 보이는 글(정확히 일치), 화살표는 버튼 안의 보이는 svg로 본다.
+// - 썸네일은 항목 안의 보이는 img 하나로, src가 답변 첫 img의 src이고 가로·세로 96px 이하(16x16 이상)다.
+//   원래 이미지는 400x300 SVG라 원래 크기나 Card 폭으로 그리면 96px을 넘는다.
+// - 펼치면 항목 안에 "이미지 N장"이 보이지 않고, 보이는 img는 모두 aria-controls 요소 안에 있다(썸네일 없음).
+const mixedSubmission = () =>
+    answer(
+        'answer-mix',
+        'user-5',
+        '다른멤버다',
+        `<p>가짜 글과 그림 답변</p><p><img src="${FAKE_IMAGE_URL_2}"></p><p>가짜 둘째 문단</p><p><img src="${FAKE_IMAGE_URL}"></p>`,
+        [],
+        5,
+    );
+
+test.describe('39-2. 제출 현황 접힌 항목: 2줄 미리보기, "펼쳐 보기"/"접기", 썸네일과 "이미지 N장"', () => {
+    const subs = () => [longSubmission(), imageSubmission(), mixedSubmission()];
+
+    for (const when of ['마감 전', '마감 후'] as const) {
+        const q = () => (when === '마감 전' ? quiz({ mine: true }) : expired({ mine: true }));
+
+        test(`${when}: 긴 글 미리보기는 2줄이고 넘치면 말줄임, 모든 항목 버튼 안에 "펼쳐 보기"와 화살표`, async ({ page }) => {
+            await routeFakeImage(page);
+            await open(page, { q: q(), answers: subs() });
+            const card = cardOf(page, SUBMISSIONS_HEADING);
+            await expect(submissionToggles(card)).toHaveCount(3);
+            const long = submissionToggle(card, '다른멤버가');
+            await expectTwoLinePreview(submissionItem(long), '가짜 긴 제출 1번째 줄');
+            for (const nickname of ['다른멤버가', '다른멤버나', '다른멤버다']) {
+                await expectToggleLabel(submissionToggle(card, nickname), false);
+            }
+        });
+
+        test(`${when}: 이미지가 있으면 첫 이미지 썸네일과 "이미지 N장", 글도 있으면 글 미리보기와 함께, "(이미지)" 없음`, async ({ page }) => {
+            await routeFakeImage(page);
+            await open(page, { q: q(), answers: subs() });
+            const card = cardOf(page, SUBMISSIONS_HEADING);
+            await expect(text(card, IMAGE_ONLY)).toHaveCount(0);
+            // 이미지만
+            await expectCollapsedImages(submissionItem(submissionToggle(card, '다른멤버나')), FAKE_IMAGE_URL, 1);
+            // 글 + 이미지 2장(첫 이미지는 두 번째 가짜 이미지)
+            const mixItem = submissionItem(submissionToggle(card, '다른멤버다'));
+            await expectCollapsedImages(mixItem, FAKE_IMAGE_URL_2, 2);
+            await expect(mixItem.getByText(/가짜 글과 그림 답변/).filter({ visible: true }).first()).toBeVisible();
+            // 글만: 썸네일·"이미지 N장" 없음
+            const longItem = submissionItem(submissionToggle(card, '다른멤버가'));
+            await expect(longItem.locator('img').filter({ visible: true })).toHaveCount(0);
+            await expect(longItem.getByText(/^이미지 \d+장$/).filter({ visible: true })).toHaveCount(0);
+        });
+    }
+
+    test('펼치면 "접기", 썸네일·"이미지 N장"이 사라지고 이미지 모두와 글 전체, 다시 접으면 "펼쳐 보기"와 썸네일', async ({ page }) => {
+        await routeFakeImage(page);
+        await open(page, { q: quiz({ mine: true }), answers: subs() });
+        const card = cardOf(page, SUBMISSIONS_HEADING);
+        const t = submissionToggle(card, '다른멤버다');
+        await expect(t).toHaveCount(1);
+        await waitHydrated(t);
+        await t.click();
+        await expect(t).toHaveAttribute('aria-expanded', 'true');
+        await expectToggleLabel(t, true);
+        await expectExpandedImages(page, t, [FAKE_IMAGE_URL_2, FAKE_IMAGE_URL]);
+        const region = await controlledRegion(page, t);
+        await expect(region.getByText('가짜 둘째 문단', { exact: true })).toBeVisible();
+        // 다른 항목은 그대로 접힘
+        await expectToggleLabel(submissionToggle(card, '다른멤버나'), false);
+        await expectCollapsedImages(submissionItem(submissionToggle(card, '다른멤버나')), FAKE_IMAGE_URL, 1);
+        // 다시 접기
+        await t.click();
+        await expect(t).toHaveAttribute('aria-expanded', 'false');
+        await expectToggleLabel(t, false);
+        await expectCollapsedImages(submissionItem(t), FAKE_IMAGE_URL_2, 2);
+    });
+
+    test('긴 글 답변도 펼치면 "접기", 다시 접으면 2줄 미리보기', async ({ page }) => {
+        await routeFakeImage(page);
+        await open(page, { q: quiz({ mine: true }), answers: subs() });
+        const card = cardOf(page, SUBMISSIONS_HEADING);
+        const t = submissionToggle(card, '다른멤버가');
+        await expect(t).toHaveCount(1);
+        await waitHydrated(t);
+        await t.click();
+        await expect(t).toHaveAttribute('aria-expanded', 'true');
+        await expectToggleLabel(t, true);
+        await t.click();
+        await expect(t).toHaveAttribute('aria-expanded', 'false');
+        await expectToggleLabel(t, false);
+        await expectTwoLinePreview(submissionItem(t), '가짜 긴 제출 1번째 줄');
+    });
 });
 
 // ═════════════════════════════════════════════════════════════
