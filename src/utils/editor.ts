@@ -18,19 +18,40 @@ export function sanitizeHtml(html: string): string {
     return DOMPurify.sanitize(html).replace(/<p><\/p>/g, '<p><br></p>');
 }
 
-/** 미리보기용: 정리(sanitize)한 HTML의 글(공백 하나로 합침)과 이미지 주소(문서 순서) */
+/** 글 사이를 띄우는 블록 요소(인라인 요소 경계는 붙여 쓴다) */
+const BLOCK_TAGS = new Set([
+    'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'DD', 'DETAILS', 'DIV', 'DL',
+    'DT', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'HEADER', 'HR', 'LI', 'MAIN', 'NAV', 'OL', 'P', 'PRE', 'SECTION', 'SUMMARY',
+    'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR', 'UL',
+]);
+
+/** 미리보기용: 정리(sanitize)한 HTML의 글과 이미지 주소(문서 순서).
+ * 인라인 서식 경계는 이어 붙이고, 블록 요소·br 경계만 공백 하나로 띄운다. */
 export function htmlPreview(html: string): { text: string; images: string[] } {
     const fragment = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
-    const texts: string[] = [];
+    let text = '';
     const images: string[] = [];
     const walk = (node: Node) => {
-        if (node.nodeType === 3) texts.push(node.textContent ?? '');
-        if (node.nodeName === 'IMG') {
+        if (node.nodeType === 3) {
+            text += node.textContent ?? '';
+            return;
+        }
+        const tag = node.nodeName;
+        if (tag === 'BR') {
+            text += ' ';
+            return;
+        }
+        if (tag === 'IMG') {
             const src = (node as Element).getAttribute('src');
             if (src) images.push(src);
+            return;
         }
+        const block = BLOCK_TAGS.has(tag);
+        if (block) text += ' ';
         node.childNodes.forEach(walk);
+        if (block) text += ' ';
     };
     walk(fragment);
-    return { text: texts.join(' ').replace(/\s+/g, ' ').trim(), images };
+    return { text: text.replace(/\s+/g, ' ').trim(), images };
 }
