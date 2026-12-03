@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from 'react';
 import cn from 'classnames';
-import { ThumbsUpIcon } from '@/components/icons';
+import { ChevronDownIcon, ThumbsUpIcon } from '@/components/icons';
 import { Avatar } from '@/components/studyParts';
 import { TiptapViewer } from '@/components/TiptapViewer';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
@@ -260,6 +260,53 @@ export function answerPreview(html: string): string {
     return /<img\b/i.test(html) ? '(이미지)' : '';
 }
 
+/** 제출 현황 항목: 누르면 답변 전체를 펼치고 다시 누르면 접는다 */
+function SubmissionItem({ answer }: { answer: OtherAnswerModel }) {
+    const [expanded, setExpanded] = useState(false);
+    const contentId = useId();
+
+    return (
+        <li className="rounded-xl border border-surface-muted">
+            <button
+                type="button"
+                aria-expanded={expanded}
+                aria-controls={contentId}
+                onClick={() => setExpanded((v) => !v)}
+                className="block w-full rounded-xl p-3 text-left transition hover:cursor-pointer hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+                <span className="flex items-center gap-2">
+                    <Avatar
+                        nickname={answer.author.nickname}
+                        imageUrl={answer.author.image}
+                    />
+                    <span className="min-w-0 truncate text-xs font-bold text-foreground">
+                        {answer.author.nickname}
+                    </span>
+                    <ChevronDownIcon
+                        className={cn(
+                            'ml-auto size-3.5 shrink-0 text-foreground-muted',
+                            expanded && 'rotate-180',
+                        )}
+                    />
+                </span>
+                {!expanded && (
+                    <span className="mt-2 line-clamp-2 text-xs break-words text-foreground-muted">
+                        {answerPreview(answer.content)}
+                    </span>
+                )}
+            </button>
+            <div id={contentId} hidden={!expanded}>
+                {expanded && (
+                    <TiptapViewer
+                        html={answer.content}
+                        className="px-3 pb-3 text-sm leading-6 break-words text-foreground-secondary"
+                    />
+                )}
+            </div>
+        </li>
+    );
+}
+
 /** 출제자 aside "제출 현황" Card */
 export function SubmissionsCard({
     list,
@@ -286,23 +333,10 @@ export function SubmissionsCard({
                 ) : (
                     <ul className="space-y-3">
                         {items.map((answer) => (
-                            <li
+                            <SubmissionItem
                                 key={answer.answerId}
-                                className="rounded-xl border border-surface-muted p-3"
-                            >
-                                <div className="flex items-center gap-2">
-                                    <Avatar
-                                        nickname={answer.author.nickname}
-                                        imageUrl={answer.author.image}
-                                    />
-                                    <span className="min-w-0 truncate text-xs font-bold text-foreground">
-                                        {answer.author.nickname}
-                                    </span>
-                                </div>
-                                <p className="mt-2 line-clamp-2 text-xs break-words text-foreground-muted">
-                                    {answerPreview(answer.content)}
-                                </p>
-                            </li>
+                                answer={answer}
+                            />
                         ))}
                     </ul>
                 )}
