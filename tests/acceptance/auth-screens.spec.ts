@@ -7,6 +7,7 @@ import { BACKEND_URL, BROWSER_URL } from './support/env';
 import { readFakes, resetFakes, type FakeState } from './support/fakes';
 import { uaRingColor } from './support/focus';
 import { focusProblems, focusStyle } from './support/focus-change';
+import { clickUntilVisible } from './support/home';
 import { completeOnboarding, onboarding } from './support/onboarding';
 
 const INVERSE = 'rgb(15, 23, 42)'; // #0F172A
@@ -1229,13 +1230,16 @@ test.describe('5-10. 온보딩 화면 폭: 가로 스크롤 없음', () => {
 });
 
 test.describe('5-11. 마이페이지 닉네임 수정도 2~12자', () => {
+    // 이슈 #158 7단계(docs/stage7-mypage.md 완료 조건 15·16): 여는 버튼 "변경" -> "닉네임 수정",
+    // 저장 버튼 "저장" -> "닉네임 저장", 입력칸 이름 "닉네임". 앱 준비 전 클릭이 사라질 수 있어 입력칸이 보일 때까지 다시 누른다.
     const openEditor = async (page: Page) => {
         await signIn(page.context());
         await page.goto('/mypage');
-        await page.getByRole('button', { name: '변경', exact: true }).click();
-        return page.getByRole('textbox');
+        const input = page.getByRole('textbox', { name: '닉네임', exact: true });
+        await clickUntilVisible(page.getByRole('button', { name: '닉네임 수정', exact: true }), input);
+        return input;
     };
-    const save = (page: Page) => page.getByRole('button', { name: '저장', exact: true });
+    const save = (page: Page) => page.getByRole('button', { name: '닉네임 저장', exact: true });
 
     for (const value of ['가나다라마바사아자차카타', 'abcdefghijkl', 'abcdefghijk']) {
         test(`${value.length}자 "${value}"는 저장할 수 있다`, async ({ page }) => {

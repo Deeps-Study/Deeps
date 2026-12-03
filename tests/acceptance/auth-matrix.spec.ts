@@ -78,6 +78,8 @@ const matrix: Row[] = [
         backend: 'POST /studies/s1/deeps/d1/answers/a1/like',
     },
     { route: 'GET /api/users/me', backend: 'GET /users/me' },
+    // 이슈 #158 7단계: 학습 잔디(최근 12주 활동 수)
+    { route: 'GET /api/users/me/activity', backend: 'GET /users/me/activity' },
     { route: 'DELETE /api/users/me', backend: 'DELETE /users/me' },
     {
         route: 'PATCH /api/users/me/nickname',
