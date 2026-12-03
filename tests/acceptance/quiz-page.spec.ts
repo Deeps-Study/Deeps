@@ -1403,7 +1403,11 @@ async function controlledRegion(page: Page, toggle: Locator) {
     return page.locator(`[id="${id}"]`);
 }
 
-/** 요소가 overflow hidden·clip 조상에 잘리지 않는다(화면 안으로 스크롤한 뒤) */
+/**
+ * 요소가 overflow hidden·clip 조상에 잘리지 않는다(화면 안으로 스크롤한 뒤).
+ * scrollIntoView는 overflow hidden 상자도 스크립트로 스크롤하므로(사용자는 못 스크롤함),
+ * hidden 조상은 스크롤이 0일 때의 위치로 본다.
+ */
 async function expectNotClipped(locator: Locator, what: string) {
     await locator.scrollIntoViewIfNeeded();
     const clippedBy = await locator.evaluate((el) => {
@@ -1413,7 +1417,11 @@ async function expectNotClipped(locator: Locator, what: string) {
             const hides = (v: string) => v === 'hidden' || v === 'clip';
             if (!hides(s.overflowX) && !hides(s.overflowY)) continue;
             const b = a.getBoundingClientRect();
-            if (r.top < b.top - 1 || r.bottom > b.bottom + 1 || r.left < b.left - 1 || r.right > b.right + 1)
+            const top = r.top + a.scrollTop;
+            const bottom = r.bottom + a.scrollTop;
+            const left = r.left + a.scrollLeft;
+            const right = r.right + a.scrollLeft;
+            if (top < b.top - 1 || bottom > b.bottom + 1 || left < b.left - 1 || right > b.right + 1)
                 return `${a.tagName.toLowerCase()}.${a.className}`;
         }
         return null;
