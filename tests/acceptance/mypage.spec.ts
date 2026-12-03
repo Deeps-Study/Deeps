@@ -1046,6 +1046,8 @@ test.describe('23~29. 닉네임 저장·취소', () => {
             else await cancelButton(page).click();
             await expect(nicknameInput(page)).toHaveCount(0);
             await expect(editButton(page)).toBeFocused();
+            await page.waitForTimeout(500);
+            await expect(editButton(page), '0.5초 뒤에도 포커스 유지').toBeFocused({ timeout: 100 });
             const info = await cardOf(page, heading(page, INFO_HEADING));
             await expect(text(info, ME.nickname)).toBeVisible();
             await expect(profileName(page)).toBeVisible();
@@ -1135,6 +1137,8 @@ test.describe('30~36. 계정 관리·탈퇴 모달', () => {
             await expect(dialog).toBeHidden();
             await expect(button(page, WITHDRAW)).toBeFocused();
             await page.waitForTimeout(500);
+            // 돌려준 포커스가 잠시 뒤 빠지지 않는다(늦게 body로 빠지는 결함, QA 결함 주입 E)
+            await expect(button(page, WITHDRAW), '0.5초 뒤에도 포커스 유지').toBeFocused({ timeout: 100 });
             expect(await backendCalls('DELETE', '/users/me')).toEqual([]);
             await expect(page).toHaveURL(MYPAGE_URL);
         });
@@ -1189,6 +1193,8 @@ test.describe('37~38. 세션', () => {
 });
 
 test.describe('39~40. BFF', () => {
+    // 파일 전체의 actionTimeout(5초)이 API 요청에도 걸린다. 긴 실행 중 한 번 5초를 넘긴 적이 있어(재현 안 됨) 요청만 넉넉히 둔다.
+    const API_TIMEOUT = 15_000;
     const cookie = { Cookie: 'refresh_token=refresh-e2e' };
     const rows: { name: string; method: string; url: string; key: string; message: string; data?: object }[] = [
         { name: '내 정보', method: 'GET', url: '/api/users/me', key: 'GET /users/me', message: LOAD_FAILED },
@@ -1215,21 +1221,21 @@ test.describe('39~40. BFF', () => {
         for (const status of [500, 502]) {
             test(`39. ${row.name} BFF: 백엔드가 message 없이 ${status}면 한국어 기본 문구, 상태 코드 그대로`, async ({ request }) => {
                 await resetFakes(fakes({ extra: { errors: { [row.key]: nest(status) } } }));
-                const res = await request.fetch(row.url, { method: row.method, headers: cookie, data: row.data, maxRedirects: 0 });
+                const res = await request.fetch(row.url, { method: row.method, headers: cookie, data: row.data, maxRedirects: 0, timeout: API_TIMEOUT });
                 expect(res.status()).toBe(status);
                 expect((await res.json()).message).toBe(row.message);
             });
         }
         test(`39. ${row.name} BFF: 백엔드 message가 있으면 그대로`, async ({ request }) => {
             await resetFakes(fakes({ extra: { errors: { [row.key]: nest(400, '가짜 백엔드 사유') } } }));
-            const res = await request.fetch(row.url, { method: row.method, headers: cookie, data: row.data, maxRedirects: 0 });
+            const res = await request.fetch(row.url, { method: row.method, headers: cookie, data: row.data, maxRedirects: 0, timeout: API_TIMEOUT });
             expect(res.status()).toBe(400);
             expect((await res.json()).message).toBe('가짜 백엔드 사유');
         });
     }
 
     test('40. GET /api/users/me/activity: 로그인 없이 401', async ({ request }) => {
-        const res = await request.get('/api/users/me/activity', { maxRedirects: 0 });
+        const res = await request.get('/api/users/me/activity', { maxRedirects: 0, timeout: API_TIMEOUT });
         expect(res.status()).toBe(401);
         expect(await backendCalls('GET', '/users/me/activity')).toEqual([]);
     });
@@ -1237,7 +1243,7 @@ test.describe('39~40. BFF', () => {
     test('40. GET /api/users/me/activity: 로그인하면 백엔드 응답 그대로', async ({ request }) => {
         const act = activity();
         await resetFakes(fakes({ act }));
-        const res = await request.get('/api/users/me/activity', { headers: cookie, maxRedirects: 0 });
+        const res = await request.get('/api/users/me/activity', { headers: cookie, maxRedirects: 0, timeout: API_TIMEOUT });
         expect(res.status()).toBe(200);
         expect(await res.json()).toEqual(act);
         const calls = await backendCalls('GET', '/users/me/activity');
