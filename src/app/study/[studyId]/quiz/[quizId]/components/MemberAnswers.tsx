@@ -175,7 +175,7 @@ export function MembersCard({
                                 imageUrl={mine.image}
                             />
                             {mine.nickname && (
-                                <span className="text-xs font-bold text-foreground">
+                                <span className="text-xs font-bold text-foreground-body">
                                     {mine.nickname}
                                 </span>
                             )}
@@ -201,7 +201,7 @@ export function MembersCard({
                                 nickname={answer.author.nickname}
                                 imageUrl={answer.author.image}
                             />
-                            <span className="min-w-0 truncate text-xs font-bold text-foreground">
+                            <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
                                 {answer.author.nickname}
                             </span>
                             <RecommendButton
@@ -228,11 +228,11 @@ export function MembersCard({
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2
                     id={headingId}
-                    className="text-lg font-black text-foreground-strong"
+                    className="text-lg font-black text-foreground-body"
                 >
                     멤버 답변
                 </h2>
-                <p className="text-xs text-foreground-muted">
+                <p className="text-xs text-foreground-subtle">
                     답변별 추천을 확인하세요.
                 </p>
             </div>
@@ -263,7 +263,7 @@ function SubmissionItem({ answer }: { answer: OtherAnswerModel }) {
                         nickname={answer.author.nickname}
                         imageUrl={answer.author.image}
                     />
-                    <span className="min-w-0 truncate text-xs font-bold text-foreground">
+                    <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
                         {answer.author.nickname}
                     </span>
                     <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-foreground-muted">
@@ -319,7 +319,7 @@ export function SubmissionsCard({
 
     return (
         <section aria-labelledby={headingId} className={cn(cardClass, 'p-5')}>
-            <h3 id={headingId} className="font-black text-foreground-strong">
+            <h3 id={headingId} className="font-black text-foreground-body">
                 제출 현황
             </h3>
             <div className="mt-3">

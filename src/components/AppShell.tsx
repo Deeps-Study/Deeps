@@ -1,11 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { UserProfileModel } from '@/types/user';
-import Icon from '@/ui/Icon/Icon';
+import { Avatar } from './studyParts';
 import {
     readSidebarCollapsedCookie,
     writeSidebarCollapsedCookie,
@@ -157,7 +156,7 @@ function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
                 href="/"
                 onClick={onNavigate}
                 aria-current={isHome ? 'page' : undefined}
-                className={`group relative flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold ${
+                className={`group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold ${
                     collapsed ? 'w-11' : 'w-full'
                 } ${
                     isHome
@@ -181,30 +180,17 @@ function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
     );
 }
 
+// Figma 원본 헤더 프로필(#158 8단계 L1~L3): 48px 상자, 36px 첫 글자 Avatar, 굵은 닉네임.
+// 640px 미만은 아바타만 보이고, 링크 이름(aria-label)에는 닉네임을 둔다.
 function ProfileLink({ profileImageUrl, nickname }: UserProfileModel) {
     return (
         <Link
             href="/mypage"
-            className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-border bg-surface px-2 hover:bg-canvas"
+            aria-label={nickname}
+            className="flex h-12 min-w-0 items-center gap-2 rounded-2xl border border-border bg-surface py-1.5 pr-2.5 pl-1.5 transition hover:border-primary-soft hover:shadow-sm"
         >
-            <span className="relative flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-canvas">
-                {profileImageUrl ? (
-                    <Image
-                        src={profileImageUrl}
-                        alt="프로필"
-                        fill
-                        sizes="24px"
-                        priority
-                        className="rounded-full object-cover"
-                    />
-                ) : (
-                    <Icon
-                        name="user"
-                        className="h-4 w-4 fill-current stroke-2 text-primary-strong"
-                    />
-                )}
-            </span>
-            <span className="max-w-24 truncate text-sm font-semibold text-foreground sm:max-w-40">
+            <Avatar nickname={nickname} imageUrl={profileImageUrl} size="md" />
+            <span className="hidden max-w-40 truncate text-sm font-bold sm:inline">
                 {nickname}
             </span>
         </Link>
@@ -304,8 +290,10 @@ export default function AppShell({
     }, [drawerOpen]);
 
     return (
-        <div className="flex min-h-screen flex-col bg-surface">
-            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-4 lg:h-18 lg:px-6">
+        <div className="flex min-h-screen flex-col bg-surface text-foreground-body">
+            {/* 헤더 선·바탕은 Figma 원본 slate-200/80·white/90(#158 8단계 L4·L5). border·surface 토큰 값에 투명도를 준 것.
+                토큰/투명도(color-mix)는 계산값이 oklab으로 나와 rgb 값으로 적는다. */}
+            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-[rgb(226_232_240/0.8)] bg-[rgb(255_255_255/0.9)] px-4 backdrop-blur-xl md:px-7 lg:h-18">
                 <button
                     ref={menuButtonRef}
                     type="button"
@@ -317,7 +305,7 @@ export default function AppShell({
                             ? closeDrawer(false)
                             : setDrawerOpenedAt(pathname)
                     }
-                    className="flex size-11 shrink-0 items-center justify-center rounded-lg text-foreground-muted hover:bg-canvas hover:text-foreground lg:hidden"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-xl text-foreground-muted hover:bg-canvas hover:text-foreground lg:hidden"
                 >
                     <MenuIcon />
                 </button>
@@ -349,7 +337,7 @@ export default function AppShell({
                         aria-expanded={!collapsed}
                         aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
                         onClick={() => setCollapsed(!collapsed)}
-                        className="flex size-11 shrink-0 items-center justify-center rounded-lg text-foreground-muted hover:bg-canvas hover:text-foreground"
+                        className="flex size-11 shrink-0 items-center justify-center rounded-xl text-foreground-muted hover:bg-canvas hover:text-foreground"
                     >
                         <SidebarIcon />
                     </button>
@@ -378,7 +366,7 @@ export default function AppShell({
                             type="button"
                             aria-label="메뉴 닫기"
                             onClick={() => closeDrawer(true)}
-                            className="flex size-11 shrink-0 items-center justify-center self-end rounded-lg text-foreground-muted hover:bg-canvas hover:text-foreground"
+                            className="flex size-11 shrink-0 items-center justify-center self-end rounded-xl text-foreground-muted hover:bg-canvas hover:text-foreground"
                         >
                             <CloseIcon />
                         </button>

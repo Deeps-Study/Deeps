@@ -96,10 +96,10 @@ export function AccountManagement() {
             )}
         >
             <div>
-                <h3 className="text-base font-black text-foreground">
+                <h3 className="text-base font-black text-foreground-body">
                     계정 관리
                 </h3>
-                <p className="mt-1 text-sm text-foreground-muted">
+                <p className="mt-1 text-sm text-foreground-subtle">
                     로그아웃하거나 계정을 삭제할 수 있어요.
                 </p>
             </div>
@@ -137,7 +137,7 @@ export function AccountManagement() {
                 >
                     <h2
                         id={titleId}
-                        className="text-xl font-black text-foreground-strong"
+                        className="text-xl font-black text-foreground-body"
                     >
                         정말 탈퇴하시겠어요?
                     </h2>

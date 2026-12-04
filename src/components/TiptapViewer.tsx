@@ -57,8 +57,8 @@ export function TiptapViewer({ html, className }: TiptapViewerProps) {
                 'prose prose-sm max-w-none',
                 // 글 색은 감싼 요소의 색을 따른다(자리별 디자인 값, #158 6단계).
                 '[--tw-prose-body:currentColor]',
-                // 코드 블록(#158 6단계 질문 5): 문제 화면의 모든 보기에 같은 모양
-                '[&_pre]:rounded-xl [&_pre]:bg-inverse! [&_pre]:p-5 [&_pre]:font-mono [&_pre]:text-[13px] [&_pre]:text-surface!',
+                // 코드 블록(#158 6단계 질문 5, 8단계 Figma .prose-box pre): 문제 화면의 모든 보기에 같은 모양
+                '[&_pre]:mt-5 [&_pre]:rounded-2xl [&_pre]:bg-inverse! [&_pre]:p-5 [&_pre]:font-mono [&_pre]:text-xs/6 [&_pre]:text-primary-border!',
                 '[&_.tiptap_p]:my-[0.2em]',
                 '[&_.tiptap_h1]:my-[0.5em] [&_.tiptap_h2]:my-[0.5em] [&_.tiptap_h3]:my-[0.5em]',
                 '[&_.tiptap_h4]:my-[0.5em] [&_.tiptap_h5]:my-[0.5em] [&_.tiptap_h6]:my-[0.5em]',

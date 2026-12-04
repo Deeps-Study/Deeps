@@ -126,7 +126,7 @@ export default function RulesModal({
     return (
         <Dialog labelledBy={titleId} onClose={onClose} className="max-w-xl">
             <div className="flex items-center justify-between">
-                <h2 id={titleId} className="text-xl font-black text-foreground-strong">
+                <h2 id={titleId} className="text-xl font-black text-foreground-body">
                     스터디 참여 규칙
                 </h2>
                 <button

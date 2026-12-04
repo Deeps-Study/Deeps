@@ -361,7 +361,7 @@ function QuizDetail({
                             출제자 {deeps.creator.nickname}
                         </p>
                     )}
-                    <div className="mt-5 text-sm leading-7 text-foreground-secondary">
+                    <div className="mt-7 text-sm leading-7 text-foreground-secondary">
                         <TiptapViewer html={deeps.description} />
                     </div>
                     {boxes && (
@@ -435,7 +435,7 @@ function ManageCard({
         <section aria-labelledby={headingId} className={cn(cardClass, 'p-5')}>
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 id={headingId} className="font-black text-foreground-strong">
+                    <h2 id={headingId} className="font-black text-foreground-body">
                         출제자 관리
                     </h2>
                     {!expired && (
@@ -464,7 +464,7 @@ function ManageCard({
             )}
             {expired && (
                 <div className="mt-4 rounded-xl bg-surface-muted p-4">
-                    <p className="text-xs font-black text-foreground-secondary">
+                    <p className="text-xs font-black text-foreground-body">
                         풀이 기간 종료
                     </p>
                 </div>

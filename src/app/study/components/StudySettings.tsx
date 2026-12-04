@@ -146,7 +146,7 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
         <section aria-labelledby={ids.heading} className={cn(cardClass, 'p-5')}>
             <h2
                 id={ids.heading}
-                className="text-lg font-black text-foreground-strong"
+                className="text-lg font-black text-foreground-body"
             >
                 설정
             </h2>

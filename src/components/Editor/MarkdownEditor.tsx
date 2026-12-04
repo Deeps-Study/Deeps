@@ -64,7 +64,8 @@ const WRITE_CLASSES = cn(
     '[&_.tiptap_h4]:my-[0.5em] [&_.tiptap_h5]:my-[0.5em] [&_.tiptap_h6]:my-[0.5em]',
     '[&_.tiptap>:first-child]:mt-0 [&_.tiptap>:last-child]:mb-0',
     '[&_.tiptap_img]:rounded-lg [&_.tiptap_img]:my-3 [&_.tiptap_img]:max-w-full [&_.tiptap_img]:block',
-    '[--tw-prose-body:var(--color-gray-600)]',
+    // 본문 글자색 Figma .input slate-800(#158 8단계)
+    '[--tw-prose-body:var(--color-foreground-body)]',
 );
 
 const PREVIEW_CLASSES = cn(
@@ -74,7 +75,8 @@ const PREVIEW_CLASSES = cn(
     '[&_.tiptap_h4]:my-[0.5em] [&_.tiptap_h5]:my-[0.5em] [&_.tiptap_h6]:my-[0.5em]',
     '[&_.tiptap>:first-child]:mt-0 [&_.tiptap>:last-child]:mb-0',
     '[&_.tiptap_img]:rounded-lg [&_.tiptap_img]:my-3 [&_.tiptap_img]:max-w-full [&_.tiptap_img]:block',
-    '[--tw-prose-body:var(--color-gray-600)]',
+    // 본문 글자색 Figma .input slate-800(#158 8단계)
+    '[--tw-prose-body:var(--color-foreground-body)]',
 );
 
 function MarkdownEditor({

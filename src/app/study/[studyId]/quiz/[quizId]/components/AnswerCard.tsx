@@ -138,7 +138,7 @@ export function AnswerCard({
             <>
                 <h2
                     id={headingId}
-                    className="text-xl font-black text-foreground-strong"
+                    className="text-xl font-black text-foreground-body"
                 >
                     답변 작성
                 </h2>
@@ -229,7 +229,7 @@ export function AnswerCard({
             <>
                 <h2
                     id={headingId}
-                    className="text-xl font-black text-foreground-strong"
+                    className="text-xl font-black text-foreground-body"
                 >
                     내 답변
                 </h2>

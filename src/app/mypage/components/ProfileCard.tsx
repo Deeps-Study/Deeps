@@ -15,11 +15,11 @@ export function ProfileCard({ nickname, imageUrl, email }: ProfileCardProps) {
             <div className="relative mx-auto w-fit">
                 <Avatar nickname={nickname} imageUrl={imageUrl} size="lg" />
             </div>
-            <h2 className="mt-4 text-lg font-black break-all text-foreground">
+            <h2 className="mt-4 text-lg font-black break-all text-foreground-body">
                 {nickname}
             </h2>
             {email && (
-                <p className="mt-1 text-xs break-all text-foreground-muted">
+                <p className="mt-1 text-xs break-all text-foreground-subtle">
                     {email}
                 </p>
             )}
