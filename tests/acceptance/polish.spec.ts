@@ -3,13 +3,15 @@
 // 근거: docs/stage8-polish.md(42건, 표의 "제안" 값이 목표값, M2는 "차이 아님"으로 빠짐),
 // docs/decisions.md 2026-12-04 두 항목:
 // - PM 질문 1~7 추천대로: 1) (대체됨, 아래) 2) 사이드바 240 유지 3) 본문 배경 canvas 유지
-//   4) 대비용 작은 글자색 5곳(ST1·ST3·ST6·ST7·Q5) 지금대로 5) 헤더 프로필 원본 모양(48px 상자, 36px 첫 글자 아바타,
+//   4) 대비용 작은 글자색 5곳(ST1·ST3·ST6·ST7·Q5) 지금대로 5) 헤더 프로필 원본 모양(상자·첫 글자 아바타,
 //   굵은 닉네임, 좁은 폭은 아바타만) 6) Card hover는 누를 수 있는 Card만 7) 남은 slate-500 메타 글을 foreground-subtle로
 // - 팀장: 새 토큰 hint-ink #78350F, primary-ink #064E3B, primary-deep #065F46, error-soft #FFE4E6, error-subtle #FFF1F2.
 //   토큰 값 자체는 design-tokens.spec.ts 1·3·4절에서 본다(이 파일은 화면의 계산값).
 // - PM(2026-12-04, 결정 1 대체): 글꼴 파일을 바꾸지 않고 굵기는 700 그대로. 저장소 Pretendard 파일의 굵기 축이 400~700이라
 //   800·900은 700으로 그려진다. 그래서 C1은 [유지] 검사만 둔다.
 // - 팀장(2026-12-04, L3): 헤더 닉네임은 640px 미만에서 숨기고 640px 이상에서 보인다(원본 sm).
+// - 팀장(2026-12-04, PR #166 PM 화면 확인 "아바타가 너무 크다"): 헤더 프로필 상자 높이 40px(원본 48 대신), 아바타 28px
+//   (공용 Avatar sm, 글자 10px). padding 6/10/6/6, 모서리 16px, 테두리 1px, hover는 그대로.
 //
 // 각 테스트 이름 앞의 [C1]·[L1] 등은 docs/stage8-polish.md 표의 번호다. [유지]는 바뀌면 안 되는 값(결정된 차이·PM 질문 4)이다.
 //
@@ -29,7 +31,7 @@
 //    sm(640px) 이상만 본다(1440px). 좁은 폭의 배지 폭은 정하지 않는다.
 // 8. 헤더 프로필(L1~L3)은 banner 안의 /mypage 링크다. 닉네임은 639px·360px에서 숨김, 640px·1280px에서 보임(팀장 확정 A).
 //    좁은 폭에서 닉네임 글을 숨겨도 링크의 접근 가능한 이름에는 닉네임이 들어 있어야 한다(QA 추가 경계: 아바타 글자 한 자만 읽히면 안 됨).
-// 9. 아바타(L2)는 링크 안에서 36px(±0.5) 정사각형이고 모서리 반지름이 폭의 절반 이상인 요소다. 이미지가 없으면 그 안에
+// 9. 아바타(L2)는 링크 안에서 28px(±0.5) 정사각형이고 모서리 반지름이 폭의 절반 이상인 요소다. 이미지가 없으면 그 안에
 //    닉네임 첫 글자(12px)가, 있으면 그 이미지가 있다. 대소문자 문제를 피하려고 한글 닉네임을 쓴다.
 // 10. 그림자(ST2·M7)는 box-shadow 계산값으로 본다. Tailwind 4는 빈 ring 층을 앞에 붙이므로 "그 층을 포함한다"로 보고,
 //     shadow-lg는 같은 실행에서 앱 Tailwind 설정으로 shadow-lg를 컴파일한 값과 같아야 한다(support/tailwind.ts).
@@ -829,15 +831,18 @@ async function openShell(page: Page, width: number, image: string | null = null)
 }
 const profileLink = (page: Page) => banner(page).locator('a[href="/mypage"]').filter({ visible: true });
 
-/** 해석 9: 링크 안 36px 원 */
+/** 헤더 아바타 크기와 글자 크기(팀장 2026-12-04: 공용 Avatar sm) */
+const AVATAR = 28;
+const AVATAR_FONT = '10px';
+/** 해석 9: 링크 안 28px 원(팀장 2026-12-04, Avatar sm) */
 const avatarIn = (link: Locator) =>
-    link.first().evaluate((root) => {
+    link.first().evaluate((root, size) => {
         for (const el of root.querySelectorAll('*')) {
             const r = el.getBoundingClientRect();
             const s = getComputedStyle(el);
             const radius = parseFloat(s.borderTopLeftRadius);
-            const round = s.borderTopLeftRadius.endsWith('%') ? radius >= 50 : radius >= 17.5;
-            if (Math.abs(r.width - 36) <= 0.5 && Math.abs(r.height - 36) <= 0.5 && round) {
+            const round = s.borderTopLeftRadius.endsWith('%') ? radius >= 50 : radius >= size / 2 - 0.5;
+            if (Math.abs(r.width - size) <= 0.5 && Math.abs(r.height - size) <= 0.5 && round) {
                 const img = el.tagName === 'IMG' ? (el as HTMLImageElement) : el.querySelector('img');
                 return {
                     text: (el as HTMLElement).innerText.trim(),
@@ -847,10 +852,10 @@ const avatarIn = (link: Locator) =>
             }
         }
         return null;
-    });
+    }, AVATAR);
 
-test.describe('[L1~L3] 헤더 프로필: 48px 상자, 36px 첫 글자 아바타, 굵은 닉네임, 좁은 폭은 아바타만(PM 질문 5)', () => {
-    test('[L1] 1280px: 높이 48, 모서리 16, 테두리 1px border, 흰 바탕, padding 6/10/6/6', async ({ page }) => {
+test.describe('[L1~L3] 헤더 프로필: 40px 상자, 28px 첫 글자 아바타, 굵은 닉네임, 좁은 폭은 아바타만(PM 질문 5)', () => {
+    test('[L1] 1280px: 높이 40, 모서리 16, 테두리 1px border, 흰 바탕, padding 6/10/6/6', async ({ page }) => {
         await openShell(page, 1280);
         const link = profileLink(page);
         await expect(link).toHaveCount(1);
@@ -865,7 +870,7 @@ test.describe('[L1~L3] 헤더 프로필: 48px 상자, 36px 첫 글자 아바타,
                 padding: [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].join(' '),
             };
         });
-        expect(look).toEqual({ height: 48, radius: '16px', borderWidth: '1px 1px 1px 1px', borderColor: BORDER, bg: WHITE, padding: '6px 10px 6px 6px' });
+        expect(look).toEqual({ height: 40, radius: '16px', borderWidth: '1px 1px 1px 1px', borderColor: BORDER, bg: WHITE, padding: '6px 10px 6px 6px' });
     });
 
     test('[L1] hover: 테두리 primary-soft(#A7F3D0)와 그림자', async ({ page }) => {
@@ -876,15 +881,15 @@ test.describe('[L1~L3] 헤더 프로필: 48px 상자, 36px 첫 글자 아바타,
         expect(look.boxShadow, '그림자(색 있는 층)').toMatch(/rgba\(0, 0, 0, 0\.0[5-9]|rgba\(0, 0, 0, 0\.1/);
     });
 
-    test('[L2] 이미지가 없으면 36px 원 안에 닉네임 첫 글자(12px)', async ({ page }) => {
+    test('[L2] 이미지가 없으면 28px 원 안에 닉네임 첫 글자(10px, Avatar sm)', async ({ page }) => {
         await openShell(page, 1280);
         const avatar = await avatarIn(profileLink(page));
-        expect(avatar, '36px 원').not.toBeNull();
+        expect(avatar, '28px 원').not.toBeNull();
         expect(avatar!.img, '이미지 없음').toBeNull();
-        expect({ text: avatar!.text, fontSize: avatar!.fontSize }).toEqual({ text: NICK[0], fontSize: '12px' });
+        expect({ text: avatar!.text, fontSize: avatar!.fontSize }).toEqual({ text: NICK[0], fontSize: AVATAR_FONT });
     });
 
-    test('[L2] 이미지가 있으면 36px 원 안에 그 이미지', async ({ page }) => {
+    test('[L2] 이미지가 있으면 28px 원 안에 그 이미지', async ({ page }) => {
         await page.route(
             (url) => url.href.includes('qa-fake-profile'),
             (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PNG }),
