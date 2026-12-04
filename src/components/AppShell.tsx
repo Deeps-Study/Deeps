@@ -180,16 +180,16 @@ function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
     );
 }
 
-// Figma 원본 헤더 프로필(#158 8단계 L1~L3): 48px 상자, 36px 첫 글자 Avatar, 굵은 닉네임.
+// 헤더 프로필(#158 8단계 L1~L3): 40px 상자, 28px 첫 글자 Avatar(PM 화면 확인 뒤 원본 48·36에서 줄임), 굵은 닉네임.
 // 640px 미만은 아바타만 보이고, 링크 이름(aria-label)에는 닉네임을 둔다.
 function ProfileLink({ profileImageUrl, nickname }: UserProfileModel) {
     return (
         <Link
             href="/mypage"
             aria-label={nickname}
-            className="flex h-12 min-w-0 items-center gap-2 rounded-2xl border border-border bg-surface py-1.5 pr-2.5 pl-1.5 transition hover:border-primary-soft hover:shadow-sm"
+            className="flex h-10 min-w-0 items-center gap-2 rounded-2xl border border-border bg-surface py-1.5 pr-2.5 pl-1.5 transition hover:border-primary-soft hover:shadow-sm"
         >
-            <Avatar nickname={nickname} imageUrl={profileImageUrl} size="md" />
+            <Avatar nickname={nickname} imageUrl={profileImageUrl} />
             <span className="hidden max-w-40 truncate text-sm font-bold sm:inline">
                 {nickname}
             </span>

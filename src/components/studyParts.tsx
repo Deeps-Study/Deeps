@@ -109,9 +109,6 @@ export const iconButtonClass =
 
 const avatarSize = {
     sm: { className: 'size-7 text-[10px]', px: 28 },
-    // 헤더 프로필(#158 8단계). sizes는 36px이 받을 파일(48w)과 같은 48px로 알려
-    // 내려받는 파일은 같고, 이미지 고유 크기가 줄어 계산되지 않게 한다.
-    md: { className: 'size-9 text-xs', px: 48 },
     lg: { className: 'size-16 text-xl', px: 64 }, // 마이페이지 프로필 Card
 } as const;
 
