@@ -819,8 +819,12 @@ test.describe('[C12] 문제 행 상태 배지는 폭이 모두 같고 글자가 
 // ═════════════════════════════════════════════════════════════
 const NICK = '큐에이닉';
 const PROFILE_IMAGE = 'https://lh3.googleusercontent.com/a/qa-fake-profile';
+/**
+ * 가짜 프로필 이미지(64×64 PNG). 1×1이면 안 된다: 헤더 아바타는 sizes 28px라 브라우저가 32w 파일을 고르고
+ * 고유 크기를 1×28/32로 계산해 naturalWidth가 0이 된다(실제 이미지는 최적화 서버가 32px로 주므로 28이 됨, #158 8단계 확인).
+ */
 const PNG = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAeklEQVR4nO3PUQkAIBTAwBfKJpY0piH8OITBAtxmnf11wwUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa0IAWPHYBBrnxD48u11wAAAAASUVORK5CYII=',
     'base64',
 );
 
