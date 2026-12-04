@@ -2,19 +2,22 @@
 //
 // 근거: docs/stage8-polish.md(42건, 표의 "제안" 값이 목표값, M2는 "차이 아님"으로 빠짐),
 // docs/decisions.md 2026-12-04 두 항목:
-// - PM 질문 1~7 추천대로: 1) 글꼴 굵기 800·900이 보이게 2) 사이드바 240 유지 3) 본문 배경 canvas 유지
+// - PM 질문 1~7 추천대로: 1) (대체됨, 아래) 2) 사이드바 240 유지 3) 본문 배경 canvas 유지
 //   4) 대비용 작은 글자색 5곳(ST1·ST3·ST6·ST7·Q5) 지금대로 5) 헤더 프로필 원본 모양(48px 상자, 36px 첫 글자 아바타,
 //   굵은 닉네임, 좁은 폭은 아바타만) 6) Card hover는 누를 수 있는 Card만 7) 남은 slate-500 메타 글을 foreground-subtle로
 // - 팀장: 새 토큰 hint-ink #78350F, primary-ink #064E3B, primary-deep #065F46, error-soft #FFE4E6, error-subtle #FFF1F2.
 //   토큰 값 자체는 design-tokens.spec.ts 1·3·4절에서 본다(이 파일은 화면의 계산값).
+// - PM(2026-12-04, 결정 1 대체): 글꼴 파일을 바꾸지 않고 굵기는 700 그대로. 저장소 Pretendard 파일의 굵기 축이 400~700이라
+//   800·900은 700으로 그려진다. 그래서 C1은 [유지] 검사만 둔다.
+// - 팀장(2026-12-04, L3): 헤더 닉네임은 640px 미만에서 숨기고 640px 이상에서 보인다(원본 sm).
 //
 // 각 테스트 이름 앞의 [C1]·[L1] 등은 docs/stage8-polish.md 표의 번호다. [유지]는 바뀌면 안 되는 값(결정된 차이·PM 질문 4)이다.
 //
 // QA가 정한 해석(팀장 확인 필요):
-// 1. 글꼴 굵기(C1)는 계산값(font-weight)이 아니라 실제로 그려진 굵기로 본다. 같은 글을 화면 위에 따로 그려 잉크 양
-//    (어두운 픽셀 합)을 비교한다. 앱 글꼴로 700 < 800 < 900이 각각 2% 이상 늘어야 하고, 홈·스터디 화면에서 계산값이 800·900인
-//    글자는 같은 글을 700으로 그린 것보다 잉크가 2% 이상 많아야 한다. OS마다 렌더가 달라 기준값 없이 같은 실행 안에서만 비교한다.
-//    로그인 화면에는 지금 계산값 800 이상인 글이 없어 화면별 검사는 홈·스터디만 둔다.
+// 1. 글꼴 굵기(C1, [유지])는 계산값이 아니라 실제로 그려진 굵기로 본다. 같은 글을 화면 위에 따로 그려 잉크 양
+//    (어두운 픽셀 합)을 비교한다. 앱 글꼴에서 700은 400보다 2% 이상 굵고(굵은 글이 살아 있음), 900은 700과 같다(±2%,
+//    PM 결정대로 700 그대로 = 글꼴 파일을 바꾸지 않음). OS마다 렌더가 달라 기준값 없이 같은 실행 안에서만 비교한다.
+//    결정이 다시 바뀌어 굵기 범위가 넓은 파일을 넣으면 이 검사를 뒤집는다.
 // 2. 글자색은 그 글이 든 글자 노드의 부모 요소 계산값(color)으로 본다. 제목 요소의 클래스는 보지 않는다(상속이든 직접이든 결과만).
 // 3. C2 "AppShell 루트 글자색"은 헤더(banner)와 본문 h1을 함께 담는 가장 가까운 조상의 color로 본다(<main>이 없는 화면이 있음).
 // 4. C3 대상은 표에 적힌 곳 중 테스트 데이터로 열 수 있는 곳이다. 원본에 색이 있는 h1(slate-950)·홈 카드 h3(slate-900)는 [유지]로 함께 본다.
@@ -24,8 +27,7 @@
 // 6. hover 값은 마우스를 올리고 transition이 끝난 뒤 읽는다(getAnimations().finished).
 // 7. 상태 배지(C12)는 배지 글자에서 위로 올라가(자신 포함) 배경색이 있는 첫 요소다. 폭이 모두 같고(±0.5) 글자가 가운데(±1)인지 본다.
 //    sm(640px) 이상만 본다(1440px). 좁은 폭의 배지 폭은 정하지 않는다.
-// 8. 헤더 프로필(L1~L3)은 banner 안의 /mypage 링크다. 넓은 폭은 1280px, 좁은 폭은 360px로 본다. 640~1023px에서 닉네임을
-//    보일지는 정하지 않는다(원본 sm 기준이지만 우리 좁은 폭 기준은 1023px이라 갈림, 질문 없이 비워 둠).
+// 8. 헤더 프로필(L1~L3)은 banner 안의 /mypage 링크다. 닉네임은 639px·360px에서 숨김, 640px·1280px에서 보임(팀장 확정 A).
 //    좁은 폭에서 닉네임 글을 숨겨도 링크의 접근 가능한 이름에는 닉네임이 들어 있어야 한다(QA 추가 경계: 아바타 글자 한 자만 읽히면 안 됨).
 // 9. 아바타(L2)는 링크 안에서 36px(±0.5) 정사각형이고 모서리 반지름이 폭의 절반 이상인 요소다. 이미지가 없으면 그 안에
 //    닉네임 첫 글자(12px)가, 있으면 그 이미지가 있다. 대소문자 문제를 피하려고 한글 닉네임을 쓴다.
@@ -214,45 +216,6 @@ async function ink(page: Page, label: string, css: string, content: string): Pro
     return sum;
 }
 const clearInk = (page: Page) => page.evaluate(() => document.getElementById('qa-ink-host')?.remove());
-
-/** 화면에서 계산값이 800 이상인 글 요소(글자 노드를 직접 가진 보이는 요소) 최대 n개 */
-const heavyTexts = (page: Page, n = 4) =>
-    page.evaluate((n) => {
-        const out: { text: string; weight: string; family: string; size: string; spacing: string }[] = [];
-        for (const el of document.body.querySelectorAll('*')) {
-            if (el.closest('script,style,noscript,svg,[aria-hidden="true"]')) continue;
-            const own = [...el.childNodes]
-                .filter((c) => c.nodeType === Node.TEXT_NODE)
-                .map((c) => c.textContent ?? '')
-                .join('')
-                .trim();
-            if (!/[가-힣A-Za-z]{2}/.test(own)) continue;
-            const r = el.getBoundingClientRect();
-            if (r.width === 0 || r.height === 0) continue;
-            const s = getComputedStyle(el);
-            if (Number(s.fontWeight) < 800) continue;
-            out.push({ text: own.slice(0, 24), weight: s.fontWeight, family: s.fontFamily, size: s.fontSize, spacing: s.letterSpacing });
-            if (out.length >= n) break;
-        }
-        return out;
-    }, n);
-
-async function expectHeavyRendered(page: Page) {
-    const items = await heavyTexts(page);
-    expect(items.length, '계산값 800·900인 글이 화면에 있다').toBeGreaterThan(0);
-    const results = [];
-    for (const it of items) {
-        const base = `font-family:${it.family.replace(/"/g, "'")};font-size:${it.size};letter-spacing:${it.spacing}`;
-        const heavy = await ink(page, 'heavy', `${base};font-weight:${it.weight}`, it.text);
-        const bold = await ink(page, 'bold', `${base};font-weight:700`, it.text);
-        results.push({ ...it, ratio: Math.round((heavy / bold) * 1000) / 1000 });
-    }
-    await clearInk(page);
-    expect(
-        results.filter((r) => r.ratio < 1.02),
-        `700보다 굵게 그려지지 않은 글(잉크 비율 < 1.02): ${JSON.stringify(results)}`,
-    ).toEqual([]);
-}
 
 // ─── 화면 여는 도우미 ──────────────────────────────────────────
 async function signInCookie(page: Page) {
@@ -464,29 +427,19 @@ test.use({ actionTimeout: 5_000 });
 // ═════════════════════════════════════════════════════════════
 // 공용
 // ═════════════════════════════════════════════════════════════
-test.describe('[C1] 글꼴 굵기 800·900이 실제로 굵게 그려진다(PM 질문 1)', () => {
-    test('앱 글꼴로 그린 같은 글의 잉크: 700 < 800 < 900(각 2% 이상)', async ({ page }) => {
+test.describe('[C1][유지] 글꼴 굵기는 700 그대로(PM 2026-12-04, 글꼴 파일 바꾸지 않음)', () => {
+    test('앱 글꼴로 그린 같은 글의 잉크: 700은 400보다 굵고, 900은 700과 같다', async ({ page }) => {
         await page.goto('/login');
         await expect(page.getByRole('button', { name: /Google/ })).toBeVisible();
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         const family = (await page.evaluate(() => getComputedStyle(document.body).fontFamily)).replace(/"/g, "'");
         const sample = '오늘도 깊이 공부해볼까요? Deeps 문제 출제하기';
         const w: Record<number, number> = {};
-        for (const weight of [700, 800, 900]) w[weight] = await ink(page, `w${weight}`, `font-family:${family};font-size:32px;font-weight:${weight}`, sample);
-        const report = JSON.stringify({ '800/700': w[800] / w[700], '900/800': w[900] / w[800] });
-        expect(w[800] / w[700], `800이 700보다 굵다 ${report}`).toBeGreaterThanOrEqual(1.02);
-        expect(w[900] / w[800], `900이 800보다 굵다 ${report}`).toBeGreaterThanOrEqual(1.02);
-    });
-
-    test('홈: 계산값 800·900인 글이 700보다 굵게 그려진다', async ({ page }) => {
-        await openHome(page);
-        await expectHeavyRendered(page);
-    });
-
-    test('스터디 페이지: 계산값 800·900인 글이 700보다 굵게 그려진다', async ({ page }) => {
-        await openStudyWith(page);
-        await page.evaluate(() => document.fonts.ready.then(() => undefined));
-        await expectHeavyRendered(page);
+        for (const weight of [400, 700, 900]) w[weight] = await ink(page, `w${weight}`, `font-family:${family};font-size:32px;font-weight:${weight}`, sample);
+        await clearInk(page);
+        const report = JSON.stringify({ '700/400': w[700] / w[400], '900/700': w[900] / w[700] });
+        expect(w[700] / w[400], `700이 400보다 굵다 ${report}`).toBeGreaterThanOrEqual(1.02);
+        expect(Math.abs(w[900] / w[700] - 1), `900은 700과 같게 그려진다 ${report}`).toBeLessThanOrEqual(0.02);
     });
 });
 
@@ -905,25 +858,42 @@ test.describe('[L1~L3] 헤더 프로필: 48px 상자, 36px 첫 글자 아바타,
         expect((await textStyle(nick, NICK)).fontWeight).toBe('700');
     });
 
-    test('[L3] 360px: 닉네임 글은 보이지 않고 아바타만, 링크 이름에는 닉네임', async ({ page }) => {
-        await openShell(page, 360);
-        const link = profileLink(page);
-        await expect(link).toHaveCount(1);
-        const shown = await link.evaluate((root, nick) => {
+    /** 링크 안 닉네임 글자가 실제로 그려지는지(크기·visibility·opacity) */
+    const nicknameShown = (link: Locator) =>
+        link.first().evaluate((root, nick) => {
             const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
             for (let n = walker.nextNode(); n; n = walker.nextNode()) {
                 if (!(n.textContent ?? '').includes(nick)) continue;
                 const range = document.createRange();
                 range.selectNodeContents(n);
                 const r = range.getBoundingClientRect();
-                const s = getComputedStyle(n.parentElement!);
-                if (r.width >= 1 && r.height >= 1 && s.visibility !== 'hidden' && Number(s.opacity) > 0) return true;
+                let visible = r.width >= 1 && r.height >= 1;
+                for (let e: Element | null = n.parentElement; e && visible; e = e.parentElement) {
+                    const s = getComputedStyle(e);
+                    if (s.visibility === 'hidden' || Number(s.opacity) === 0) visible = false;
+                }
+                if (visible) return true;
             }
             return false;
         }, NICK);
-        expect(shown, '닉네임 글이 그려지지 않는다').toBe(false);
+
+    for (const width of [360, 639]) {
+        test(`[L3] ${width}px: 닉네임 글은 보이지 않고 아바타만, 링크 이름에는 닉네임`, async ({ page }) => {
+            await openShell(page, width);
+            const link = profileLink(page);
+            await expect(link).toHaveCount(1);
+            expect(await nicknameShown(link), '닉네임 글이 그려지지 않는다').toBe(false);
+            expect(await avatarIn(link), '아바타는 보인다').not.toBeNull();
+            await expect(link, '링크 이름에 닉네임(QA 추가 경계)').toHaveAccessibleName(new RegExp(NICK));
+        });
+    }
+
+    test('[L3] 640px: 닉네임 글과 아바타가 함께 보인다', async ({ page }) => {
+        await openShell(page, 640);
+        const link = profileLink(page);
+        await expect(link).toHaveCount(1);
+        expect(await nicknameShown(link), '닉네임 글이 그려진다').toBe(true);
         expect(await avatarIn(link), '아바타는 보인다').not.toBeNull();
-        await expect(link, '링크 이름에 닉네임(QA 추가 경계)').toHaveAccessibleName(new RegExp(NICK));
     });
 });
 
