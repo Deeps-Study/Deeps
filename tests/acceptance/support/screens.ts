@@ -93,7 +93,8 @@ export const screens: Screen[] = [
             await logIn(page);
             await expect(page.getByText(study.title)).toBeVisible();
             await page.goto('/mypage');
-            await expect(page.getByText('tester').first()).toBeVisible();
+            // 헤더 닉네임은 640px 미만에서 숨긴다(#158 8단계 팀장 결정 2026-12-04). 보이는 글자만 찾는다.
+            await expect(page.getByText('tester').filter({ visible: true }).first()).toBeVisible();
         },
     },
 ];
