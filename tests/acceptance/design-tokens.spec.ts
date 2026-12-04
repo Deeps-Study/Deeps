@@ -53,10 +53,16 @@ const TOKENS: Record<string, { label: string; value: string | null }> = {
     'foreground-secondary': { label: '본문·보조 버튼 글자', value: '#475569' },
     'border-strong': { label: 'hover 테두리·장식 아이콘', value: '#CBD5E1' },
     'surface-muted': { label: '태그·구분선·옅은 배경', value: '#F1F5F9' },
-    'error-subtle': { label: '연한 오류 배경', value: '#FEF2F2' },
+    // 이슈 #158 8단계(팀장 결정 2026-12-04, docs/stage8-polish.md C6): Figma 원본 rose-50
+    'error-subtle': { label: '연한 오류 배경(Figma rose-50)', value: '#FFF1F2' },
     'hint-subtle': { label: '힌트 배경', value: '#FFFBEB' },
     'hint-border': { label: '힌트 테두리', value: '#FDE68A' },
     'hint-strong': { label: '힌트 글자', value: '#92400E' },
+    // 이슈 #158 8단계 새 토큰(팀장 결정 2026-12-04, docs/stage8-polish.md Q2·Q3·Q4·ST4)
+    'hint-ink': { label: '힌트 제목(Figma amber-900)', value: '#78350F' },
+    'primary-ink': { label: '해설 제목(Figma emerald-900)', value: '#064E3B' },
+    'primary-deep': { label: '해설 본문(Figma emerald-800)', value: '#065F46' },
+    'error-soft': { label: '오류 버튼 hover 배경(Figma rose-100)', value: '#FFE4E6' },
 };
 
 const UTILITIES = [
@@ -239,6 +245,10 @@ test.describe('4. 글자·버튼 조합 대비', () => {
         ['흰 글자 / 오류 버튼 hover', 'surface', 'error-hover', 4.5],
         ['surface 글자 / inverse', 'surface', 'inverse', 4.5],
         ['힌트 글자 / 힌트 배경', 'hint-strong', 'hint-subtle', 4.5],
+        // 이슈 #158 8단계: 힌트·해설 상자 제목과 해설 본문(Q2·Q3·Q4, 14px 본문은 4.5 이상이어야 함)
+        ['힌트 제목 / 힌트 배경', 'hint-ink', 'hint-subtle', 4.5],
+        ['해설 제목 / 연한 배경', 'primary-ink', 'primary-subtle', 4.5],
+        ['해설 본문 / 연한 배경', 'primary-deep', 'primary-subtle', 4.5],
         ['성공 글자 / surface', 'success', 'surface', 4.5],
         ['성공 글자 / canvas', 'success', 'canvas', 4.5],
     ];
@@ -256,9 +266,17 @@ test.describe('4. 글자·버튼 조합 대비', () => {
         ['placeholder / surface', 'foreground-placeholder', 'surface', 4.5, 'Figma 원본 slate-300'],
         ['입력 테두리 / surface', 'border-input', 'surface', 3, 'Figma 원본 입력칸 slate-200(진한 테두리 결정 대체)'],
         ['오류 글자 / canvas', 'error', 'canvas', 4.5, 'Figma 원본 rose-600, canvas 위 4.49'],
+        // 이슈 #158 8단계: 내보내기 버튼 글자(error)와 그 배경(원본 rose-50, hover rose-100). PM 결정 4로 글자색은 지금대로.
+        ['오류 글자 / 연한 오류 배경', 'error', 'error-subtle', 4.5, 'Figma 원본 rose-50 바탕'],
+        ['오류 글자 / 오류 hover 배경', 'error', 'error-soft', 4.5, 'Figma 원본 hover:bg-rose-100'],
     ];
     test('모든 조합이 기준 이상', async ({ page }) => {
         const colors = await tokenColors(page);
+        // 유틸리티가 없는 토큰은 투명(검정 0)으로 읽혀 대비가 높게 나온다. 먼저 모두 불투명한 색인지 본다(#158 8단계 추가).
+        const missing = Object.entries(colors)
+            .filter(([, c]) => parseRgb(c)[3] !== 1)
+            .map(([n]) => n);
+        expect(missing, '불투명한 색으로 읽히지 않은 토큰').toEqual([]);
         const results = pairs.map(([label, fg, bg, min]) => {
             const ratio = contrast(colors[fg], colors[bg]);
             return { label, ratio: Math.round(ratio * 100) / 100, min, ok: ratio >= min };

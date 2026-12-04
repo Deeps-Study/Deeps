@@ -720,10 +720,15 @@ test.describe('7. 없는 주소는 404 화면', () => {
             'foreground-secondary': '#475569',
             'border-strong': '#CBD5E1',
             'surface-muted': '#F1F5F9',
-            'error-subtle': '#FEF2F2',
+            'error-subtle': '#FFF1F2',
             'hint-subtle': '#FFFBEB',
             'hint-border': '#FDE68A',
             'hint-strong': '#92400E',
+            // 이슈 #158 8단계 새 토큰(팀장 결정 2026-12-04)
+            'hint-ink': '#78350F',
+            'primary-ink': '#064E3B',
+            'primary-deep': '#065F46',
+            'error-soft': '#FFE4E6',
         };
         const rgb = (hex: string) => {
             const n = parseInt(hex.slice(1), 16);
