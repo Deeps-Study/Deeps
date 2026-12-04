@@ -11,6 +11,7 @@ import { StatusBadge, secondaryButtonClass } from '@/components/studyParts';
 import { TiptapViewer } from '@/components/TiptapViewer';
 import { BackButton } from '@/app/study/[studyId]/create-quiz/components/DeepsForm';
 import { formatRemaining, remainingLabel } from '@/app/study/components/quizTime';
+import { cardClass } from '@/app/study/components/StudyQuizzes';
 
 /* 문제 화면(#158 6단계)의 작은 조각: 틀, 상단 줄, 힌트·해설 상자, 펼치기, Skeleton. */
 
@@ -82,7 +83,7 @@ export function TopBar({
 export function HintBox({ title, hint }: { title: string; hint: string }) {
     return (
         <div className="rounded-xl bg-hint-subtle p-4">
-            <p className="text-sm font-black text-hint-strong">{title}</p>
+            <p className="text-sm font-black text-hint-ink">{title}</p>
             <p className="mt-2 text-sm leading-6 whitespace-pre-line break-words text-hint-strong">
                 {hint}
             </p>
@@ -100,7 +101,7 @@ export function SolutionBox({
 }) {
     return (
         <div className="rounded-xl bg-primary-subtle p-4">
-            <p className="text-sm font-black text-foreground">{title}</p>
+            <p className="text-sm font-black text-primary-ink">{title}</p>
             {html === null ? (
                 <div aria-busy="true" className="mt-2 space-y-2">
                     <span className="sr-only">불러오는 중</span>
@@ -108,7 +109,7 @@ export function SolutionBox({
                     <div className={cn(skeletonBlock, 'h-4 w-2/3 bg-surface')} />
                 </div>
             ) : (
-                <div className="mt-2 text-sm leading-6 text-primary-hover">
+                <div className="mt-2 text-sm leading-6 text-primary-deep">
                     <TiptapViewer html={html} />
                 </div>
             )}
@@ -123,7 +124,7 @@ export function HintCard({ hint }: { hint: string }) {
     return (
         <div className="rounded-2xl border border-hint-border bg-hint-subtle p-4 shadow-[0_1px_2px_rgb(15_23_42/0.02)]">
             <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 font-black text-hint-strong">
+                <span className="flex items-center gap-2 font-black text-hint-ink">
                     <LightbulbIcon className="size-4" />
                     힌트
                 </span>
@@ -229,7 +230,7 @@ export function CardError({
 }) {
     return (
         <div className="rounded-2xl border border-dashed border-border p-6 text-center">
-            <p className="text-sm font-bold text-foreground-muted">{message}</p>
+            <p className="text-base font-bold text-foreground-muted">{message}</p>
             <button
                 type="button"
                 onClick={onRetry}
@@ -244,7 +245,7 @@ export function CardError({
 /** Card 안 빈 상태 */
 export function CardEmpty({ message }: { message: string }) {
     return (
-        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm font-bold text-foreground-muted">
+        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-base font-bold text-foreground-muted">
             {message}
         </p>
     );
@@ -260,7 +261,7 @@ export function QuizSkeleton() {
                 <div className={cn(skeletonBlock, 'h-7 w-24 rounded-full')} />
             </div>
             <div className={GRID}>
-                <div className="min-w-0 rounded-2xl border border-border/80 bg-surface p-6 md:p-8">
+                <div className={cn(cardClass, 'min-w-0 p-6 md:p-8')}>
                     <div className={cn(skeletonBlock, 'h-8 w-2/3')} />
                     <div className={cn(skeletonBlock, 'mt-3 h-4 w-28')} />
                     <div className="mt-5 space-y-3">
@@ -270,7 +271,7 @@ export function QuizSkeleton() {
                     </div>
                 </div>
                 <div className={ASIDE}>
-                    <div className="rounded-2xl border border-border/80 bg-surface p-6 md:p-7">
+                    <div className={cn(cardClass, 'p-6 md:p-7')}>
                         <div className={cn(skeletonBlock, 'h-6 w-28')} />
                         <div className={cn(skeletonBlock, 'mt-5 h-40 w-full rounded-xl')} />
                         <div className={cn(skeletonBlock, 'mt-5 h-12 w-full rounded-xl')} />

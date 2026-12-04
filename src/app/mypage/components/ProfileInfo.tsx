@@ -14,7 +14,7 @@ import {
     NICKNAME_MAX_LENGTH,
 } from '@/utils/validateNickname';
 
-const labelClass = 'block text-xs font-bold text-foreground-muted';
+const labelClass = 'block text-xs font-bold text-foreground-subtle';
 const rowClass = 'mt-2 flex max-w-md items-center gap-2';
 const actionClass = cn(
     iconButtonClass,
@@ -51,7 +51,7 @@ export function ProfileInfo({ nickname, onNicknameSaved }: ProfileInfoProps) {
             aria-labelledby={headingId}
             className={cn(cardClass, 'p-6')}
         >
-            <h2 id={headingId} className="text-lg font-black text-foreground">
+            <h2 id={headingId} className="text-lg font-black text-foreground-body">
                 프로필 정보
             </h2>
             <div className="mt-5">
@@ -69,7 +69,7 @@ export function ProfileInfo({ nickname, onNicknameSaved }: ProfileInfoProps) {
                     <>
                         <p className={labelClass}>닉네임</p>
                         <div className={rowClass}>
-                            <p className="min-w-0 text-xl font-black break-all text-foreground">
+                            <p className="min-w-0 text-xl font-black break-all text-foreground-body">
                                 {nickname}
                             </p>
                             <button

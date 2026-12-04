@@ -235,7 +235,7 @@ export default function CreateStudyModal({
                         )}
                         <p
                             id={ids.periodHint}
-                            className="mt-2 text-xs font-medium text-foreground-subtle"
+                            className="mt-2 text-xs text-foreground-subtle"
                         >
                             달력에서 시작일과 종료일을 선택해주세요.
                         </p>

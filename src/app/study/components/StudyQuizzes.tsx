@@ -31,7 +31,7 @@ export const cardClass =
     'rounded-2xl border border-border/80 bg-surface shadow-[0_1px_2px_rgb(15_23_42/0.02)]';
 
 const emptyClass =
-    'rounded-2xl border border-dashed border-border p-8 text-center text-sm font-bold text-foreground-muted';
+    'rounded-2xl border border-dashed border-border p-8 text-center text-base font-bold text-foreground-muted';
 
 type RowState = 'mine' | 'submitted' | 'unsubmitted';
 
@@ -83,27 +83,46 @@ function QuizRow({
                     </p>
                 </div>
                 {when}
-                <span className="flex sm:justify-center">{badge}</span>
+                {badge}
                 <ChevronRightIcon className="hidden size-4 text-border-strong sm:block" />
             </Link>
         </li>
     );
 }
 
+// 넓은 폭에서는 76px 열을 채워 배지 폭이 모두 같다(Figma .status, #158 8단계 C12).
+const rowBadgeClass = 'justify-self-start sm:w-full sm:justify-center';
+
 function OngoingBadge({ quiz }: { quiz: DeepsItemResponse }) {
     if (quiz.isCreator)
-        return <StatusBadge tone="success">내가 낸 문제</StatusBadge>;
+        return (
+            <StatusBadge tone="success" className={rowBadgeClass}>
+                내가 낸 문제
+            </StatusBadge>
+        );
     if (quiz.isSubmitted)
-        return <StatusBadge tone="success">제출 완료</StatusBadge>;
-    return <StatusBadge>미제출</StatusBadge>;
+        return (
+            <StatusBadge tone="success" className={rowBadgeClass}>
+                제출 완료
+            </StatusBadge>
+        );
+    return <StatusBadge className={rowBadgeClass}>미제출</StatusBadge>;
 }
 
 function PastBadge({ quiz }: { quiz: DeepsItemResponse }) {
     if (quiz.isCreator)
-        return <StatusBadge tone="success">내가 낸 문제</StatusBadge>;
+        return (
+            <StatusBadge tone="success" className={rowBadgeClass}>
+                내가 낸 문제
+            </StatusBadge>
+        );
     if (quiz.isSubmitted)
-        return <StatusBadge tone="success">제출함</StatusBadge>;
-    return <StatusBadge>미풀이</StatusBadge>;
+        return (
+            <StatusBadge tone="success" className={rowBadgeClass}>
+                제출함
+            </StatusBadge>
+        );
+    return <StatusBadge className={rowBadgeClass}>미풀이</StatusBadge>;
 }
 
 const metaClass =
@@ -131,7 +150,7 @@ export function OngoingQuizzes({
     return (
         <section aria-labelledby={headingId} className={cn(cardClass, 'overflow-hidden')}>
             <div className="p-5">
-                <h2 id={headingId} className="text-lg font-black text-foreground-strong">
+                <h2 id={headingId} className="text-lg font-black text-foreground-body">
                     진행 중인 문제
                 </h2>
                 <p className="mt-1 text-xs text-foreground-muted">
@@ -228,7 +247,7 @@ export function PastQuizzes({
         <section aria-labelledby={headingId} className={cn(cardClass, 'overflow-hidden')}>
             <div className="flex items-center justify-between gap-4 border-b border-surface-muted p-5">
                 <div className="min-w-0">
-                    <h2 id={headingId} className="text-lg font-black text-foreground-strong">
+                    <h2 id={headingId} className="text-lg font-black text-foreground-body">
                         지난 문제
                     </h2>
                     {month && (
@@ -336,7 +355,11 @@ export function SubmissionBanner({
             {inProgress ? (
                 <Link
                     href={`/study/${studyId}/create-quiz`}
-                    className={cn(primaryButtonClass, 'shrink-0')}
+                    // 배너 버튼만 Figma 원본 그림자(#158 8단계 ST2). 공용 버튼 그림자를 덮는다.
+                    className={cn(
+                        primaryButtonClass,
+                        'shrink-0 shadow-[0_5px_7px_rgb(16_185_129/0.2)]!',
+                    )}
                 >
                     <PlusIcon className="size-4" />
                     문제 출제하기

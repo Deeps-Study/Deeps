@@ -19,7 +19,7 @@ import { ProfileInfo } from './components/ProfileInfo';
 /* 마이페이지(#158 7단계): 왼쪽 프로필·학습 잔디, 오른쪽 프로필 정보·계정 관리. 1279px 이하는 한 열. */
 
 const PAGE_WRAP = 'mx-auto w-full max-w-[1280px] px-4 py-8 md:px-8 md:py-10';
-const GRID = 'grid grid-cols-1 gap-6 xl:grid-cols-[320px_1fr]';
+const GRID = 'grid grid-cols-1 gap-5 xl:grid-cols-[320px_1fr] xl:gap-6';
 const skeletonBlock =
     'animate-pulse rounded-lg bg-surface-muted motion-reduce:animate-none';
 
@@ -48,7 +48,7 @@ function MyPageSkeleton() {
             <span className="sr-only">불러오는 중</span>
             <div className={cn(skeletonBlock, 'mb-8 h-9 w-40')} />
             <div className={GRID}>
-                <div className="min-w-0 space-y-4">
+                <div className="min-w-0 space-y-5 xl:space-y-4">
                     <div className={cn(cardClass, 'h-48')} />
                     <div className={cn(cardClass, 'h-44')} />
                 </div>
@@ -166,7 +166,7 @@ export function MyPageClient({
                     <div className={PAGE_WRAP}>
                         <Title />
                         <div className={GRID}>
-                            <aside className="min-w-0 space-y-4">
+                            <aside className="min-w-0 space-y-5 xl:space-y-4">
                                 <ProfileCard
                                     nickname={nickname}
                                     imageUrl={user.image}

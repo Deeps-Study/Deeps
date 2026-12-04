@@ -61,7 +61,7 @@ export default function StudyMembers({
 
     return (
         <section aria-labelledby={headingId} className={cn(cardClass, 'p-5')}>
-            <h2 id={headingId} className="text-lg font-black text-foreground-strong">
+            <h2 id={headingId} className="text-lg font-black text-foreground-body">
                 멤버 관리
             </h2>
             {loadFailed ? (
@@ -107,7 +107,7 @@ export default function StudyMembers({
                                             onClick={() =>
                                                 setAction({ type: 'kick', member })
                                             }
-                                            className="shrink-0 rounded-lg bg-error-subtle px-2.5 py-1.5 text-xs font-bold text-error hover:cursor-pointer hover:bg-error-subtle/70"
+                                            className="shrink-0 rounded-lg bg-error-subtle px-2.5 py-1.5 text-xs font-bold text-error hover:cursor-pointer hover:bg-error-soft"
                                         >
                                             내보내기
                                         </button>
@@ -179,7 +179,7 @@ function MemberActionDialog({
             onClose={() => !busyRef.current && onClose()}
             className="max-w-xl"
         >
-            <h2 id={titleId} className="text-xl font-black text-foreground-strong">
+            <h2 id={titleId} className="text-xl font-black text-foreground-body">
                 {text.title}
             </h2>
             <p id={descId} className="mt-2 text-sm leading-6 text-foreground-muted">

@@ -113,7 +113,7 @@ export default function ExitStudyModal({
             onClose={() => !leaving && onClose()}
             className="max-w-xl"
         >
-            <h2 id={titleId} className="text-xl font-black text-foreground-strong">
+            <h2 id={titleId} className="text-xl font-black text-foreground-body">
                 {text.title}
             </h2>
             <p id={descId} className="mt-2 text-sm leading-6 text-foreground-muted">

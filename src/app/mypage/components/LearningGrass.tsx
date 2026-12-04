@@ -64,10 +64,10 @@ export function LearningGrass({ days }: { days: ActivityDay[] }) {
         >
             <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
-                    <h3 id={headingId} className="font-black text-foreground">
+                    <h3 id={headingId} className="font-black text-foreground-body">
                         학습 잔디
                     </h3>
-                    <p className="mt-1 text-xs text-foreground-muted">
+                    <p className="mt-1 text-xs text-foreground-subtle">
                         최근 12주 동안의 활동 빈도예요.
                     </p>
                 </div>
@@ -114,7 +114,7 @@ export function LearningGrass({ days }: { days: ActivityDay[] }) {
                 <span
                     aria-hidden="true"
                     style={{ top: tip.top, left: tip.left, right: tip.right }}
-                    className="pointer-events-none absolute z-10 -translate-y-full rounded-lg bg-inverse px-2.5 py-1.5 text-[10px] font-bold whitespace-nowrap text-surface"
+                    className="pointer-events-none absolute z-10 -translate-y-full rounded-lg bg-inverse px-2.5 shadow-lg py-1.5 text-[10px] font-bold whitespace-nowrap text-surface"
                 >
                     {`${formatDay(tipDay.date)} · 활동 ${tipDay.count}회`}
                 </span>

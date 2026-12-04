@@ -57,10 +57,16 @@
     --color-border-strong: #cbd5e1; /* hover 테두리·장식 아이콘 */
     --color-surface-muted: #f1f5f9; /* 태그·구분선·옅은 배경 */
     --color-error-hover: #be123c; /* rose-700 */
-    --color-error-subtle: #fef2f2;
+    --color-error-subtle: #fff1f2; /* rose-50 (#158 8단계) */
     --color-hint-subtle: #fffbeb;
     --color-hint-border: #fde68a;
     --color-hint-strong: #92400e;
+
+    /* Figma 원본 색(#158 8단계 미세 차이) */
+    --color-hint-ink: #78350f; /* 힌트 제목 (amber-900) */
+    --color-primary-ink: #064e3b; /* 해설 제목 (emerald-900) */
+    --color-primary-deep: #065f46; /* 해설 본문 (emerald-800) */
+    --color-error-soft: #ffe4e6; /* 오류 버튼 hover 배경 (rose-100) */
 
     /* Figma 글자색 그대로(2026-12-01) */
     --color-foreground-strong: #020617; /* 페이지·상세 모달 제목 (slate-950) */
@@ -100,18 +106,18 @@
 
 /* content: attr()는 런타임 CSS 함수라 Tailwind 유틸리티로 표현 불가 */
 .tiptap p.is-editor-empty:first-child::before {
-    color: var(--color-gray-300);
+    color: var(--color-foreground-placeholder);
     content: attr(data-placeholder);
     float: left;
     height: 0;
     pointer-events: none;
 }
 
-/* code block: prose 기본 스타일을 다크 테마로 강제 오버라이드 */
+/* code block: prose 기본 스타일을 다크 테마로 강제 오버라이드(Figma .prose-box pre, #158 8단계) */
 .prose pre,
 .tiptap pre {
-    background-color: var(--color-gray-600) !important;
-    color: var(--color-gray-50) !important;
+    background-color: var(--color-inverse) !important;
+    color: var(--color-primary-border) !important;
 }
 
 .prose pre code,

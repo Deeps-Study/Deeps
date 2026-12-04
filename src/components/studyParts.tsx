@@ -28,9 +28,11 @@ const toneClass: Record<StatusTone, string> = {
 
 export function StatusBadge({
     tone = 'neutral',
+    className,
     children,
 }: {
     tone?: StatusTone;
+    className?: string;
     children: React.ReactNode;
 }) {
     return (
@@ -38,6 +40,7 @@ export function StatusBadge({
             className={cn(
                 'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold',
                 toneClass[tone],
+                className,
             )}
         >
             {children}
@@ -106,6 +109,9 @@ export const iconButtonClass =
 
 const avatarSize = {
     sm: { className: 'size-7 text-[10px]', px: 28 },
+    // 헤더 프로필(#158 8단계). sizes는 36px이 받을 파일(48w)과 같은 48px로 알려
+    // 내려받는 파일은 같고, 이미지 고유 크기가 줄어 계산되지 않게 한다.
+    md: { className: 'size-9 text-xs', px: 48 },
     lg: { className: 'size-16 text-xl', px: 64 }, // 마이페이지 프로필 Card
 } as const;
 

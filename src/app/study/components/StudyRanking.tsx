@@ -43,7 +43,7 @@ export default function StudyRanking({
     return (
         <section aria-labelledby={headingId} className={cn(cardClass, 'p-5')}>
             <div className="mb-1 flex items-center justify-between">
-                <h3 id={headingId} className="font-black text-foreground-strong">
+                <h3 id={headingId} className="font-black text-foreground-body">
                     추천 랭킹
                 </h3>
                 <ThumbsUpIcon className="size-4 text-primary" />
