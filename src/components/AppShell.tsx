@@ -291,9 +291,8 @@ export default function AppShell({
 
     return (
         <div className="flex min-h-screen flex-col bg-surface text-foreground-body">
-            {/* 헤더 선·바탕은 Figma 원본 slate-200/80·white/90(#158 8단계 L4·L5). border·surface 토큰 값에 투명도를 준 것.
-                토큰/투명도(color-mix)는 계산값이 oklab으로 나와 rgb 값으로 적는다. */}
-            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-[rgb(226_232_240/0.8)] bg-[rgb(255_255_255/0.9)] px-4 backdrop-blur-xl md:px-7 lg:h-18">
+            {/* 헤더 선·바탕은 Figma 원본 slate-200/80·white/90(#158 8단계 L4·L5) */}
+            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border/80 bg-surface/90 px-4 backdrop-blur-xl md:px-7 lg:h-18">
                 <button
                     ref={menuButtonRef}
                     type="button"
