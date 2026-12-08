@@ -2,8 +2,8 @@
 //
 // 근거: 이슈 #158 2단계 완료 조건, docs/decisions.md(2026-11-30 개편 2차 팀장 결정), 팀장 지시(2026-12-01).
 // - 시작 전 스터디는 진행 중 섹션에 [시작 전] 배지. 만들기 모달은 바깥을 눌러도 닫히지 않음, 상세 모달은 닫힘.
-// - 스터디 설명은 백엔드가 줄 때까지 카드·모달에 넣지 않고 만들기 모달에도 칸이 없음.
-// - "최근 참여한 순서" 문구는 있든 없든 검사하지 않는다(나중에 들어옴).
+// - (#168에서 바뀜) 스터디 설명 칸·표시, "최근 참여한 순서" 문구, 이번 주 학습 리포트 배너는 home-finish.spec.ts에서 본다.
+//   이 파일의 가짜 스터디는 설명 필드가 없다(설명이 없는 기존 스터디). 만들기는 설명을 채워서 한다(fillCreateForm 기본값).
 // - 날짜 상태 판정은 기존 방식(백엔드 status). 가짜 데이터는 status와 날짜를 서로 맞춰 둬서
 //   날짜로 판정하는 구현이어도 같은 결과가 나온다. 날짜는 실제 오늘 기준으로 계산한다.
 // - 코인·퀘스트·배지·현상금·탐색·내 학습·프로필 모달·학습 리포트는 범위 밖, 자리표시도 없음.
@@ -28,6 +28,7 @@ import { readFakes, resetFakes, type FakeState } from './support/fakes';
 import { clickUntilUrl } from './support/hydration';
 import {
     CALENDAR_TODAY,
+    DEFAULT_DESCRIPTION,
     ENDED_DESCRIPTION,
     LIMIT_MESSAGE,
     PERIOD_HINT,
@@ -38,6 +39,7 @@ import {
     createButton,
     createDialog,
     dayButton,
+    descriptionInput,
     dialogWithHeading,
     fieldText,
     fillCreateForm,
@@ -416,12 +418,8 @@ test.describe('4. 카드 배치와 내용', () => {
         for (const tag of ING.tags.slice(0, 3)) await expectTagText(card(page, ING.title), tag);
     });
 
-    test('카드에 스터디 설명 자리가 없다(백엔드가 설명을 줄 때까지)', async ({ page }) => {
-        await openHome(page);
-        for (const s of ALL) await expect(card(page, s.title)).not.toContainText('설명');
-    });
-
-    test('범위 밖 기능(코인·퀘스트·현상금·탐색·내 학습·학습 리포트·둘러보기)의 자리표시가 없다', async ({ page }) => {
+    // #168: 학습 리포트는 범위 안이 됐다. 기본 가짜 리포트는 대상 0개라 배너가 없다(home-finish.spec.ts 11절).
+    test('범위 밖 기능(코인·퀘스트·현상금·탐색·내 학습·둘러보기)의 자리표시가 없고, 리포트 대상 0개면 학습 리포트도 없다', async ({ page }) => {
         await openHome(page);
         const text = await page.locator('body').innerText();
         for (const word of ['코인', '퀘스트', '현상금', '탐색', '내 학습', '학습 리포트', '둘러보기', '배지']) {
@@ -514,7 +512,6 @@ test.describe('7. 상세 모달', () => {
         await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeVisible();
         await expect(dialog.getByRole('button', { name: '입장하기', exact: true })).toBeVisible();
         await expect(dialog.getByText('비공개', { exact: true }), '공개 스터디는 [비공개] 없음').toHaveCount(0);
-        await expect(dialog, '설명 자리 없음').not.toContainText('설명');
     });
 
     test('태그는 "# 태그"(# 뒤 한 칸)로 보인다', async ({ page }) => {
@@ -552,11 +549,10 @@ test.describe('8. 만들기 모달', () => {
         await resetFakes(fakes(CREATABLE));
     });
 
-    test('제목 placeholder는 "예: 프론트엔드 딥다이브"이고 설명 칸이 없다', async ({ page }) => {
+    // #168: 설명 칸이 생겼다(home-finish.spec.ts 1절).
+    test('제목 placeholder는 "예: 프론트엔드 딥다이브"이다', async ({ page }) => {
         const dialog = await openCreate(page);
         await expect(titleInput(dialog)).toBeVisible();
-        await expect(dialog.locator('textarea')).toHaveCount(0);
-        await expect(dialog.getByLabel(/설명/)).toHaveCount(0);
     });
 
     test('기간은 입력 칸 1개이고 안내 문구가 보인다', async ({ page }) => {
@@ -732,18 +728,21 @@ test.describe('8. 만들기 모달', () => {
         await expect(titleInput(dialog)).toHaveValue('가짜 입력 중');
     });
 
-    test('필수 항목(제목·기간·태그)을 모두 넣어야 스터디 만들기가 활성이다', async ({ page }) => {
+    // #168: 설명도 필수다. 설명이 빈 경우는 home-finish.spec.ts 1절에서 본다.
+    test('필수 항목(제목·설명·기간·태그)을 모두 넣어야 스터디 만들기가 활성이다', async ({ page }) => {
         const dialog = await openCreate(page);
         const submit = submitButton(dialog);
         await expect(submit, '처음').toBeDisabled();
         await titleInput(dialog).fill('가짜 필수 스터디');
         await expect(submit, '제목만').toBeDisabled();
+        await descriptionInput(dialog).fill(DEFAULT_DESCRIPTION);
+        await expect(submit, '제목·설명').toBeDisabled();
         await pickRange(page, dialog, 16, 22);
         await expect.poll(() => fieldText(periodField(dialog))).toContain('2030.03.16 ~ 2030.03.22');
-        await expect(submit, '제목·기간').toBeDisabled();
+        await expect(submit, '제목·설명·기간').toBeDisabled();
         await tagInput(dialog).fill('fake');
         await tagInput(dialog).press('Enter');
-        await expect(submit, '제목·기간·태그').toBeEnabled();
+        await expect(submit, '제목·설명·기간·태그').toBeEnabled();
         await titleInput(dialog).fill('');
         await expect(submit, '제목을 지우면').toBeDisabled();
     });
@@ -771,6 +770,7 @@ test.describe('8. 만들기 모달', () => {
             endDate: expect.stringMatching(/^2030-03-22/),
             tags: ['react', 'cs'],
             password: 'fake-pass-1',
+            description: DEFAULT_DESCRIPTION,
         });
         expect(Number(body.maxMemberCount)).toBe(5);
     });

@@ -31,17 +31,21 @@ const PERIODS: Record<StudyStatus, [string, string]> = {
 export const STUDY_TITLE = '가짜 프론트엔드 딥다이브';
 export const STUDY_TAGS = ['React', 'TypeScript'];
 
+/** 설명 칸을 응답에서 아예 빼려면 studyDetail({ description: NO_DESCRIPTION })(#168 조건 5) */
+export const NO_DESCRIPTION = Symbol('설명 필드 없음');
+
 export function studyDetail({
     isHost = false,
     status = 'IN_PROGRESS' as StudyStatus,
     rule = '',
     memberCount = 3,
+    description = '' as string | null | typeof NO_DESCRIPTION,
 } = {}) {
     const [startDate, endDate] = PERIODS[status];
     return {
         id: S,
         title: STUDY_TITLE,
-        description: '',
+        ...(description === NO_DESCRIPTION ? {} : { description }),
         rule,
         status,
         startDate,
@@ -165,6 +169,8 @@ export interface StudyFakeOptions {
     isHost?: boolean;
     status?: StudyStatus;
     rule?: string;
+    /** 스터디 설명(#168). 기본 ''. NO_DESCRIPTION이면 응답에 필드가 없다. */
+    description?: string | null | typeof NO_DESCRIPTION;
     memberList?: FakeMember[];
     quizzes?: FakeQuiz[];
     extra?: Partial<FakeState>;
@@ -174,12 +180,13 @@ export function studyFakes({
     isHost = false,
     status = 'IN_PROGRESS',
     rule = '',
+    description = '',
     memberList,
     quizzes = ALL_QUIZZES,
     extra = {},
 }: StudyFakeOptions = {}): Partial<FakeState> {
     const list = memberList ?? members({ isHost });
-    const detail = studyDetail({ isHost, status, rule, memberCount: list.length });
+    const detail = studyDetail({ isHost, status, rule, memberCount: list.length, description });
     const quizResponses: Record<string, unknown> = {};
     for (const q of quizzes) {
         quizResponses[`/studies/${S}/deeps/${q.id}`] = quizDetail(q);

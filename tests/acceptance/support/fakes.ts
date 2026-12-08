@@ -66,6 +66,21 @@ export interface FakeState {
         commands: string[];
         mode: 'http' | 'command' | 'invalid' | 'drop';
     } | null;
+    /**
+     * 이번 주 학습 리포트(#168): 대상 문제 수·완료 수·이어갈 스터디 id(없으면 null). 기본은 대상 0개.
+     * 백엔드 경로·응답 모양은 fake-servers.mjs의 WEEKLY_REPORT_PATH·weeklyReportBody에만 있다.
+     */
+    weeklyReport: WeeklyReport;
+    /** 리포트 요청 실패: 상태 코드 또는 'drop'(연결 끊기) */
+    weeklyReportFailure: number | 'drop' | null;
+    /** 리포트 응답 전에 기다릴 ms */
+    weeklyReportDelay: number;
+}
+
+export interface WeeklyReport {
+    total: number;
+    completed: number;
+    nextStudyId: string | null;
 }
 
 export async function resetFakes(state: Partial<FakeState> = {}) {

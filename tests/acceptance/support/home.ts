@@ -104,6 +104,10 @@ export async function pickRange(page: Page, dialog: Locator, start: number, end:
 }
 
 export const titleInput = (dialog: Locator) => dialog.getByPlaceholder(TITLE_PLACEHOLDER);
+/** 만들기 모달의 설명 칸(#168): 이름에 "설명"이 든 입력칸(textarea·input) */
+export const descriptionInput = (dialog: Locator) => dialog.getByRole('textbox', { name: /설명/ });
+/** fillCreateForm이 설명을 따로 받지 않으면 넣는 값(#168부터 설명은 필수) */
+export const DEFAULT_DESCRIPTION = '가짜 스터디 설명입니다';
 export const membersInput = (dialog: Locator) => dialog.getByLabel(/최대 인원/);
 export const passwordInput = (dialog: Locator) => dialog.getByLabel(/비밀번호/);
 export const tagInput = (dialog: Locator) =>
@@ -129,11 +133,14 @@ export interface CreateInput {
     tags: string[];
     members?: string;
     password?: string;
+    /** 설명(#168 필수). 없으면 DEFAULT_DESCRIPTION, null이면 칸을 건드리지 않는다. */
+    description?: string | null;
 }
 
 /** 만들기 모달의 칸을 채운다(제출은 하지 않는다). 브라우저 시계는 CALENDAR_TODAY여야 한다. */
 export async function fillCreateForm(page: Page, dialog: Locator, input: CreateInput) {
     await titleInput(dialog).fill(input.title);
+    if (input.description !== null) await descriptionInput(dialog).fill(input.description ?? DEFAULT_DESCRIPTION);
     await pickRange(page, dialog, input.start, input.end);
     if (input.members !== undefined) await typeNumber(page, membersInput(dialog), input.members);
     if (input.password !== undefined) await passwordInput(dialog).fill(input.password);
