@@ -33,24 +33,31 @@ function StudyCard({ study, onOpen }: StudyCardProps) {
             )}
         >
             <div className="flex items-start justify-between gap-4">
-                <div className="flex min-w-0 items-center gap-2">
-                    <h3 className="min-w-0 text-lg font-black break-words text-foreground">
-                        <button
-                            type="button"
-                            onClick={(event) => {
-                                event.stopPropagation();
-                                onOpen();
-                            }}
-                            className="text-left hover:cursor-pointer"
-                        >
-                            {study.title}
-                        </button>
-                    </h3>
-                    {uiStatus === 'before' && (
-                        <StatusBadge tone="success">시작 전</StatusBadge>
+                <div className="min-w-0">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <h3 className="min-w-0 text-lg font-black break-words text-foreground">
+                            <button
+                                type="button"
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    onOpen();
+                                }}
+                                className="text-left hover:cursor-pointer"
+                            >
+                                {study.title}
+                            </button>
+                        </h3>
+                        {uiStatus === 'before' && (
+                            <StatusBadge tone="success">시작 전</StatusBadge>
+                        )}
+                        {isEnded && <StatusBadge>종료됨</StatusBadge>}
+                        {study.hasPassword && <PrivateBadge />}
+                    </div>
+                    {study.description && (
+                        <p className="mt-2 line-clamp-2 text-sm leading-6 wrap-anywhere text-foreground-muted">
+                            {study.description}
+                        </p>
                     )}
-                    {isEnded && <StatusBadge>종료됨</StatusBadge>}
-                    {study.hasPassword && <PrivateBadge />}
                 </div>
                 <Link
                     href={`/study/${study.id}`}

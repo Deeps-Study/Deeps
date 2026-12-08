@@ -10,7 +10,7 @@ import { cardClass } from './StudyQuizzes';
 
 /*
  * 설정 탭의 정보 수정 Card(방장만).
- * - 제목·기간(만들기와 같은 입력 1개 + 캘린더)·참여 인원만 바꾼다. 비밀번호·태그·규칙·설명은 없다.
+ * - 제목·설명(필수, #168)·기간(만들기와 같은 입력 1개 + 캘린더)·참여 인원만 바꾼다. 비밀번호·태그·규칙은 없다.
  * - 보내는 본문은 처음 값과 달라진 필드만.
  * - 진행 중이면 누른 날짜가 종료일만 바꾼다. 종료된 스터디는 수정할 수 없다.
  */
@@ -22,9 +22,14 @@ const labelClass = 'block text-sm font-extrabold text-foreground-label';
 const helpClass = 'mt-2 block text-xs font-medium';
 const inputClass =
     'mt-2 h-11 w-full rounded-xl border border-border-input bg-surface px-3.5 text-sm text-foreground-body outline-none placeholder:text-foreground-placeholder disabled:bg-canvas disabled:text-foreground-muted';
+const textareaClass =
+    'mt-2 block min-h-24 w-full rounded-xl border border-border-input bg-surface px-3.5 py-2.5 text-sm leading-6 text-foreground-body outline-none placeholder:text-foreground-placeholder disabled:bg-canvas disabled:text-foreground-muted';
 
 export type StudyInfoChanges = Partial<
-    Pick<StudyResponse, 'title' | 'startDate' | 'endDate' | 'maxMemberCount'>
+    Pick<
+        StudyResponse,
+        'title' | 'description' | 'startDate' | 'endDate' | 'maxMemberCount'
+    >
 >;
 
 /** 'YYYY-MM-DD'(또는 ISO) → 'YYYY-MM-DD' */
@@ -42,6 +47,7 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
     const ids = {
         heading: useId(),
         title: useId(),
+        description: useId(),
         period: useId(),
         periodValue: useId(),
         periodHelp: useId(),
@@ -54,6 +60,8 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
     const isInProgress = study.status === 'IN_PROGRESS';
     const base = {
         title: study.title,
+        // 설명이 없는(null·필드 없음) 기존 스터디는 빈 칸으로 시작한다.
+        description: study.description ?? '',
         startDate: day(study.startDate),
         endDate: day(study.endDate),
         maxMemberCount: study.maxMemberCount,
@@ -61,6 +69,7 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
     const currentCount = study.currentMemberCount;
 
     const [title, setTitle] = useState(base.title);
+    const [description, setDescription] = useState(base.description);
     const [startDate, setStartDate] = useState(base.startDate);
     const [endDate, setEndDate] = useState(base.endDate);
     const [isCalendarOpen, setIsCalendarOpen] = useState(false);
@@ -82,6 +91,8 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
 
     const changes: StudyInfoChanges = {};
     if (title.trim() !== base.title) changes.title = title.trim();
+    if (description.trim() !== base.description)
+        changes.description = description.trim();
     if (!isInProgress && startDate !== base.startDate)
         changes.startDate = startDate;
     if (endDate !== base.endDate) changes.endDate = endDate;
@@ -93,6 +104,7 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
         !saving &&
         Object.keys(changes).length > 0 &&
         Boolean(title.trim()) &&
+        Boolean(description.trim()) &&
         Boolean(startDate && endDate) &&
         isMembersNumber &&
         !isBelowCurrent;
@@ -128,6 +140,8 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
         try {
             await onSave(changes);
             if (changes.title !== undefined) setTitle(changes.title);
+            if (typeof changes.description === 'string')
+                setDescription(changes.description);
         } catch (err) {
             setError(
                 err instanceof Error && err.message
@@ -169,6 +183,20 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
                         required
                         disabled={locked}
                         className={inputClass}
+                    />
+                </div>
+
+                <div>
+                    <label htmlFor={ids.description} className={labelClass}>
+                        스터디 설명
+                    </label>
+                    <textarea
+                        id={ids.description}
+                        value={description}
+                        onChange={(event) => setDescription(event.target.value)}
+                        required
+                        disabled={locked}
+                        className={textareaClass}
                     />
                 </div>
 
