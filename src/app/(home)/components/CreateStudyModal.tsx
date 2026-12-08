@@ -16,7 +16,7 @@ import { triggerAlertModal } from '@/utils/alertModalStore';
 
 /*
  * 스터디 만들기 모달(Figma 원본 + 기간은 기획대로 입력 칸 1개 + 캘린더).
- * 바깥 클릭으로 닫히지 않는다(2026-11-30 결정). 설명 칸은 백엔드가 운영에 나간 뒤 넣는다.
+ * 바깥 클릭으로 닫히지 않는다(2026-11-30 결정). 설명은 필수다(#168, 공백만이면 만들 수 없음).
  */
 
 const MIN_MEMBERS = 2;
@@ -27,6 +27,9 @@ const labelClass = 'block text-sm font-extrabold text-foreground-label';
 const subClass = 'text-xs font-medium text-foreground-subtle';
 const inputClass =
     'mt-2 h-11 w-full rounded-xl border border-border-input bg-surface px-3.5 text-sm text-foreground-body outline-none placeholder:text-foreground-placeholder';
+
+const textareaClass =
+    'mt-2 block min-h-24 w-full resize-none rounded-xl border border-border-input bg-surface px-3.5 py-2.5 text-sm leading-6 text-foreground-body outline-none placeholder:text-foreground-placeholder';
 
 function Required() {
     return (
@@ -59,6 +62,7 @@ export default function CreateStudyModal({
     const ids = {
         heading: useId(),
         title: useId(),
+        description: useId(),
         members: useId(),
         membersHelp: useId(),
         password: useId(),
@@ -68,6 +72,7 @@ export default function CreateStudyModal({
     };
 
     const [title, setTitle] = useState('');
+    const [description, setDescription] = useState('');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     const [isCalendarOpen, setIsCalendarOpen] = useState(false);
@@ -86,7 +91,12 @@ export default function CreateStudyModal({
         memberCount <= MAX_MEMBERS;
 
     const isFormValid = Boolean(
-        title.trim() && startDate && endDate && tags.length > 0 && isMembersValid,
+        title.trim() &&
+            description.trim() &&
+            startDate &&
+            endDate &&
+            tags.length > 0 &&
+            isMembersValid,
     );
 
     const addTag = () => {
@@ -116,6 +126,7 @@ export default function CreateStudyModal({
         try {
             const payload: Record<string, unknown> = {
                 title: title.trim(),
+                description: description.trim(),
                 startDate,
                 endDate,
                 maxMemberCount: memberCount,
@@ -190,6 +201,24 @@ export default function CreateStudyModal({
                             required
                             disabled={isSubmitting}
                             className={inputClass}
+                        />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                        <label htmlFor={ids.description} className={labelClass}>
+                            스터디 설명
+                            <Required />
+                        </label>
+                        <textarea
+                            id={ids.description}
+                            value={description}
+                            onChange={(event) =>
+                                setDescription(event.target.value)
+                            }
+                            placeholder="어떤 목표로 함께 공부하는 스터디인지 소개해주세요."
+                            required
+                            disabled={isSubmitting}
+                            className={textareaClass}
                         />
                     </div>
 

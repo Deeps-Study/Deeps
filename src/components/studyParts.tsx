@@ -79,6 +79,20 @@ export function StudyFacts({ study }: { study: StudyResponse }) {
     );
 }
 
+/** 상세·참여 모달의 스터디 설명(제목 아래, 태그 위). 설명이 없으면 줄이 없다. */
+export function StudyDescription({
+    description,
+}: {
+    description?: string | null;
+}) {
+    if (!description) return null;
+    return (
+        <p className="mt-3 text-sm leading-6 whitespace-pre-line wrap-anywhere text-foreground-muted">
+            {description}
+        </p>
+    );
+}
+
 export function AllTags({ tags }: { tags: string[] }) {
     if (tags.length === 0) return null;
     return (

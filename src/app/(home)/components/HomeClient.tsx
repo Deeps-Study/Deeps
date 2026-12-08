@@ -5,6 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import StudyCard from './StudyCard';
 import StudyDetailModal from './StudyDetailModal';
 import StudyJoinModal from './StudyJoinModal';
+import WeeklyReportBanner from './WeeklyReportBanner';
 import { PlusIcon } from '@/components/icons';
 import { primaryButtonClass } from '@/components/studyParts';
 import { useCreateStudyModal } from '../CreateStudyModalContext';
@@ -130,6 +131,7 @@ export default function HomeClient({
     };
 
     // 날짜 상태는 백엔드 status(기존 방식). 시작 전은 진행 중 섹션에 함께 둔다.
+    // 순서는 백엔드가 준 최근 참여 순서 그대로다(다시 정렬하지 않는다, #168).
     const activeStudies = initialStudies
         .filter((study) => mapServerStatusToUI(study.status) !== 'end')
         .slice(0, MAX_ACTIVE_CARDS);
@@ -153,10 +155,13 @@ export default function HomeClient({
                 </button>
             </div>
 
+            <WeeklyReportBanner />
+
             <section aria-labelledby="home-active-studies">
                 <SectionHeader
                     id="home-active-studies"
                     title="진행 중인 스터디"
+                    description="최근 참여한 순서로 보여드려요."
                 />
                 {activeStudies.length > 0 ? (
                     <div className="grid gap-4 xl:grid-cols-2">

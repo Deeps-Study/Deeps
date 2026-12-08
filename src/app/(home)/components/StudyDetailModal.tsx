@@ -7,6 +7,7 @@ import { StudyResponse } from '@/types/study';
 import {
     AllTags,
     PrivateBadge,
+    StudyDescription,
     StudyFacts,
     primaryButtonClass,
     secondaryButtonClass,
@@ -38,6 +39,7 @@ function StudyDetailModal({ study, onClose }: StudyDetailModalProps) {
                 )}
             </div>
 
+            <StudyDescription description={study.description} />
             <AllTags tags={study.tags} />
             <StudyFacts study={study} />
 

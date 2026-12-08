@@ -9,6 +9,7 @@ import type { StudyResponse } from '@/types/study';
 import {
     AllTags,
     PrivateBadge,
+    StudyDescription,
     StudyFacts,
     primaryButtonClass,
     secondaryButtonClass,
@@ -116,6 +117,7 @@ export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) 
                 )}
             </div>
 
+            <StudyDescription description={study.description} />
             <AllTags tags={study.tags} />
             <StudyFacts study={study} />
 
