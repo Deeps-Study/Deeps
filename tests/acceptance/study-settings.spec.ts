@@ -2,7 +2,9 @@
 //
 // 근거: docs/stage4-frontend.md(완료 조건 24개, 정한 문구, 저장 규칙, BFF), docs/decisions.md(2026-12-01 4단계 질문 1~6 확정).
 // - 설정 탭은 방장만. 정보 수정 Card(h2 "설정")와 멤버 관리 Card(h2 "멤버 관리"). 옛 "정보 수정" 버튼·모달 없음.
-// - 비밀번호·태그·규칙·설명 칸은 설정에 없다. 보내는 본문은 바뀐 필드(title·startDate·endDate·maxMemberCount)만.
+// - 비밀번호·태그·규칙 칸은 설정에 없다. 보내는 본문은 바뀐 필드(title·startDate·endDate·maxMemberCount)만.
+// - #168(2026-12-08): 설명 칸이 생겼고 필수다(팀장 결정 A). 설명 칸 시험은 home-finish.spec.ts 4절에 있다.
+//   여기 시험은 설명이 채워진 스터디(SETTINGS_DESCRIPTION)로 연다. 설명을 바꾸지 않으면 본문에 description이 없다.
 // - 진행 중이면 누른 날짜가 종료일만 바꾸고 본문에 startDate가 없다. 종료면 정보 수정 비활성, 멤버 관리는 허용.
 // - 백엔드 새 API: PATCH /studies/:id/host { nextHostId } 204, DELETE /studies/:id/members/:userId 204.
 // - 브라우저 시계는 2030-03-15 10:00 KST로 고정한다(support/study.ts의 NOW).
@@ -93,8 +95,11 @@ interface SettingsOptions {
     extra?: Partial<FakeState>;
 }
 
+/** #168부터 설명은 필수라, 설명이 빈 스터디는 저장할 수 없다. 기존 시험은 설명이 있는 스터디로 연다. */
+const SETTINGS_DESCRIPTION = '가짜 설정 시험용 스터디 설명';
+
 function settingsFakes({ status = 'IN_PROGRESS', memberList = TRIO, extra = {} }: SettingsOptions = {}) {
-    const options: StudyFakeOptions = { isHost: true, status, memberList, extra };
+    const options: StudyFakeOptions = { isHost: true, status, memberList, extra, description: SETTINGS_DESCRIPTION };
     return studyFakes(options);
 }
 
@@ -275,12 +280,13 @@ test.describe('3. 정보 수정 칸의 처음 값', () => {
         await expect(infoCard(page).getByText(MEMBERS_HELP, { exact: true })).toBeVisible();
     });
 
-    test('비밀번호·태그·규칙·설명 입력이 없다', async ({ page }) => {
+    // #168: 설명 칸은 생겼다(home-finish.spec.ts 4절). 나머지는 그대로 없다.
+    test('비밀번호·태그·규칙 입력이 없다', async ({ page }) => {
         await openSettings(page);
         const card = infoCard(page);
-        await expect(card.getByLabel(/비밀번호|태그|규칙|설명/)).toHaveCount(0);
-        await expect(card.getByPlaceholder(/비밀번호|태그|규칙|설명/)).toHaveCount(0);
-        await expect(card.locator('textarea, input[type="password"]')).toHaveCount(0);
+        await expect(card.getByLabel(/비밀번호|태그|규칙/)).toHaveCount(0);
+        await expect(card.getByPlaceholder(/비밀번호|태그|규칙/)).toHaveCount(0);
+        await expect(card.locator('input[type="password"]')).toHaveCount(0);
     });
 });
 

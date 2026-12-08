@@ -58,8 +58,25 @@ const initialState = () => ({
     usersBackend: false,
     // Upstash 실패: { commands: ['get'], mode: 'http' | 'command' | 'invalid' | 'drop' }
     redisFailure: null,
+    // 이번 주 학습 리포트(#168). 대상 문제 수·완료 수·이어갈 스터디 id(없으면 null). 기본은 대상 0개(배너 없음).
+    // 경로와 응답 모양은 아래 WEEKLY_REPORT_PATH·weeklyReportBody 한 곳에서만 정한다.
+    weeklyReport: { total: 0, completed: 0, nextStudyId: null },
+    // 리포트 요청 실패: 상태 코드 또는 'drop'(연결 끊기). null이면 성공
+    weeklyReportFailure: null,
+    // 리포트 응답 전에 기다릴 ms(늦은 응답 시험용)
+    weeklyReportDelay: 0,
 });
 let state = initialState();
+
+// ─── 이번 주 학습 리포트(#168) ─────────────────────────────────
+// 백엔드 API가 아직 없어 경로와 응답 모양을 QA가 임시로 정했다(팀장 확인 필요).
+// 백엔드가 정해지면 이 두 곳만 바꾼다. 테스트는 state.weeklyReport의 세 값(total·completed·nextStudyId)만 쓴다.
+const WEEKLY_REPORT_PATH = '/users/me/weekly-report';
+const weeklyReportBody = ({ total, completed, nextStudyId }) => ({
+    totalCount: total,
+    completedCount: completed,
+    nextStudyId,
+});
 
 async function readBody(req) {
     const chunks = [];
@@ -459,6 +476,13 @@ async function business(call, res) {
     }
     if (state.forcedStatus) {
         return send(res, state.forcedStatus, { message: 'fake error' });
+    }
+    if (call.method === 'GET' && call.path === WEEKLY_REPORT_PATH) {
+        if (state.weeklyReportDelay) await sleep(state.weeklyReportDelay);
+        const failure = state.weeklyReportFailure;
+        if (failure === 'drop') return res.socket?.destroy();
+        if (failure) return send(res, failure, { statusCode: failure, message: 'fake weekly report error' });
+        return send(res, 200, weeklyReportBody(state.weeklyReport));
     }
     const mutation = `${call.method} ${call.path}`;
     const error = state.errors[mutation];

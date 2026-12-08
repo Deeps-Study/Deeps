@@ -66,6 +66,7 @@ import {
     type StudyFakeOptions,
 } from './support/study';
 import { buildCss } from './support/tailwind';
+import { sameColor } from './support/color';
 
 // ─── 목표 색(rgb) ──────────────────────────────────────────────
 const rgb = (hex: string) => {
@@ -122,49 +123,6 @@ function textStyle(scope: Locator, wanted: string) {
     }, wanted);
 }
 const colorOf = async (scope: Locator, wanted: string) => (await textStyle(scope, wanted)).color;
-
-/** 계산된 색(rgb/rgba/oklab/color(srgb))을 sRGB 0~255와 알파로 바꾼다. */
-function toSrgb(value: string): [number, number, number, number] {
-    const num = (t: string, scale = 1) => (t.endsWith('%') ? (parseFloat(t) / 100) * scale : parseFloat(t));
-    const rgbM = value.match(/^rgba?\(([^)]*)\)$/);
-    if (rgbM) {
-        const p = rgbM[1].split(/[\s,/]+/).filter(Boolean);
-        return [num(p[0]), num(p[1]), num(p[2]), p[3] === undefined ? 1 : num(p[3], 1)];
-    }
-    const encode = (c: number) => {
-        const v = c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
-        return Math.max(0, Math.min(1, v)) * 255;
-    };
-    const srgbM = value.match(/^color\(srgb ([^)]*)\)$/);
-    if (srgbM) {
-        const [body, alpha] = srgbM[1].split('/');
-        const p = body.trim().split(/\s+/).map((t) => num(t));
-        return [p[0] * 255, p[1] * 255, p[2] * 255, alpha === undefined ? 1 : num(alpha.trim())];
-    }
-    const okM = value.match(/^oklab\(([^)]*)\)$/);
-    if (okM) {
-        const [body, alpha] = okM[1].split('/');
-        const [Lt, at, bt] = body.trim().split(/\s+/);
-        const L = num(Lt);
-        const a = num(at, 0.4);
-        const b = num(bt, 0.4);
-        const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-        const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-        const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-        return [
-            encode(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
-            encode(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
-            encode(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
-            alpha === undefined ? 1 : num(alpha.trim()),
-        ];
-    }
-    throw new Error(`읽을 수 없는 색: ${value}`);
-}
-/** 표기와 관계없이 같은 색인지(채널 ±1, 알파 ±0.01) */
-function sameColor(value: string, [r, g, b, a]: [number, number, number, number]) {
-    const c = toSrgb(value);
-    return Math.abs(c[0] - r) <= 1 && Math.abs(c[1] - g) <= 1 && Math.abs(c[2] - b) <= 1 && Math.abs(c[3] - a) <= 0.01;
-}
 
 async function box(locator: Locator) {
     const b = await locator.first().boundingBox();
