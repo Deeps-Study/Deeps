@@ -80,6 +80,8 @@ const matrix: Row[] = [
     { route: 'GET /api/users/me', backend: 'GET /users/me' },
     // 이슈 #158 7단계: 학습 잔디(최근 12주 활동 수)
     { route: 'GET /api/users/me/activity', backend: 'GET /users/me/activity' },
+    // 이슈 #168: 이번 주 학습 리포트
+    { route: 'GET /api/users/me/weekly-report', backend: 'GET /users/me/weekly-report' },
     { route: 'DELETE /api/users/me', backend: 'DELETE /users/me' },
     {
         route: 'PATCH /api/users/me/nickname',
