@@ -1,6 +1,18 @@
 // 가짜 백엔드와 가짜 Upstash REST 서버. 상태는 /__control로만 바꾼다.
 import http from 'node:http';
 import { assertLoopback } from './loopback.mjs';
+import {
+    DEEPS_TYPE_KEYS,
+    answerFromBody,
+    checkAnswerBody,
+    checkDeepsTypeBody,
+    detailFields,
+    memberAnswerFields,
+    myAnswerFields,
+    rawOf,
+    storedType,
+    stripTypeFields,
+} from './quiz-shape.mjs';
 
 const backendUrl = assertLoopback('BACKEND_URL');
 const redisUrl = assertLoopback('UPSTASH_REDIS_REST_URL');
@@ -65,6 +77,10 @@ const initialState = () => ({
     weeklyReportFailure: null,
     // 리포트 응답 전에 기다릴 ms(늦은 응답 시험용)
     weeklyReportDelay: 0,
+    // 켜면 문제 유형·정답·자동 채점 필드(#170, deeps-server#45)를 응답에 넣고 유형별 답변 본문을 받는다.
+    // 끄면(기본) 응답에 그 필드가 없는 옛 백엔드처럼 굴고 답변은 { content }만 받는다(완료 조건 21).
+    // 출제·수정 본문의 유형 필드 검사는 켜고 끔과 관계없이 한다. 모양은 support/quiz-shape.mjs 한 곳에 있다.
+    quizTypes: false,
 });
 let state = initialState();
 
@@ -134,7 +150,7 @@ const nest = (status, message) => ({
     status,
     body: { statusCode: status, message, error: status === 403 ? 'Forbidden' : status === 404 ? 'Not Found' : 'Bad Request' },
 });
-const DEEPS_FIELDS = ['title', 'description', 'deadline', 'durationSeconds', 'hint', 'solution'];
+const DEEPS_FIELDS = ['title', 'description', 'deadline', 'durationSeconds', 'hint', 'solution', ...DEEPS_TYPE_KEYS];
 
 /** 생성·수정 본문 확인(DTO). 문제가 있으면 Nest 오류, 없으면 null */
 function checkDeepsBody(body) {
@@ -152,6 +168,8 @@ function checkDeepsBody(body) {
     for (const key of ['title', 'description', 'solution']) {
         if (typeof body[key] !== 'string' || body[key].length === 0) return nest(400, `fake: ${key}가 없습니다.`);
     }
+    const typeError = checkDeepsTypeBody(body);
+    if (typeError) return nest(400, typeError);
     return null;
 }
 
@@ -207,6 +225,7 @@ function createDeeps(studyId, call, res) {
         hasAnswers: false,
         creator: { nickname },
         explanation: body.solution,
+        ...(state.quizTypes ? storedType(body) : {}),
     };
     state.responses[`/studies/${studyId}/deeps/${id}/answers`] = [];
     state.failures[`/studies/${studyId}/deeps/${id}/answers/me`] = 404;
@@ -221,6 +240,7 @@ function createDeeps(studyId, call, res) {
             isSubmitted: false,
             isCreator: true,
             submittedCount: 0,
+            ...(state.quizTypes ? { type: storedType(body).type, myResult: null } : {}),
         },
     ];
     return send(res, 201, { id, title: body.title, expiredAt });
@@ -250,6 +270,7 @@ function updateDeeps(studyId, deepsId, call, res) {
         hint: body.hint ?? null,
         explanation: body.solution,
         expiredAt,
+        ...(state.quizTypes ? storedType(body) : {}),
     };
     state.responses[key] = next;
     const listKey = `/studies/${studyId}/deeps`;
@@ -269,9 +290,15 @@ const me = () => state.user?.id ?? 'user-1';
 const answersOf = (deepsId) => (Array.isArray(state.answers[deepsId]) ? state.answers[deepsId] : []);
 const byCreatedAt = (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt);
 
-/** 마감 30초 이내면 마감 순간까지 기다린다(waitIfCloseToDeadline). */
+/**
+ * 공개 시점 = 마감 + 제출 여유 2초(제출·수정이 막히는 시각). 해설·정답·결과·비출제자 멤버 답변·추천·awaitReveal 모두
+ * 이 시각이다(deeps-server#45, 팀장 전달 2026-12-09). 출제자의 문제 수정 마감은 expiredAt 그대로다.
+ */
+const revealAt = (expiredAt) => Date.parse(expiredAt) + GRACE_MS;
+
+/** 공개 시점 30초 이내면 공개 시점까지 기다린다(waitIfCloseToDeadline(getRevealTime)). */
 async function waitIfClose(expiredAt) {
-    const remaining = Date.parse(expiredAt) - Date.now();
+    const remaining = revealAt(expiredAt) - Date.now();
     if (remaining > 0 && remaining <= REVEAL_WAIT_MS) await sleep(remaining);
 }
 
@@ -282,6 +309,18 @@ function syncHasAnswers(studyId, deepsId) {
     if (detail && typeof detail === 'object') {
         state.responses[key] = { ...detail, hasAnswers: answersOf(deepsId).length > 0 };
     }
+}
+
+/** 답변 본문 검사: 유형 흉내가 켜져 있으면 유형별(#45), 아니면 { content }만 */
+function checkAnswer(detail, body) {
+    if (!state.quizTypes) return checkContent(body);
+    const message = checkAnswerBody(rawOf(detail), body);
+    return message ? nest(400, message) : null;
+}
+
+/** 저장할 답변 값 */
+function answerValues(detail, body) {
+    return state.quizTypes ? answerFromBody(rawOf(detail), body) : { content: body.content };
 }
 
 function checkContent(body) {
@@ -307,18 +346,21 @@ async function answersRoute(call, res) {
     const list = answersOf(deepsId);
     const mine = list.find((a) => a.authorId === userId);
     const expiredMs = Date.parse(detail.expiredAt);
+    const raw = rawOf(detail);
+    const revealed = () => Date.now() >= revealAt(detail.expiredAt);
 
     // GET 상세
     if (!answersPart) {
         if (call.method !== 'GET') return false;
         if (new URLSearchParams(call.search).get('awaitReveal') === 'true') await waitIfClose(detail.expiredAt);
-        const isExpired = Date.now() >= expiredMs;
         const now = answersOf(deepsId);
+        const myNow = now.find((a) => a.authorId === userId);
         send(res, 200, {
-            ...detail,
-            myAnswerStatus: now.some((a) => a.authorId === userId) ? 'SUBMITTED' : 'NOT_SUBMITTED',
+            ...stripTypeFields(detail),
+            myAnswerStatus: myNow ? 'SUBMITTED' : 'NOT_SUBMITTED',
             hasAnswers: now.length > 0,
-            explanation: isExpired || detail.isCreatedByMe ? detail.explanation : null,
+            explanation: revealed() || detail.isCreatedByMe ? detail.explanation : null,
+            ...(state.quizTypes ? detailFields(raw, { revealed: revealed(), isCreator: Boolean(detail.isCreatedByMe), mine: myNow }) : {}),
         });
         return true;
     }
@@ -327,7 +369,7 @@ async function answersRoute(call, res) {
     if (!sub) {
         if (call.method === 'GET') {
             if (!detail.isCreatedByMe) {
-                if (expiredMs - Date.now() > REVEAL_WAIT_MS) {
+                if (revealAt(detail.expiredAt) - Date.now() > REVEAL_WAIT_MS) {
                     sendError(res, nest(403, '제한 시간이 지나야 다른 멤버의 답변을 볼 수 있습니다.'));
                     return true;
                 }
@@ -342,6 +384,7 @@ async function answersRoute(call, res) {
                     content: a.content,
                     recommendCount: (a.likedBy ?? []).length,
                     recommended: (a.likedBy ?? []).includes(userId),
+                    ...(state.quizTypes ? memberAnswerFields(raw, a, revealed()) : {}),
                 }));
             send(res, 200, others);
             return true;
@@ -351,7 +394,7 @@ async function answersRoute(call, res) {
                 sendError(res, nest(403, '제한 시간이 지나 답변을 제출할 수 없습니다.'));
                 return true;
             }
-            const invalid = checkContent(call.body);
+            const invalid = checkAnswer(detail, call.body);
             if (invalid) {
                 sendError(res, invalid);
                 return true;
@@ -365,7 +408,7 @@ async function answersRoute(call, res) {
                 answerId: `answer-${userId}-${list.length + 1}`,
                 authorId: userId,
                 author: { nickname: state.user?.nickname ?? 'tester', image: '' },
-                content: call.body.content,
+                ...answerValues(detail, call.body),
                 likedBy: [],
                 createdAt,
             };
@@ -386,6 +429,7 @@ async function answersRoute(call, res) {
             }
             const body = { answerId: mine.answerId, content: mine.content };
             if (state.myRecommendCount) body.recommendCount = (mine.likedBy ?? []).length;
+            if (state.quizTypes) Object.assign(body, myAnswerFields(raw, mine, revealed()));
             send(res, 200, body);
             return true;
         }
@@ -394,7 +438,7 @@ async function answersRoute(call, res) {
                 sendError(res, nest(403, '제한 시간이 지나 답변을 수정할 수 없습니다.'));
                 return true;
             }
-            const invalid = checkContent(call.body);
+            const invalid = checkAnswer(detail, call.body);
             if (invalid) {
                 sendError(res, invalid);
                 return true;
@@ -404,11 +448,12 @@ async function answersRoute(call, res) {
                 return true;
             }
             const updatedAt = new Date().toISOString();
+            const values = answerValues(detail, call.body);
             state.answers = {
                 ...state.answers,
-                [deepsId]: list.map((a) => (a === mine ? { ...a, content: call.body.content } : a)),
+                [deepsId]: list.map((a) => (a === mine ? { ...a, ...values } : a)),
             };
-            send(res, 200, { answerId: mine.answerId, content: call.body.content, updatedAt });
+            send(res, 200, { answerId: mine.answerId, content: values.content, updatedAt });
             return true;
         }
         return false;
@@ -417,7 +462,7 @@ async function answersRoute(call, res) {
     // POST 추천 토글
     if (call.method !== 'POST') return false;
     const answerId = sub.slice(0, -'/like'.length);
-    if (Date.now() < expiredMs) {
+    if (!revealed()) {
         sendError(res, nest(403, '제한 시간이 지나야 다른 멤버의 답변에 추천할 수 있습니다.'));
         return true;
     }
