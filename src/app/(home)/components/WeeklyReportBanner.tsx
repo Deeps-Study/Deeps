@@ -8,6 +8,7 @@ import { ArrowRightIcon } from '@/components/icons';
  * 홈 이번 주 학습 리포트 배너(Figma 원본 `/`, #168).
  * - 대상 문제가 0개거나 요청이 실패·지연되면 배너를 두지 않는다(오류 표시 없음).
  * - 모두 완료면 "이어서 학습하기"를 숨긴다.
+ * - 원본과 다른 점: 오른쪽 아래 장식 원은 PM 요청으로 뺌.
  */
 
 interface WeeklyReport {
@@ -70,9 +71,9 @@ export default function WeeklyReportBanner() {
     return (
         <section
             aria-label="이번 주 학습 리포트"
-            className="relative mb-8 overflow-hidden rounded-[26px] bg-inverse px-7 py-7 text-surface"
+            className="mb-8 rounded-[26px] bg-inverse px-7 py-7 text-surface"
         >
-            <div className="relative z-10 max-w-lg">
+            <div className="max-w-lg">
                 <span className="mb-4 inline-flex rounded-full bg-surface/10 px-3 py-1 text-xs font-bold text-primary-soft">
                     이번 주 학습 리포트
                 </span>
@@ -91,10 +92,6 @@ export default function WeeklyReportBanner() {
                     </Link>
                 )}
             </div>
-            <div
-                aria-hidden="true"
-                className="absolute -right-8 -bottom-14 size-56 rounded-full border-[35px] border-primary/20"
-            />
         </section>
     );
 }
