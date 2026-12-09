@@ -365,7 +365,8 @@ export default function CreateStudyModal({
                                 onKeyDown={handleTagKeyDown}
                                 placeholder="태그 입력 후 Enter"
                                 disabled={isSubmitting}
-                                className="min-w-28 flex-1 border-0 bg-transparent p-1 outline-none placeholder:text-foreground-placeholder"
+                                // w-0: 입력칸 고유 폭(글자 20칸, 폰트 평균 글자 폭이라 OS마다 다름)이 모달 최소 폭을 넓히지 않게 한다.
+                                className="w-0 min-w-28 flex-1 border-0 bg-transparent p-1 outline-none placeholder:text-foreground-placeholder"
                             />
                         </div>
                     </div>
