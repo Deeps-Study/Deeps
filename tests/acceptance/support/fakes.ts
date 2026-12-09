@@ -16,6 +16,10 @@ export interface FakeAnswer {
     /** 추천한 사용자 id */
     likedBy: string[];
     createdAt: string;
+    /** #170 객관식 선택(0부터). 필드 이름은 support/quiz-shape.mjs */
+    selectedChoiceIndexes?: number[];
+    /** #170 O/X 선택(true = O) */
+    selectedOx?: boolean | null;
 }
 
 export interface FakeState {
@@ -75,6 +79,11 @@ export interface FakeState {
     weeklyReportFailure: number | 'drop' | null;
     /** 리포트 응답 전에 기다릴 ms */
     weeklyReportDelay: number;
+    /**
+     * #170: 켜면 문제 유형·정답·자동 채점 필드를 응답에 넣고 유형별 답변 본문을 받는다(deeps-server#45).
+     * 끄면(기본) 옛 백엔드 응답 모양. 모양은 support/quiz-shape.mjs.
+     */
+    quizTypes: boolean;
 }
 
 export interface WeeklyReport {

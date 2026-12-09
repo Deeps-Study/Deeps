@@ -58,7 +58,8 @@ const EXPIRED = '마감된 문제는 수정할 수 없어요.';
 const BEFORE_START = '스터디가 시작되면 문제를 출제할 수 있어요.';
 const ENDED = '종료된 스터디에서는 문제를 출제할 수 없어요.';
 const SESSION_EXPIRED = '로그인 세션이 만료되었어요';
-const FORBIDDEN_WORDS = ['딥스', '제한 시간', '1 시간', '직접 입력', '취소', '확인', '코인', '현상금', '객관식'];
+// 이슈 #170(3-2)부터 출제 화면에 유형 버튼 "객관식"이 생겨 옛 글 목록에서 뺐다.
+const FORBIDDEN_WORDS = ['딥스', '제한 시간', '1 시간', '직접 입력', '취소', '확인', '코인', '현상금'];
 
 // ─── 날짜(한국 시간) ───────────────────────────────────────────
 const DAY = 24 * 60 * 60 * 1000;
@@ -305,6 +306,25 @@ interface FormInput {
     solution?: string;
 }
 
+/**
+ * 이슈 #170(3-2): 새 문제의 처음 유형은 객관식이라 보기·정답 없이는 출제할 수 없다.
+ * 이 파일의 시험은 글 답변 문제 기준이므로 유형 버튼 "주관식"이 있으면 먼저 고른다(유형 검사는 quiz-types.spec.ts).
+ */
+async function chooseSubjective(page: Page) {
+    const subjective = page
+        .getByRole('button', { name: '주관식', exact: true })
+        .or(page.getByRole('radio', { name: '주관식', exact: true }));
+    if ((await subjective.count()) > 0) await subjective.first().click();
+}
+
+/** 이슈 #170: 출제·수정 본문의 유형 키. 주관식은 type "SUBJECTIVE"(없어도 됨)와 빈 gradingGuide(없어도 됨)만 허용 */
+function expectSubjectiveTypeKeys(body: Record<string, unknown>) {
+    expect([undefined, 'SUBJECTIVE'], 'type').toContain(body.type);
+    expect([undefined, ''], 'gradingGuide').toContain(body.gradingGuide);
+    for (const key of ['choices', 'correctChoiceIndexes', 'correctOx', 'codeTemplate']) expect(body, key).not.toHaveProperty(key);
+}
+const withoutTypeKeys = (body: Record<string, unknown>) => Object.keys(body).filter((k) => k !== 'type' && k !== 'gradingGuide');
+
 /** 출제 화면의 다섯 칸을 채운다(제출하지 않는다). */
 async function fillForm(page: Page, input: FormInput = {}) {
     const {
@@ -314,6 +334,7 @@ async function fillForm(page: Page, input: FormInput = {}) {
         deadline = addDays(kstDate(), 2),
         solution = '가짜 새 해설',
     } = input;
+    await chooseSubjective(page);
     await titleInput(page).fill(title);
     await typeInEditor(page, descEditor(page), description);
     if (hint) await hintInput(page).fill(hint);
@@ -432,7 +453,7 @@ test.describe('1. 출제 화면 구성: AppShell, 이전 화면, h1, 다섯 칸 
 });
 
 test.describe('2. 옛 글이 없다', () => {
-    test('"딥스"·"제한 시간"·"1 시간"·"직접 입력"·"취소"·"확인"·"코인"·"현상금"·"객관식"이 보이지 않는다', async ({ page }) => {
+    test('"딥스"·"제한 시간"·"1 시간"·"직접 입력"·"취소"·"확인"·"코인"·"현상금"이 보이지 않는다', async ({ page }) => {
         await openCreate(page);
         const text = await visibleText(page.locator('body'));
         for (const word of FORBIDDEN_WORDS) expect(text, `"${word}"`).not.toContain(word);
@@ -731,7 +752,8 @@ test.describe('13. 출제 요청 본문', () => {
         const posts = await backendCalls('POST', `/studies/${S}/deeps`);
         expect(posts).toHaveLength(1);
         const body = posts[0].body as Record<string, unknown>;
-        expect(Object.keys(body).sort()).toEqual(['deadline', 'description', 'hint', 'solution', 'title']);
+        expect(withoutTypeKeys(body).sort()).toEqual(['deadline', 'description', 'hint', 'solution', 'title']);
+        expectSubjectiveTypeKeys(body);
         expect(body.title).toBe('가짜 공백 제목');
         expect(body.hint).toBe('가짜 힌트 글');
         expect(body.deadline).toBe(deadline);
@@ -1056,7 +1078,8 @@ test.describe('26. 수정 요청 본문', () => {
         const patches = await backendCalls('PATCH', `/studies/${S}/deeps/${Q}`);
         expect(patches).toHaveLength(1);
         const body = patches[0].body as Record<string, unknown>;
-        expect(Object.keys(body).sort()).toEqual(['deadline', 'description', 'hint', 'solution', 'title']);
+        expect(withoutTypeKeys(body).sort()).toEqual(['deadline', 'description', 'hint', 'solution', 'title']);
+        expectSubjectiveTypeKeys(body);
         expect(body.title).toBe('가짜 수정 제목');
         expect(body.hint).toBe('가짜 수정 힌트');
         expect(body.deadline).toBe(addDays(kstDate(), 2));

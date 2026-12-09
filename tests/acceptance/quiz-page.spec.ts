@@ -84,6 +84,8 @@ const EXPAND = '펼치기';
 const COLLAPSE = '접기';
 const NOT_FOUND = '페이지를 찾을 수 없어요';
 const SESSION_EXPIRED = '로그인 세션이 만료되었어요';
+// 이슈 #170(3-2): 이 파일의 가짜 문제는 유형 필드가 없는 옛 응답 모양(quizTypes 끔)이다. 완료 조건 21에 따라
+// 유형 태그·결과 배지가 없어야 하므로 "객관식"·"채점"은 그대로 둔다(유형이 있는 문제는 quiz-types.spec.ts).
 const FORBIDDEN_WORDS = [
     '딥스',
     '제한 시간',
