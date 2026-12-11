@@ -1,10 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import cn from 'classnames';
 import { PencilLineIcon } from '@/components/icons';
-import { secondaryButtonClass } from '@/components/studyParts';
+import {
+    TypeTag,
+    multiTagClass,
+    resultOf,
+    secondaryButtonClass,
+} from '@/components/studyParts';
 import { TiptapViewer } from '@/components/TiptapViewer';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { useCurrentUserProfile } from '@/app/study/StudyLayoutClient';
@@ -22,7 +27,11 @@ import type {
 } from '@/types/deepsAnswerModel';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { triggerToast } from '@/utils/toastStore';
-import { AnswerCard, type MyAnswerState } from './AnswerCard';
+import {
+    AnswerCard,
+    type AnswerValue,
+    type MyAnswerState,
+} from './AnswerCard';
 import {
     MembersCard,
     SubmissionsCard,
@@ -38,17 +47,30 @@ import {
     SolutionBox,
     TopBar,
 } from './quizParts';
+import {
+    ChoiceResultList,
+    CodeBox,
+    OxResult,
+    isAutoGraded,
+    pickedOf,
+    quizKindOf,
+    type QuizKind,
+} from './quizTypeParts';
 
 /*
  * 문제 화면(#158 6단계, docs/stage6-frontend.md).
  * - 서버가 읽은 문제 상세로 그린다. 마감 전·후는 브라우저 시계로 나눈다.
  * - 풀이자: 마감 30초 전에 상세(awaitReveal)와 답변 목록을 같이 읽어 마감 순간 해설·멤버 답변을 채운다.
- * - 출제자: 열 때 답변 목록을 읽고, 보는 중에 마감되면 한 번 더 읽는다.
+ * - 출제자: 열 때 답변 목록을 읽고, 공개 시점(마감 + 제출 여유)이 지나면 한 번 더 읽는다.
+ *   공개 전 답변 목록에는 결과가 없어서, 마감 30초 전에 상세(awaitReveal)를 보내 공개 시점까지 기다린 뒤 읽는다.
+ * - #170: 유형 태그·유형별 풀이 입력·마감 뒤 결과(docs/stage3-2-design.md)
  */
 
 export type QuizBlock = 'notMember' | 'loadFailed' | null;
 
 const REVEAL_LEAD_MS = 30_000;
+/** 공개 시점 = 마감 + 제출 여유(deeps-server#45). 이 시각 전에는 정답·결과가 응답에 없다. */
+const REVEAL_GRACE_MS = 2_000;
 
 export default function QuizClient({
     studyId,
@@ -123,6 +145,7 @@ function QuizDetail({
     const [deeps, setDeeps] = useState(initial);
     const [editingQuiz, setEditingQuiz] = useState(false);
     const isCreator = deeps.isCreatedByMe;
+    const quiz = useMemo(() => quizKindOf(deeps), [deeps]);
     const base = `/api/studies/${encodeURIComponent(studyId)}/deeps/${encodeURIComponent(deepsId)}`;
 
     // 마감 전·후: 하이드레이션 전에는 서버 시각으로 정해 첫 화면이 서버와 같다.
@@ -130,6 +153,18 @@ function QuizDetail({
     const expiredAtMs = new Date(deeps.expiredAt).getTime();
     const expired = (now ?? serverNow) >= expiredAtMs;
     const [initiallyExpired] = useState(expired);
+    // 서버가 상세를 읽은 때 아직 공개 전이었는지(그러면 공개 시점 뒤에 다시 읽는다)
+    const [revealPending] = useState(
+        () => serverNow < expiredAtMs + REVEAL_GRACE_MS,
+    );
+    const revealLead = (now ?? serverNow) >= expiredAtMs - REVEAL_LEAD_MS;
+    const aliveRef = useRef(true);
+    useEffect(() => {
+        aliveRef.current = true;
+        return () => {
+            aliveRef.current = false;
+        };
+    }, []);
 
     // ─── 답변 목록(풀이자 멤버 답변·출제자 제출 현황) ─────────────
     const [answers, setAnswers] = useState<AnswerList>({
@@ -168,46 +203,54 @@ function QuizDetail({
         void loadAnswers();
     };
 
-    // 출제자: 열 때 한 번, 보는 중에 마감되면 한 번 더. 풀이자: 이미 마감된 문제면 열 때 한 번.
+    // 출제자: 열 때 한 번(공개 뒤 아래에서 한 번 더). 풀이자: 이미 마감된 문제면 열 때 한 번.
     useEffect(() => {
         if (isCreator || initiallyExpired) void loadAnswers();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    useEffect(() => {
-        if (isCreator && expired && !initiallyExpired) void loadAnswers();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [expired]);
+    /** 공개 시점까지 기다리는 상세(awaitReveal). 백엔드가 공개 30초 안이면 공개 시점까지 붙잡는다. */
+    const fetchRevealedDetail = useCallback(async () => {
+        const res = await fetch(`${base}?awaitReveal=true`);
+        if (!res.ok || !aliveRef.current) return;
+        const data: DeepsDetailModel = await res.json();
+        if (aliveRef.current) setDeeps(data);
+    }, [base]);
 
-    // 풀이자 공개: 마감 30초 전에 상세(awaitReveal)와 답변 목록을 같이 보낸다(백엔드가 마감 순간까지 붙잡음).
+    // 공개: 마감 30초 전(공개 전에 열었는데 이미 그 안이면 바로) 상세(awaitReveal)를 보낸다.
+    // - 풀이자: 답변 목록도 같이 보낸다(백엔드가 공개 시점까지 붙잡음). 해설·정답·결과·멤버 답변이 함께 채워진다.
+    // - 출제자: 답변 목록 요청은 붙잡히지 않고 공개 전 결과가 null이라, 상세가 돌아온 뒤(공개 시점 뒤) 다시 읽는다.
+    const revealStartedRef = useRef(false);
     useEffect(() => {
-        if (isCreator || initiallyExpired) return;
-        let stale = false;
-        const delay = Math.max(0, expiredAtMs - REVEAL_LEAD_MS - Date.now());
-        const timer = setTimeout(async () => {
-            const seq = ++answersSeq.current;
-            try {
-                const [detailRes, answersRes] = await Promise.all([
-                    fetch(`${base}?awaitReveal=true`),
-                    fetch(`${base}/answers`),
-                ]);
-                if (stale) return;
-                if (detailRes.ok) {
-                    const data: DeepsDetailModel = await detailRes.json();
-                    if (!stale) setDeeps(data);
+        if (!revealPending || !revealLead || revealStartedRef.current) return;
+        revealStartedRef.current = true;
+        const run = async () => {
+            if (isCreator) {
+                try {
+                    await fetchRevealedDetail();
+                } catch {
+                    // 상세를 다시 읽지 못해도 답변 목록은 다시 읽는다.
                 }
-                await applyAnswers(answersRes, seq);
+                if (aliveRef.current) await loadAnswers();
+                return;
+            }
+            // 이미 마감된 뒤 열었으면 답변 목록은 열 때 읽었다(백엔드가 공개 시점까지 붙잡음).
+            const seq = initiallyExpired ? null : ++answersSeq.current;
+            try {
+                const [, answersRes] = await Promise.all([
+                    fetchRevealedDetail(),
+                    seq === null ? null : fetch(`${base}/answers`),
+                ]);
+                if (answersRes && seq !== null && aliveRef.current)
+                    await applyAnswers(answersRes, seq);
             } catch {
-                if (!stale && seq === answersSeq.current)
+                if (aliveRef.current && seq !== null && seq === answersSeq.current)
                     setAnswers((prev) => ({ ...prev, failed: true }));
             }
-        }, delay);
-        return () => {
-            stale = true;
-            clearTimeout(timer);
         };
+        void run();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [expiredAtMs]);
+    }, [revealLead]);
 
     const recommend = (next: RecommendResult) => {
         setAnswers((prev) => ({
@@ -250,9 +293,18 @@ function QuizDetail({
                 }
                 const data: MyAnswerModel = await res.json();
                 if (stale) return;
+                // 선택이 답변 응답에 없으면 상세의 myAnswer로 채운다.
+                const fromAnswer = pickedOf(data);
+                const fromDetail = pickedOf(initial.myAnswer);
                 setMy({
                     status: 'ready',
                     content: data.content,
+                    choices:
+                        fromAnswer.choices.length > 0
+                            ? fromAnswer.choices
+                            : fromDetail.choices,
+                    ox: fromAnswer.ox ?? fromDetail.ox,
+                    result: fromAnswer.result,
                     recommendCount: Number.isFinite(data.recommendCount)
                         ? data.recommendCount
                         : undefined,
@@ -273,17 +325,33 @@ function QuizDetail({
         setMyReload((n) => n + 1);
     };
 
-    const submitted = (content: string, isNew: boolean) => {
+    const expiredRef = useRef(expired);
+    useEffect(() => {
+        expiredRef.current = expired;
+    }, [expired]);
+
+    const submitted = (value: AnswerValue, isNew: boolean) => {
         setMy((prev) => ({
             status: 'ready',
-            content,
+            ...value,
+            result: null,
             recommendCount: isNew
                 ? 0
                 : prev.status === 'ready'
                   ? prev.recommendCount
                   : undefined,
         }));
+        // 마감 순간 자동 제출이 공개 상세보다 늦게 닿았을 수 있어 결과를 받으려고 상세를 한 번 더 읽는다.
+        if (expiredRef.current && !isCreator) {
+            fetchRevealedDetail().catch(() => {
+                // 다시 읽지 못하면 결과 배지 없이 둔다.
+            });
+        }
     };
+
+    // 내 결과: 답변 응답(answers/me)의 결과, 없으면 상세의 myResult
+    const myResult =
+        my.status === 'ready' ? (my.result ?? resultOf(deeps.myResult)) : null;
 
     const profile = useCurrentUserProfile();
     const mine: MyAnswerItem | null =
@@ -293,6 +361,9 @@ function QuizDetail({
                   image: profile?.profileImageUrl,
                   content: my.content,
                   recommendCount: my.recommendCount,
+                  choices: my.choices,
+                  ox: my.ox,
+                  result: myResult,
               }
             : null;
 
@@ -330,6 +401,10 @@ function QuizDetail({
     if (isCreator) {
         boxes = (
             <>
+                <RegisteredAnswer
+                    quiz={quiz}
+                    guide={deeps.gradingGuide ?? null}
+                />
                 {deeps.hint && <HintBox title="등록한 힌트" hint={deeps.hint} />}
                 <SolutionBox title="등록한 해설" html={deeps.explanation ?? ''} />
             </>
@@ -353,6 +428,14 @@ function QuizDetail({
             />
             <div className={GRID}>
                 <div className={cn(cardClass, 'min-w-0 p-6 md:p-8')}>
+                    {quiz.type && (
+                        <div className="mb-4 flex flex-wrap items-center gap-2">
+                            <TypeTag type={quiz.type} />
+                            {quiz.kind === 'choice' && quiz.multiple && (
+                                <span className={multiTagClass}>복수 정답</span>
+                            )}
+                        </div>
+                    )}
                     <h1 className="text-2xl leading-snug font-black break-words text-foreground-strong">
                         {deeps.title}
                     </h1>
@@ -375,11 +458,16 @@ function QuizDetail({
                         <>
                             <ManageCard
                                 expired={expired}
+                                autoGraded={isAutoGraded(quiz)}
                                 hasAnswers={deeps.hasAnswers}
                                 count={answers.failed ? null : answers.items?.length ?? null}
                                 onEdit={() => setEditingQuiz(true)}
                             />
-                            <SubmissionsCard list={answers} onRetry={retryAnswers} />
+                            <SubmissionsCard
+                                quiz={quiz}
+                                list={answers}
+                                onRetry={retryAnswers}
+                            />
                         </>
                     ) : (
                         <>
@@ -387,8 +475,10 @@ function QuizDetail({
                             <AnswerCard
                                 studyId={studyId}
                                 deepsId={deepsId}
+                                quiz={quiz}
                                 expired={expired}
                                 my={my}
+                                result={myResult}
                                 onRetryMy={retryMy}
                                 onSubmitted={submitted}
                             />
@@ -405,6 +495,7 @@ function QuizDetail({
                 <MembersCard
                     studyId={studyId}
                     deepsId={deepsId}
+                    quiz={quiz}
                     list={answers}
                     mine={mine}
                     onRetry={retryAnswers}
@@ -418,11 +509,14 @@ function QuizDetail({
 /** 출제자 관리 Card */
 function ManageCard({
     expired,
+    autoGraded,
     hasAnswers,
     count,
     onEdit,
 }: {
     expired: boolean;
+    /** 객관식·O/X(시스템 자동 채점) */
+    autoGraded: boolean;
     hasAnswers: boolean;
     /** 제출 현황 항목 수. 목록을 읽기 전·읽지 못했으면 null */
     count: number | null;
@@ -467,8 +561,71 @@ function ManageCard({
                     <p className="text-xs font-black text-foreground-body">
                         풀이 기간 종료
                     </p>
+                    {autoGraded && (
+                        <p className="mt-2 text-xs leading-5 text-foreground-secondary">
+                            미채점 답안은 시스템이 정답 기준으로 자동 채점했습니다.
+                        </p>
+                    )}
                 </div>
             )}
         </section>
     );
+}
+
+/** 출제자 문제 Card 아래 "등록한 정답"·"채점 키워드 가이드"·"기본 템플릿 코드"(디자인 5-4, 결정 12-09) */
+function RegisteredAnswer({
+    quiz,
+    guide,
+}: {
+    quiz: QuizKind;
+    guide: string | null;
+}) {
+    if (quiz.kind === 'choice' && quiz.correctChoices) {
+        return (
+            <div className="rounded-xl bg-primary-subtle p-4">
+                <p className="text-sm font-black text-primary-ink">등록한 정답</p>
+                <ChoiceResultList
+                    choices={quiz.choices}
+                    correct={quiz.correctChoices}
+                    picked={null}
+                    summary={false}
+                />
+            </div>
+        );
+    }
+    if (quiz.kind === 'ox' && quiz.correctOx !== null) {
+        return (
+            <div className="rounded-xl bg-primary-subtle p-4">
+                <p className="text-sm font-black text-primary-ink">등록한 정답</p>
+                <OxResult
+                    correct={quiz.correctOx}
+                    picked={null}
+                    summary={false}
+                />
+            </div>
+        );
+    }
+    if (quiz.type === 'SUBJECTIVE' && guide) {
+        return (
+            <div className="rounded-xl bg-surface-muted p-4">
+                <p className="text-sm font-black text-foreground-body">
+                    채점 키워드 가이드
+                </p>
+                <p className="mt-2 text-sm leading-6 whitespace-pre-line break-words text-foreground-secondary">
+                    {guide}
+                </p>
+            </div>
+        );
+    }
+    if (quiz.kind === 'code' && quiz.template) {
+        return (
+            <div className="rounded-xl bg-surface-muted p-4">
+                <p className="text-sm font-black text-foreground-body">
+                    기본 템플릿 코드
+                </p>
+                <CodeBox code={quiz.template} className="mt-2" />
+            </div>
+        );
+    }
+    return null;
 }

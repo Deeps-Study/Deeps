@@ -14,11 +14,19 @@ import type { StudyResponse } from '@/types/study';
 import { hasEditorContent } from '@/utils/editor';
 import { deadlineRange, formatMonthDayKo, kstDate } from '@/utils/kstDate';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
+import {
+    QuizTypeFields,
+    emptyTypeValues,
+    typeBody,
+    typeValuesComplete,
+    typeValuesOf,
+    type QuizTypeValues,
+} from './QuizTypeFields';
 
 /*
  * 문제 출제·수정 화면(#158 5단계, docs/stage5-frontend.md).
  * - AppShell 안 한 열(920px) 카드: 문제 제목·문제 내용·힌트·마감 날짜·해설
- * - 마감은 날짜(한국 시간). 본문 { title, description, deadline, hint, solution }
+ * - 마감은 날짜(한국 시간). 본문 { title, description, deadline, hint, solution } + 유형 필드(#170)
  * - 수정은 문제 화면과 같은 주소에서 열리고, 열 때 최신 문제를 다시 읽어 수정할 수 있는지 본다.
  */
 
@@ -51,15 +59,18 @@ export interface QuizValues {
     hint: string;
     deadline: string;
     solution: string;
+    /** #170 문제 유형과 정답 */
+    quiz: QuizTypeValues;
 }
 
-const EMPTY_VALUES: QuizValues = {
+const emptyValues = (): QuizValues => ({
     title: '',
     description: '',
     hint: '',
     deadline: '',
     solution: '',
-};
+    quiz: emptyTypeValues(),
+});
 
 async function failureMessage(res: Response, fallback: string) {
     const data = await res.json().catch(() => null);
@@ -181,6 +192,7 @@ function QuizForm({
     const [hint, setHint] = useState(initial.hint);
     const [deadline, setDeadline] = useState(initial.deadline);
     const [solution, setSolution] = useState(initial.solution);
+    const [quizType, setQuizType] = useState(initial.quiz);
     const [submitting, setSubmitting] = useState(false);
     const submittingRef = useRef(false);
     const [error, setError] = useState('');
@@ -199,7 +211,8 @@ function QuizForm({
         title.trim().length > 0 &&
         hasEditorContent(description) &&
         deadlineValid &&
-        hasEditorContent(solution);
+        hasEditorContent(solution) &&
+        typeValuesComplete(quizType);
 
     const focusEditor = (labelId: string) => {
         document
@@ -224,6 +237,7 @@ function QuizForm({
                     deadline,
                     hint: hint.trim(),
                     solution,
+                    ...typeBody(quizType),
                 }),
             });
             if (res.status === 401) {
@@ -296,6 +310,8 @@ function QuizForm({
                             onChange={setDescription}
                         />
                     </div>
+
+                    <QuizTypeFields values={quizType} onChange={setQuizType} />
 
                     <div>
                         <label htmlFor={ids.hint} className={labelClass}>
@@ -418,6 +434,7 @@ export function CreateQuizForm({
     onRetry: () => void;
     onCreated: () => void;
 }) {
+    const [initial] = useState(emptyValues);
     return (
         <QuizPageFrame backLabel="이전 화면" onBack={onBack} heading="문제 출제하기">
             {block ? (
@@ -438,7 +455,7 @@ export function CreateQuizForm({
             ) : (
                 <QuizForm
                     studyId={studyId}
-                    initial={EMPTY_VALUES}
+                    initial={initial}
                     range={deadlineRange(studyEndDate)}
                     method="POST"
                     url={`/api/studies/${encodeURIComponent(studyId)}/deeps`}
@@ -474,7 +491,7 @@ function EditSkeleton() {
             <div className={cn(skeletonBlock, 'mb-5 h-4 w-28')} />
             <div className={cn(skeletonBlock, 'mb-8 h-9 w-52')} />
             <div className={cn(cardClass, 'grid gap-6 p-6')}>
-                {['h-11', 'h-48', 'h-11', 'h-11', 'h-28'].map((height, i) => (
+                {['h-11', 'h-48', 'h-24', 'h-11', 'h-11', 'h-28'].map((height, i) => (
                     <div key={i}>
                         <div className={cn(skeletonBlock, 'h-4 w-20')} />
                         <div
@@ -546,6 +563,7 @@ export function EditQuizForm({
                         hint: deeps.hint ?? '',
                         deadline: kstDate(new Date(deeps.expiredAt).getTime()),
                         solution: deeps.explanation ?? '',
+                        quiz: typeValuesOf(deeps),
                     },
                 });
             } catch {
