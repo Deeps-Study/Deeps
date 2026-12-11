@@ -502,6 +502,12 @@ test.describe('5. 앱 안의 이동은 옛 주소를 거치지 않는다', () =>
         await expect
             .poll(() => titleInput(page).evaluate((el) => Object.keys(el).some((k) => k.startsWith('__react'))), { timeout: 20_000 })
             .toBe(true);
+        // 이슈 #170: 새 문제의 처음 유형은 객관식이라 보기·정답 없이는 출제할 수 없다. 글 답변 문제로 낸다.
+        await page
+            .getByRole('button', { name: '주관식', exact: true })
+            .or(page.getByRole('radio', { name: '주관식', exact: true }))
+            .first()
+            .click();
         await titleInput(page).fill(title);
         const editors = page.locator('[contenteditable="true"]');
         await editors.nth(0).click();
