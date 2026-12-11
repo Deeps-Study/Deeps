@@ -3,11 +3,12 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import cn from 'classnames';
 import { ChevronDownIcon, ThumbsUpIcon } from '@/components/icons';
-import { Avatar } from '@/components/studyParts';
+import { Avatar, ResultBadge } from '@/components/studyParts';
 import { TiptapViewer } from '@/components/TiptapViewer';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { htmlPreview } from '@/utils/editor';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
+import type { AnswerResult } from '@/types/deeps';
 import type {
     OtherAnswerModel,
     RecommendResult,
@@ -19,8 +20,17 @@ import {
     ExpandableBox,
     failureMessage,
 } from './quizParts';
+import {
+    CodeBox,
+    PickedChoices,
+    pickedOf,
+    type QuizKind,
+} from './quizTypeParts';
 
-/* 마감 후 "멤버 답변" Card와 출제자 "제출 현황" Card(#158 6단계). */
+/*
+ * 마감 후 "멤버 답변" Card와 출제자 "제출 현황" Card(#158 6단계).
+ * #170: 결과 배지(정답/오답/채점 대기, 출제자는 "자동 채점 · "), 객관식·O/X는 고른 보기·O/X를 보인다.
+ */
 
 const LIKE_FAILED = '추천하지 못했어요. 잠시 후 다시 시도해 주세요.';
 export const ANSWERS_LOAD_FAILED = '답변을 불러오지 못했어요.';
@@ -37,10 +47,53 @@ export interface MyAnswerItem {
     image?: string | null;
     content: string;
     recommendCount?: number;
+    choices: number[];
+    ox: boolean | null;
+    result: AnswerResult | null;
 }
 
 const itemClass = 'rounded-2xl border border-surface-muted p-4';
 const viewerClass = 'mt-3 text-sm leading-6 text-foreground-secondary';
+
+/** 멤버 답변 본문: 객관식은 고른 보기, O/X는 머리 줄에, 코드는 코드 상자, 그 밖은 글 */
+function MemberAnswerBody({
+    quiz,
+    answer,
+}: {
+    quiz: QuizKind;
+    answer: { content: string; choices: number[]; ox: boolean | null };
+}) {
+    if (quiz.kind === 'choice') {
+        return (
+            <PickedChoices
+                kind={quiz}
+                picked={{ choices: answer.choices, ox: null, result: null }}
+                className="mt-3"
+            />
+        );
+    }
+    // O/X는 고른 O/X를 머리 줄(닉네임·결과 배지 옆)에 보인다.
+    if (quiz.kind === 'ox') return null;
+    if (quiz.kind === 'code')
+        return <CodeBox code={answer.content} className="mt-3" />;
+    return (
+        <ExpandableBox className={viewerClass}>
+            <TiptapViewer html={answer.content} />
+        </ExpandableBox>
+    );
+}
+
+/** O/X 답변이면 머리 줄에 놓을 고른 O/X */
+function OxPick({ quiz, ox }: { quiz: QuizKind; ox: boolean | null }) {
+    if (quiz.kind !== 'ox' || ox === null) return null;
+    return (
+        <PickedChoices
+            kind={quiz}
+            picked={{ choices: [], ox, result: null }}
+            className="contents"
+        />
+    );
+}
 
 function RecommendButton({
     studyId,
@@ -138,6 +191,7 @@ function RecommendButton({
 export function MembersCard({
     studyId,
     deepsId,
+    quiz,
     list,
     mine,
     onRetry,
@@ -145,6 +199,7 @@ export function MembersCard({
 }: {
     studyId: string;
     deepsId: string;
+    quiz: QuizKind;
     list: AnswerList;
     mine: MyAnswerItem | null;
     onRetry: () => void;
@@ -182,6 +237,8 @@ export function MembersCard({
                             <span className="rounded-full bg-primary-subtle px-2 py-0.5 text-[10px] font-extrabold text-primary-strong">
                                 내 답변
                             </span>
+                            <OxPick quiz={quiz} ox={mine.ox} />
+                            {mine.result && <ResultBadge result={mine.result} />}
                             {mineCount !== undefined && (
                                 <span className="ml-auto flex items-center gap-1 rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-bold text-foreground-muted">
                                     <ThumbsUpIcon className="size-3.5" />
@@ -189,12 +246,12 @@ export function MembersCard({
                                 </span>
                             )}
                         </div>
-                        <ExpandableBox className={viewerClass}>
-                            <TiptapViewer html={mine.content} />
-                        </ExpandableBox>
+                        <MemberAnswerBody quiz={quiz} answer={mine} />
                     </li>
                 )}
-                {items.map((answer) => (
+                {items.map((answer) => {
+                    const picked = pickedOf(answer);
+                    return (
                     <li key={answer.answerId} className={itemClass}>
                         <div className="flex flex-wrap items-center gap-2">
                             <Avatar
@@ -204,6 +261,10 @@ export function MembersCard({
                             <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
                                 {answer.author.nickname}
                             </span>
+                            <OxPick quiz={quiz} ox={picked.ox} />
+                            {picked.result && (
+                                <ResultBadge result={picked.result} />
+                            )}
                             <RecommendButton
                                 studyId={studyId}
                                 deepsId={deepsId}
@@ -211,11 +272,17 @@ export function MembersCard({
                                 onChange={onRecommend}
                             />
                         </div>
-                        <ExpandableBox className={viewerClass}>
-                            <TiptapViewer html={answer.content} />
-                        </ExpandableBox>
+                        <MemberAnswerBody
+                            quiz={quiz}
+                            answer={{
+                                content: answer.content,
+                                choices: picked.choices,
+                                ox: picked.ox,
+                            }}
+                        />
                     </li>
-                ))}
+                    );
+                })}
             </ul>
         );
     }
@@ -241,12 +308,63 @@ export function MembersCard({
     );
 }
 
+/** 제출 현황 결과 배지: 자동 채점이면 "자동 채점 · 정답/오답" */
+function SubmissionBadge({ answer }: { answer: OtherAnswerModel }) {
+    const { result } = pickedOf(answer);
+    if (!result) return null;
+    return <ResultBadge result={result} auto={answer.gradedBy === 'AUTO'} />;
+}
+
+/** 객관식·O/X 제출 현황 항목: 고른 보기가 다 보여 펼치기가 없다(디자인 5-1) */
+function ChoiceSubmissionItem({
+    quiz,
+    answer,
+}: {
+    quiz: QuizKind;
+    answer: OtherAnswerModel;
+}) {
+    return (
+        <li className="rounded-xl border border-surface-muted p-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                <Avatar
+                    nickname={answer.author.nickname}
+                    imageUrl={answer.author.image}
+                />
+                <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
+                    {answer.author.nickname}
+                </span>
+                <SubmissionBadge answer={answer} />
+            </div>
+            <p className="sr-only">고른 보기</p>
+            <PickedChoices
+                kind={quiz}
+                picked={pickedOf(answer)}
+                small
+                className="mt-2"
+            />
+        </li>
+    );
+}
+
 /** 제출 현황 항목: 누르면 답변 전체를 펼치고 다시 누르면 접는다 */
-function SubmissionItem({ answer }: { answer: OtherAnswerModel }) {
+function SubmissionItem({
+    quiz,
+    answer,
+}: {
+    quiz: QuizKind;
+    answer: OtherAnswerModel;
+}) {
     const [expanded, setExpanded] = useState(false);
     const contentId = useId();
-    // 글 미리보기(최대 2줄)와 이미지 썸네일은 정리한 HTML에서 꺼낸다.
-    const preview = useMemo(() => htmlPreview(answer.content), [answer.content]);
+    const isCode = quiz.kind === 'code';
+    // 글 미리보기(최대 2줄)와 이미지 썸네일은 정리한 HTML에서 꺼낸다. 코드는 글 그대로.
+    const preview = useMemo(
+        () =>
+            isCode
+                ? { text: answer.content, images: [] as string[] }
+                : htmlPreview(answer.content),
+        [answer.content, isCode],
+    );
     const imageCount = preview.images.length;
 
     return (
@@ -258,7 +376,7 @@ function SubmissionItem({ answer }: { answer: OtherAnswerModel }) {
                 onClick={() => setExpanded((v) => !v)}
                 className="block w-full rounded-xl p-3 text-left transition hover:cursor-pointer hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-                <span className="flex items-center gap-2">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                     <Avatar
                         nickname={answer.author.nickname}
                         imageUrl={answer.author.image}
@@ -266,6 +384,7 @@ function SubmissionItem({ answer }: { answer: OtherAnswerModel }) {
                     <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
                         {answer.author.nickname}
                     </span>
+                    <SubmissionBadge answer={answer} />
                     <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-foreground-muted">
                         {expanded ? '접기' : '펼쳐 보기'}
                         <ChevronDownIcon
@@ -277,7 +396,12 @@ function SubmissionItem({ answer }: { answer: OtherAnswerModel }) {
                     </span>
                 </span>
                 {!expanded && preview.text && (
-                    <span className="mt-2 line-clamp-2 text-xs break-words text-foreground-muted">
+                    <span
+                        className={cn(
+                            'mt-2 line-clamp-2 text-xs break-words text-foreground-muted',
+                            isCode && 'font-mono whitespace-pre-wrap break-all',
+                        )}
+                    >
                         {preview.text}
                     </span>
                 )}
@@ -295,12 +419,17 @@ function SubmissionItem({ answer }: { answer: OtherAnswerModel }) {
                 )}
             </button>
             <div id={contentId} hidden={!expanded}>
-                {expanded && (
-                    <TiptapViewer
-                        html={answer.content}
-                        className="px-3 pb-3 text-sm leading-6 break-words text-foreground-secondary"
-                    />
-                )}
+                {expanded &&
+                    (isCode ? (
+                        <div className="px-3 pb-3">
+                            <CodeBox code={answer.content} />
+                        </div>
+                    ) : (
+                        <TiptapViewer
+                            html={answer.content}
+                            className="px-3 pb-3 text-sm leading-6 break-words text-foreground-secondary"
+                        />
+                    ))}
             </div>
         </li>
     );
@@ -308,9 +437,11 @@ function SubmissionItem({ answer }: { answer: OtherAnswerModel }) {
 
 /** 출제자 aside "제출 현황" Card */
 export function SubmissionsCard({
+    quiz,
     list,
     onRetry,
 }: {
+    quiz: QuizKind;
     list: AnswerList;
     onRetry: () => void;
 }) {
@@ -331,12 +462,21 @@ export function SubmissionsCard({
                     <CardEmpty message="아직 제출한 사람이 없어요." />
                 ) : (
                     <ul className="space-y-3">
-                        {items.map((answer) => (
-                            <SubmissionItem
-                                key={answer.answerId}
-                                answer={answer}
-                            />
-                        ))}
+                        {items.map((answer) =>
+                            quiz.kind === 'choice' || quiz.kind === 'ox' ? (
+                                <ChoiceSubmissionItem
+                                    key={answer.answerId}
+                                    quiz={quiz}
+                                    answer={answer}
+                                />
+                            ) : (
+                                <SubmissionItem
+                                    key={answer.answerId}
+                                    quiz={quiz}
+                                    answer={answer}
+                                />
+                            ),
+                        )}
                     </ul>
                 )}
             </div>

@@ -69,8 +69,9 @@ export const LockIcon = (props: IconProps) => (
     </Svg>
 );
 
-export const XIcon = (props: IconProps) => (
-    <Svg {...props}>
+// 목록 결과 아이콘은 lucide 이름 class(lucide-x·lucide-check)로도 구분한다(#170).
+export const XIcon = ({ className = 'size-4' }: IconProps) => (
+    <Svg className={`lucide-x ${className}`}>
         <path d="M18 6 6 18" />
         <path d="m6 6 12 12" />
     </Svg>
@@ -124,8 +125,8 @@ export const LogOutIcon = (props: IconProps) => (
     </Svg>
 );
 
-export const CheckIcon = (props: IconProps) => (
-    <Svg {...props}>
+export const CheckIcon = ({ className = 'size-4' }: IconProps) => (
+    <Svg className={`lucide-check ${className}`}>
         <path d="M20 6 9 17l-5-5" />
     </Svg>
 );

@@ -13,8 +13,16 @@ import {
     Clock3Icon,
     PencilLineIcon,
     PlusIcon,
+    XIcon,
 } from '@/components/icons';
-import { StatusBadge, primaryButtonClass } from '@/components/studyParts';
+import {
+    ResultBadge,
+    StatusBadge,
+    TypeTag,
+    deepsTypeOf,
+    primaryButtonClass,
+    resultOf,
+} from '@/components/studyParts';
 import {
     expiresAt,
     formatMonthDay,
@@ -33,13 +41,19 @@ export const cardClass =
 const emptyClass =
     'rounded-2xl border border-dashed border-border p-8 text-center text-base font-bold text-foreground-muted';
 
-type RowState = 'mine' | 'submitted' | 'unsubmitted';
+type RowState = 'mine' | 'submitted' | 'unsubmitted' | 'incorrect';
 
-const rowState = (quiz: DeepsItemResponse): RowState =>
-    quiz.isCreator ? 'mine' : quiz.isSubmitted ? 'submitted' : 'unsubmitted';
+/** 행 아이콘 상태. 지난 문제는 결과(#170)가 오답이면 흐린 엑스 */
+const rowState = (quiz: DeepsItemResponse, past: boolean): RowState => {
+    if (quiz.isCreator) return 'mine';
+    if (past && resultOf(quiz.myResult) === 'INCORRECT') return 'incorrect';
+    return quiz.isSubmitted || (past && resultOf(quiz.myResult))
+        ? 'submitted'
+        : 'unsubmitted';
+};
 
 function RowIcon({ state }: { state: RowState }) {
-    const strong = state !== 'unsubmitted';
+    const strong = state === 'submitted' || state === 'mine';
     return (
         <span
             aria-hidden="true"
@@ -47,10 +61,13 @@ function RowIcon({ state }: { state: RowState }) {
                 'grid size-9 place-items-center rounded-xl border',
                 strong
                     ? 'border-primary-border bg-primary-subtle text-primary-hover'
-                    : 'border-border bg-surface text-border-strong',
+                    : state === 'incorrect'
+                      ? 'border-border bg-surface text-foreground-subtle'
+                      : 'border-border bg-surface text-border-strong',
             )}
         >
             {state === 'submitted' && <CheckIcon className="size-4" />}
+            {state === 'incorrect' && <XIcon className="size-4" />}
             {state === 'mine' && <PencilLineIcon className="size-4" />}
         </span>
     );
@@ -61,11 +78,14 @@ function QuizRow({
     quiz,
     when,
     badge,
+    past = false,
 }: {
     studyId: string;
     quiz: DeepsItemResponse;
     when: React.ReactNode;
     badge: React.ReactNode;
+    /** 지난 문제 행(결과 아이콘) */
+    past?: boolean;
 }) {
     return (
         <li>
@@ -73,11 +93,17 @@ function QuizRow({
                 href={`/study/${studyId}/quiz/${quiz.id}`}
                 className="group grid gap-3 p-5 transition hover:bg-primary-subtle/30 sm:grid-cols-[36px_minmax(0,1fr)_110px_76px_16px] sm:items-center"
             >
-                <RowIcon state={rowState(quiz)} />
+                <RowIcon state={rowState(quiz, past)} />
                 <div className="min-w-0">
-                    <h3 className="truncate text-sm font-extrabold text-foreground group-hover:text-primary-strong">
-                        {quiz.title}
-                    </h3>
+                    <div className="flex min-w-0 items-center gap-2">
+                        <h3 className="truncate text-sm font-extrabold text-foreground group-hover:text-primary-strong">
+                            {quiz.title}
+                        </h3>
+                        <TypeTag
+                            type={deepsTypeOf(quiz.type)}
+                            className="shrink-0"
+                        />
+                    </div>
                     <p className="mt-1 text-xs text-foreground-subtle">
                         {`출제자 ${quiz.creator?.nickname ?? '탈퇴한 사용자'}`}
                     </p>
@@ -116,6 +142,9 @@ function PastBadge({ quiz }: { quiz: DeepsItemResponse }) {
                 내가 낸 문제
             </StatusBadge>
         );
+    // 결과 필드(#170)가 있으면 정답·오답·채점 대기, 없으면 지금처럼 제출함
+    const result = resultOf(quiz.myResult);
+    if (result) return <ResultBadge result={result} className={rowBadgeClass} />;
     if (quiz.isSubmitted)
         return (
             <StatusBadge tone="success" className={rowBadgeClass}>
@@ -295,6 +324,7 @@ export function PastQuizzes({
                                 </span>
                             }
                             badge={<PastBadge quiz={quiz} />}
+                            past
                         />
                     ))}
                 </ul>

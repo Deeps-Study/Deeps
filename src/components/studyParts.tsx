@@ -1,7 +1,8 @@
 import Image from 'next/image';
 import cn from 'classnames';
+import type { AnswerResult, DeepsType } from '@/types/deeps';
 import type { StudyResponse } from '@/types/study';
-import { LockIcon } from './icons';
+import { CheckIcon, LockIcon, XIcon } from './icons';
 
 /* 홈(카드·상세·참여 모달)과 스터디 페이지가 함께 쓰는 작은 조각. */
 
@@ -19,11 +20,13 @@ export function formatPeriod(study: Pick<StudyResponse, 'startDate' | 'endDate'>
 export const tagClass =
     'inline-flex items-center gap-1 rounded-lg bg-surface-muted px-2 py-1 text-[11px] font-extrabold text-foreground-muted';
 
-type StatusTone = 'neutral' | 'success';
+type StatusTone = 'neutral' | 'success' | 'danger' | 'waiting';
 
 const toneClass: Record<StatusTone, string> = {
     neutral: 'bg-surface-muted text-foreground-muted',
     success: 'bg-primary-subtle text-primary-strong',
+    danger: 'bg-error-subtle text-error-hover',
+    waiting: 'bg-hint-subtle text-hint-strong',
 };
 
 export function StatusBadge({
@@ -47,6 +50,79 @@ export function StatusBadge({
         </span>
     );
 }
+
+const RESULT_LABEL: Record<AnswerResult, string> = {
+    CORRECT: '정답',
+    INCORRECT: '오답',
+    PENDING: '채점 대기',
+};
+
+/** 결과 값이면 그 값, 아니면 null(모르는 값·공개 전) */
+export function resultOf(value: unknown): AnswerResult | null {
+    return value === 'CORRECT' || value === 'INCORRECT' || value === 'PENDING'
+        ? value
+        : null;
+}
+
+/** 채점 결과 배지(#170): 정답 ✓ / 오답 ✕ / 채점 대기. auto면 "자동 채점 · " 앞붙임 */
+export function ResultBadge({
+    result,
+    auto = false,
+    className,
+}: {
+    result: AnswerResult;
+    auto?: boolean;
+    className?: string;
+}) {
+    const tone: StatusTone =
+        result === 'CORRECT'
+            ? 'success'
+            : result === 'INCORRECT'
+              ? 'danger'
+              : 'waiting';
+    return (
+        <StatusBadge tone={tone} className={className}>
+            {result === 'CORRECT' && <CheckIcon className="size-3" />}
+            {result === 'INCORRECT' && <XIcon className="size-3" />}
+            {auto && result !== 'PENDING'
+                ? `자동 채점 · ${RESULT_LABEL[result]}`
+                : RESULT_LABEL[result]}
+        </StatusBadge>
+    );
+}
+
+const TYPE_TAG: Record<DeepsType, string> = {
+    MULTIPLE_CHOICE: '객관식',
+    OX: 'O/X',
+    SUBJECTIVE: '주관식',
+    CODE: '코드',
+};
+
+/** 유형 값이면 그 값, 아니면 null(옛 응답) */
+export function deepsTypeOf(value: unknown): DeepsType | null {
+    return value === 'MULTIPLE_CHOICE' ||
+        value === 'OX' ||
+        value === 'SUBJECTIVE' ||
+        value === 'CODE'
+        ? value
+        : null;
+}
+
+/** 문제 유형 태그(#170). 유형을 모르면 그리지 않는다. */
+export function TypeTag({
+    type,
+    className,
+}: {
+    type: DeepsType | null | undefined;
+    className?: string;
+}) {
+    if (!type) return null;
+    return <span className={cn(tagClass, className)}>{TYPE_TAG[type]}</span>;
+}
+
+/** [복수 정답] 강조 태그(#170, 디자인 0-2) */
+export const multiTagClass =
+    'inline-flex items-center rounded-lg bg-primary-subtle px-2 py-1 text-[11px] font-extrabold text-primary-strong';
 
 export function PrivateBadge() {
     return (
