@@ -185,6 +185,8 @@ function QuizForm({
         hint: useId(),
         deadline: useId(),
         deadlineHelp: useId(),
+        deadlineLabel: useId(),
+        deadlineValue: useId(),
         solution: useId(),
         error: useId(),
     };
@@ -343,7 +345,7 @@ function QuizForm({
                             }
                         }}
                     >
-                        <legend className={labelClass}>
+                        <legend id={ids.deadlineLabel} className={labelClass}>
                             마감 날짜 <Required />
                         </legend>
                         <button
@@ -352,6 +354,11 @@ function QuizForm({
                             type="button"
                             onClick={() => setCalendarOpen((open) => !open)}
                             aria-expanded={calendarOpen}
+                            aria-labelledby={
+                                deadline
+                                    ? `${ids.deadlineLabel} ${ids.deadlineValue}`
+                                    : ids.deadlineLabel
+                            }
                             aria-describedby={ids.deadlineHelp}
                             className={cn(
                                 inputClass,
@@ -360,6 +367,7 @@ function QuizForm({
                             )}
                         >
                             <span
+                                id={ids.deadlineValue}
                                 className={
                                     deadline
                                         ? 'text-foreground-body'
@@ -390,6 +398,7 @@ function QuizForm({
                         )}
                         <small
                             id={ids.deadlineHelp}
+                            aria-live="polite"
                             className={cn(
                                 helpClass,
                                 showDeadlineError
