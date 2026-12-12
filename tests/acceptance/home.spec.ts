@@ -37,7 +37,6 @@ import {
     cardHeading,
     clickUntilVisible,
     createButton,
-    createDialog,
     dayButton,
     descriptionInput,
     dialogWithHeading,
@@ -116,7 +115,7 @@ const ENDED: FakeStudy = {
 const FULL: FakeStudy = inProgress('study-full', '가짜 정원 찬 스터디', { currentMemberCount: 4, maxMemberCount: 4 });
 
 const ALL = [ING, SECRET, BEFORE, ENDED];
-/** 만들기 모달 테스트용 계정: 스터디 3개 이상이면 제한 안내가 뜨므로(11절) 2개만 둔다(팀장 결정 2026-12-01). */
+/** 만들기 모달 테스트용 계정(2개). #172로 개수 제한은 없어졌지만(11절) 기존 테스트는 그대로 둔다. */
 const CREATABLE = [ING, ENDED];
 
 function fakes(studies: FakeStudy[] = ALL, extra: Partial<FakeState> = {}): Partial<FakeState> {
@@ -906,11 +905,34 @@ test.describe('10. 기존 참여 오류 처리는 그대로 동작한다', () =>
     });
 });
 
-test.describe('11. 스터디 수 제한 안내는 그대로 동작한다', () => {
-    test('스터디가 3개면 만들기 대신 제한 안내가 보인다', async ({ page }) => {
+// 이슈 #172: 스터디 참여·만들기 개수 제한(최대 3개)과 그 안내를 없앴다(가짜 백엔드도 제한하지 않는다).
+test.describe('11. 스터디 수 제한이 없다(#172)', () => {
+    test('스터디가 3개여도 만들기 모달이 열리고 만들 수 있다, 제한 안내 없음', async ({ page }) => {
         await resetFakes(fakes([ING, SECRET, BEFORE]));
+        await page.clock.setFixedTime(CALENDAR_TODAY);
         await openHome(page, 1280);
-        await clickUntilVisible(createButton(page), page.getByText(LIMIT_MESSAGE).filter({ visible: true }).first());
-        await expect(createDialog(page)).toHaveCount(0);
+        const dialog = await openCreateDialog(page);
+        await expect(page.getByText(LIMIT_MESSAGE)).toHaveCount(0);
+        await fillCreateForm(page, dialog, { title: '가짜 네 번째 스터디', start: 16, end: 22, tags: ['fake'] });
+        await expect(submitButton(dialog)).toBeEnabled();
+        await submitButton(dialog).click();
+        await expect.poll(async () => (await postsTo('/studies')).length, '만들기 요청').toBe(1);
+        await expect(page.getByText(LIMIT_MESSAGE)).toHaveCount(0);
+    });
+
+    test('스터디가 3개여도 초대 링크로 네 번째 스터디에 참여한다, 제한 안내 없음', async ({ page }) => {
+        const fourth = inProgress('study-fourth', '가짜 네 번째 참여 스터디');
+        await resetFakes(
+            fakes([ING, SECRET, BEFORE], {
+                responses: { ...studyPageResponses({ ...fourth }), [`/studies/${fourth.id}/preview`]: fourth },
+            }),
+        );
+        await openHome(page, 1280, `/?joinStudy=${fourth.id}`);
+        const dialog = dialogWithHeading(page, fourth.title);
+        await expect(dialog).toBeVisible();
+        await expect(page.getByText(LIMIT_MESSAGE)).toHaveCount(0);
+        await clickUntilUrl(page, dialog.getByRole('button', { name: '스터디 입장하기', exact: true }), `${BROWSER_URL}/study/${fourth.id}`);
+        expect((await postsTo(`/studies/${fourth.id}/members`)).length).toBeGreaterThanOrEqual(1);
+        await expect(page.getByText(LIMIT_MESSAGE)).toHaveCount(0);
     });
 });

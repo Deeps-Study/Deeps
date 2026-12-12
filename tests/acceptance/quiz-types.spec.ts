@@ -15,14 +15,30 @@
 //   유형 버튼·O/X 버튼은 button(aria-pressed) 또는 radio(aria-checked/checked) 어느 쪽이어도 된다.
 // - "선택됨"은 aria-pressed="true", aria-checked="true", aria-selected="true", input.checked 중 하나다.
 // - 비운 선택 칸(가이드·템플릿)은 본문에 없거나 빈 글("")이면 된다. 주관식 출제 본문의 type은 "SUBJECTIVE"이거나 없어도 된다.
-// - 객관식 보기 표시 A~E는 보기 입력(숨긴 radio/checkbox)을 감싼 label의 보이는 글이 "A"로 시작하는 것으로 본다.
+// - 객관식 보기 글머리(조건 A로 1~5 숫자)는 보기 입력(숨긴 radio/checkbox)을 감싼 label의 보이는 글이 번호로 시작하는 것으로 본다.
 // - 결과 배지는 보이는 글 "정답"/"오답"/"채점 대기"(정확히 그 글인 요소)다. 내 답변 카드의 배지는 h2 "내 답변"과 같은 줄이다.
-// - 객관식 "정답 보기와 내가 고른 보기가 구분": 정답 보기 줄에 "정답", 내가 고른 보기 줄에 "내 선택" 글이 있다(디자인 4-2).
-//   O/X "정답이 보인다": 카드 글에 "정답 O" 또는 "정답 X"(사이 공백·기호 허용)가 있다.
+// - 객관식·O/X "정답 보기와 내가 고른 보기가 구분": 조건 B·C에 따라 색 + 보조기기 글("정답"·"내 선택")로 본다.
 // - 목록 아이콘: 정답 행은 확인(lucide check 계열), 오답 행은 엑스(lucide x 계열) svg class로 본다.
 // - 16 "응답 어디에도": 브라우저가 받은 앱 응답(HTML·RSC·/api JSON) 글에 값이 든 정답·결과 필드, CORRECT/INCORRECT/PENDING,
 //   출제자 전용 가이드 글이 없다. 화면은 script를 뺀 글(숨긴 글 포함)에 결과 배지 글이 없다("복수 정답" 배지는 뺀다).
 // - 기존 문제(유형 필드 없음)는 가짜 백엔드 quizTypes를 끈 상태(옛 응답 모양)로 만든다.
+//
+// PM 화면 확인 피드백으로 바뀐 완료 조건(팀장 결정 2026-12-12, 되돌릴 수 있음). 아래가 위의 디자인 안 해석보다 앞선다.
+// A) 출제 뒤 모든 곳(풀이 보기, 내 답변 결과, 멤버 답변, 제출 현황, 출제자 "등록한 정답")의 객관식 보기 글머리는 A~E가 아니라 1~5 숫자다.
+// B) 객관식·O/X 결과 목록에서 "내 선택" 칩을 없앤다. 고른 보기는 색(테두리·배경)으로만 구분하고, 보조기기에는 숨김 글
+//    (예: sr-only "내 선택")이나 aria 속성으로 알린다.
+// C) 객관식·O/X "정답" 칩도 없앤다(출제자 "등록한 정답"·결과 목록, 풀이자 마감 뒤 결과 목록). 색 + 보조기기용 "정답".
+// D) 객관식·O/X는 마감 전에도 자동 채점 안내가 보인다. 출제자 관리 카드 "마감되면 시스템이 정답 기준으로 자동 채점해요.",
+//    풀이자 답변 영역 "마감 후 정답 기준으로 자동 채점돼요.". 주관식·코드에는 없다. 마감 뒤 문구는 그대로.
+// E) 오답 결과 배지에서 ✕ 아이콘을 없앤다(글 "오답"만, 출제자는 "자동 채점 · 오답"). 정답 배지 ✓는 그대로.
+//    스터디 목록 오답 행의 ✕ 아이콘(20)은 그대로.
+// 위 조건의 QA 해석:
+// - "보이는 글"은 sr-only처럼 잘라 숨긴 글(1px 이하·overflow hidden, clip rect(0…), clip-path inset(50%))을 뺀 글이다.
+//   "보조기기 글"은 aria-hidden 밖의 글(숨김 글 포함)과 aria-label이다.
+// - "색으로 구분"은 줄(객관식 li, O/X 칸)의 배경·테두리·그림자·외곽선 계산값이 표시 없는 줄과 다른 것으로 본다.
+// - 숫자 글머리는 줄의 보이는 글이 보기 번호(1부터)로 시작하는 것, 결과 카드 보이는 글에 따로 선 A~E 글자가 없는 것으로 본다.
+// - 마감 전 안내(D)는 마감 뒤에는 보이지 않는 것으로 본다.
+// - 결과 배지의 아이콘 유무(E)는 글이 정확히 "오답"(또는 "자동 채점 · 오답")인 요소 안의 svg로 본다.
 import type { Locator, Page, Response } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { BROWSER_URL } from './support/env';
@@ -30,6 +46,7 @@ import { readFakes, resetFakes, type FakeAnswer, type FakeState } from './suppor
 import { clickUntilVisible } from './support/home';
 import { member, openStudy, sectionOf, signIn, studyFakes, tab, type FakeQuiz } from './support/study';
 import { F, TYPE, listItemFields, quizTypeRaw } from './support/quiz-shape.mjs';
+import { pickDeadline } from './support/deadline';
 
 test.use({ actionTimeout: 5_000 });
 
@@ -71,6 +88,8 @@ const CORRECT = '정답';
 const INCORRECT = '오답';
 const PENDING = '채점 대기';
 const MY_PICK = '내 선택';
+const SOLVER_AUTO_NOTE = '마감 후 정답 기준으로 자동 채점돼요.';
+const CREATOR_AUTO_NOTE = '마감되면 시스템이 정답 기준으로 자동 채점해요.';
 
 // ─── 시간 ──────────────────────────────────────────────────────
 const SEC = 1000;
@@ -246,7 +265,6 @@ function fakes({ q = quiz(), answers = [], quizTypes = true, extra = {} }: FakeO
 const byLabel = (page: Page, name: string) => page.getByLabel(new RegExp(`^\\s*${name}\\s*\\*?\\s*$`));
 const titleInput = (page: Page) => byLabel(page, '문제 제목');
 const descEditor = (page: Page) => byLabel(page, '문제 내용');
-const deadlineInput = (page: Page) => byLabel(page, '마감 날짜');
 const solEditor = (page: Page) => byLabel(page, '해설');
 const createButton = (page: Page) => page.getByRole('button', { name: CREATE_SUBMIT, exact: true });
 const saveButton = (page: Page) => page.getByRole('button', { name: SAVE, exact: true });
@@ -292,6 +310,90 @@ const itemOf = (card: Locator, nickname: string, contentText: string) =>
 /** 보기 글이 든 목록 항목(li). 결과 카드의 보기 줄 */
 const lineOf = (scope: Locator, choice: string) =>
     scope.getByText(choice, { exact: false }).filter({ visible: true }).first().locator('xpath=ancestor::li[1]');
+
+/** O/X 결과 칸: 글이 정확히 "O"/"X"인 요소의 부모 */
+const oxCellOf = (scope: Locator, letter: 'O' | 'X') =>
+    scope.getByText(letter, { exact: true }).filter({ visible: true }).first().locator('xpath=..');
+
+/** 눈에 보이는 글(sr-only처럼 잘라 숨긴 글·display none·aria 무관) */
+const visualText = (locator: Locator) =>
+    locator.first().evaluate((root) => {
+        const hidden = (start: Element | null) => {
+            for (let e = start; e; e = e.parentElement) {
+                const st = getComputedStyle(e);
+                if (st.display === 'none' || st.visibility === 'hidden') return true;
+                const r = e.getBoundingClientRect();
+                if (st.overflow === 'hidden' && r.width <= 1 && r.height <= 1) return true;
+                if (/rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(st.clip) || /inset\(50%\)/.test(st.clipPath)) return true;
+                if (e === root) break;
+            }
+            return false;
+        };
+        const out: string[] = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!hidden(n.parentElement)) out.push(n.textContent ?? '');
+        return out.join(' ').replace(/\s+/g, ' ').trim();
+    });
+
+/** 보조기기 글: aria-hidden 밖의 글(숨김 글 포함)과 aria-label·aria-describedby 글 */
+const a11yText = (locator: Locator) =>
+    locator.first().evaluate((root) => {
+        const out: string[] = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (n.parentElement?.closest('[aria-hidden="true"]')) continue;
+            out.push(n.textContent ?? '');
+        }
+        for (const el of [root, ...root.querySelectorAll('*')]) {
+            out.push(el.getAttribute('aria-label') ?? '');
+            for (const id of (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)) {
+                out.push(document.getElementById(id)?.textContent ?? '');
+            }
+        }
+        return out.join(' ').replace(/\s+/g, ' ').trim();
+    });
+
+/** 줄의 색 표시(배경·테두리·그림자·외곽선 계산값) */
+const toneOf = (locator: Locator) =>
+    locator.first().evaluate((el) => {
+        const st = getComputedStyle(el);
+        return [st.backgroundColor, st.borderTopColor, st.boxShadow, st.outlineStyle === 'none' ? '' : st.outlineColor].join('|');
+    });
+
+/** 조건 B·C: 줄에 "정답"·"내 선택" 칩이 보이지 않고, 보조기기 글로만 알린다 */
+async function expectMarks(line: Locator, name: string, { correct, mine }: { correct: boolean; mine: boolean }) {
+    await expect(line, name).toBeVisible();
+    const visual = await visualText(line);
+    expect(visual, `${name} 보이는 "정답" 칩 없음`).not.toMatch(/(^|\s)정답($|\s)/);
+    expect(visual, `${name} 보이는 "내 선택" 칩 없음`).not.toContain(MY_PICK);
+    const a11y = await a11yText(line);
+    if (correct) expect(a11y, `${name} 보조기기 "정답"`).toContain(CORRECT);
+    else expect(a11y, `${name} 보조기기 "정답" 없음`).not.toMatch(/(^|\s)정답($|\s|,)/);
+    if (mine) expect(a11y, `${name} 보조기기 "내 선택"`).toContain(MY_PICK);
+    else expect(a11y, `${name} 보조기기 "내 선택" 없음`).not.toContain(MY_PICK);
+}
+
+/** 조건 A: 줄의 보이는 글이 보기 번호(1부터)로 시작한다 */
+async function expectNumbered(line: Locator, index: number) {
+    expect(await visualText(line), `${index + 1}번 글머리`).toMatch(new RegExp(`^${index + 1}(?!\\d)`));
+}
+
+/** 조건 A: 보이는 글에 따로 선 A~E 글자(옛 글머리·"정답 B, C" 요약)가 없다 */
+async function expectNoLetters(scope: Locator, name: string) {
+    expect(await visualText(scope), `${name}에 A~E 글머리 없음`).not.toMatch(/(^|[\s,·])[A-E](?=$|[\s,·])/);
+}
+
+/** 조건 E: 글이 정확히 pattern인 요소들 안에 svg가 있는지(요소마다) */
+const iconsIn = (scope: Locator, pattern: RegExp) =>
+    scope.first().evaluate(
+        (root, src) => {
+            const re = new RegExp(src);
+            return [root, ...root.querySelectorAll('*')]
+                .filter((el) => re.test((el.textContent ?? '').replace(/\s+/g, ' ').trim()))
+                .map((el) => el.querySelector('svg') !== null);
+        },
+        pattern.source,
+    );
 
 function escape(s: string) {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -372,7 +474,7 @@ async function openCreate(page: Page, options: FakeOptions = {}) {
 async function fillBase(page: Page, title = '가짜 새 유형 문제') {
     await titleInput(page).fill(title);
     await typeInEditor(page, descEditor(page), '가짜 새 본문');
-    await deadlineInput(page).fill(addDays(kstDate(), 2));
+    await pickDeadline(page, addDays(kstDate(), 2));
     await typeInEditor(page, solEditor(page), '가짜 새 해설');
 }
 
@@ -769,15 +871,15 @@ test.describe('9. 제목 위 유형 태그와 [복수 정답] 배지', () => {
 /** 문제 h1이 든 영역(h1 위 태그까지 들어오는 가장 가까운 조상) */
 const problemArea = (page: Page) => h1(page).locator('xpath=ancestor::*[.//time or .//*[normalize-space(.)="마감된 문제"]][1]');
 
-test.describe('10. 객관식 풀이: A~E 보기, 하나/여러 개 고르기, 골라야 제출', () => {
-    test('정답 하나: 보기 넷이 A~D, 하나만 고를 수 있고, 고르기 전 제출 불가, 본문 { selectedChoiceIndexes }', async ({ page }) => {
+test.describe('10. 객관식 풀이: 1~5 번호 보기(조건 A), 하나/여러 개 고르기, 골라야 제출', () => {
+    test('정답 하나: 보기 넷이 1~4, 하나만 고를 수 있고, 고르기 전 제출 불가, 본문 { selectedChoiceIndexes }', async ({ page }) => {
         await open(page, { q: quiz({ correct: [1] }) });
         await expect(editors(page), '편집기 없음').toHaveCount(0);
         for (const [i, c] of CHOICES.entries()) {
             const o = option(page, c);
             await expect(o, c).toHaveCount(1);
             const label = await o.evaluate((el) => ((el.closest('label') ?? el.parentElement) as HTMLElement).innerText.trim());
-            expect(label, `${c} 앞 표시`).toMatch(new RegExp(`^${'ABCD'[i]}\\b`));
+            expect(label, `${c} 앞 표시`).toMatch(new RegExp(`^${i + 1}(?!\\d)`));
         }
         await expect(answerSubmit(page), '고르기 전').toBeDisabled();
         await choose(page, CHOICES[0]);
@@ -813,11 +915,11 @@ test.describe('10. 객관식 풀이: A~E 보기, 하나/여러 개 고르기, �
         expect([...(body[F.selectedChoiceIndexes] as number[])].sort()).toEqual([0, 2]);
     });
 
-    test('보기 다섯이면 E까지', async ({ page }) => {
+    test('보기 다섯이면 5까지', async ({ page }) => {
         const five = [...CHOICES, '가짜 보기 다섯째'];
         await open(page, { q: quiz({ choices: five, correct: [4] }) });
         const label = await option(page, five[4]).evaluate((el) => ((el.closest('label') ?? el.parentElement) as HTMLElement).innerText.trim());
-        expect(label).toMatch(/^E\b/);
+        expect(label).toMatch(/^5(?!\d)/);
     });
 });
 
@@ -1016,7 +1118,8 @@ async function expectNoLeak(page: Page, read: () => Promise<{ url: string; body:
     for (const { url, body } of got) {
         for (const [name, re] of LEAKS) expect(body, `${url}에 ${name}`).not.toMatch(re);
     }
-    const dom = (await domText(page)).replaceAll(MULTI, '');
+    // 조건 D의 마감 전 안내 문구는 결과가 아니므로 뺀다.
+    const dom = (await domText(page)).replaceAll(MULTI, '').replaceAll(SOLVER_AUTO_NOTE, '').replaceAll(CREATOR_AUTO_NOTE, '');
     expect(dom, '화면에 결과 배지 글').not.toMatch(/(^|[\s·[(])(정답|오답|채점 대기)($|[\s·\])])/);
     expect(dom, '화면에 자동 채점').not.toContain('자동 채점');
     expect(dom, '화면에 가이드').not.toContain(GUIDE_SECRET);
@@ -1081,7 +1184,7 @@ test.describe('16. 마감 전 풀이자 화면과 응답 어디에도 정답·�
 const myHeaderRow = (page: Page) => h2(page, MY_HEADING).first().locator('xpath=..');
 
 test.describe('17. 풀이자 내 답변 카드', () => {
-    test('객관식 오답: "오답", 정답 보기 줄에 "정답", 고른 보기 줄에 "내 선택"', async ({ page }) => {
+    test('객관식 오답: "오답"(✕ 없음), 번호 글머리, 정답·고른 보기는 색과 보조기기 글로만(칩 없음)', async ({ page }) => {
         await open(page, {
             q: expired({ correct: [1, 2] }),
             answers: [mcAnswer('a-me', ME.id, ME.nickname, [1], 90), mcAnswer('a-1', 'user-3', '다른멤버가', [1, 2], 80)],
@@ -1089,30 +1192,54 @@ test.describe('17. 풀이자 내 답변 카드', () => {
         const row = myHeaderRow(page);
         await expect(text(row, INCORRECT)).toHaveCount(1);
         await expect(text(row, CORRECT)).toHaveCount(0);
+        const badges = await iconsIn(row, /^오답$/);
+        expect(badges.length, '오답 배지').toBeGreaterThan(0);
+        expect(badges, '오답 배지에 ✕ 아이콘 없음(조건 E)').not.toContain(true);
         const card = cardOf(page, MY_HEADING);
-        await expect(lineOf(card, CHOICES[1])).toContainText(CORRECT);
-        await expect(lineOf(card, CHOICES[1])).toContainText(MY_PICK);
-        await expect(lineOf(card, CHOICES[2])).toContainText(CORRECT);
-        await expect(lineOf(card, CHOICES[2])).not.toContainText(MY_PICK);
-        await expect(lineOf(card, CHOICES[0])).not.toContainText(CORRECT);
-        await expect(lineOf(card, CHOICES[0])).not.toContainText(MY_PICK);
+        await expectMarks(lineOf(card, CHOICES[1]), '2번(정답·내 선택)', { correct: true, mine: true });
+        await expectMarks(lineOf(card, CHOICES[2]), '3번(정답)', { correct: true, mine: false });
+        await expectMarks(lineOf(card, CHOICES[0]), '1번(표시 없음)', { correct: false, mine: false });
+        const plain = await toneOf(lineOf(card, CHOICES[0]));
+        expect(await toneOf(lineOf(card, CHOICES[1])), '정답·고른 줄 색').not.toBe(plain);
+        expect(await toneOf(lineOf(card, CHOICES[2])), '정답 줄 색').not.toBe(plain);
+        for (const [i, c] of CHOICES.entries()) await expectNumbered(lineOf(card, c), i);
+        await expectNoLetters(card, '내 답변 카드');
+    });
+
+    test('객관식 오답에서 정답이 아닌 보기를 고르면 그 줄도 색으로 구분(칩 없음)', async ({ page }) => {
+        await open(page, { q: expired({ correct: [1] }), answers: [mcAnswer('a-me', ME.id, ME.nickname, [3], 90)] });
+        const card = cardOf(page, MY_HEADING);
+        await expectMarks(lineOf(card, CHOICES[3]), '4번(내 선택·오답)', { correct: false, mine: true });
+        await expectMarks(lineOf(card, CHOICES[1]), '2번(정답)', { correct: true, mine: false });
+        const plain = await toneOf(lineOf(card, CHOICES[0]));
+        expect(await toneOf(lineOf(card, CHOICES[3])), '고른 오답 줄 색').not.toBe(plain);
+        expect(await toneOf(lineOf(card, CHOICES[3])), '고른 오답 줄과 정답 줄 색이 다르다').not.toBe(await toneOf(lineOf(card, CHOICES[1])));
     });
 
     test('객관식 정답: "정답" 배지', async ({ page }) => {
         await open(page, { q: expired({ correct: [3] }), answers: [mcAnswer('a-me', ME.id, ME.nickname, [3], 90)] });
         await expect(text(myHeaderRow(page), CORRECT)).toHaveCount(1);
         await expect(text(myHeaderRow(page), INCORRECT)).toHaveCount(0);
-        await expect(lineOf(cardOf(page, MY_HEADING), CHOICES[3])).toContainText(MY_PICK);
+        const badges = await iconsIn(myHeaderRow(page), /^정답$/);
+        expect(badges, '정답 배지 ✓는 그대로(조건 E)').toContain(true);
+        await expectMarks(lineOf(cardOf(page, MY_HEADING), CHOICES[3]), '4번(정답·내 선택)', { correct: true, mine: true });
     });
 
-    test('O/X: 배지와 정답이 보인다', async ({ page }) => {
+    test('O/X: 배지, 정답·고른 칸은 색과 보조기기 글로만(칩 없음), 오답 배지 ✕ 없음', async ({ page }) => {
         await open(page, { q: expired({ type: 'OX', ox: true }), answers: [oxAnswer('a-me', ME.id, ME.nickname, false, 90)] });
         await expect(text(myHeaderRow(page), INCORRECT)).toHaveCount(1);
-        expect(await visibleText(cardOf(page, MY_HEADING))).toMatch(/정답\s*[:·]?\s*O(\s|$|·)/);
+        expect(await iconsIn(myHeaderRow(page), /^오답$/), '오답 배지 ✕ 없음').not.toContain(true);
+        let card = cardOf(page, MY_HEADING);
+        await expectMarks(oxCellOf(card, 'O'), 'O(정답)', { correct: true, mine: false });
+        await expectMarks(oxCellOf(card, 'X'), 'X(내 선택)', { correct: false, mine: true });
+        expect(await toneOf(oxCellOf(card, 'O')), 'O·X 칸 색이 다르다').not.toBe(await toneOf(oxCellOf(card, 'X')));
 
         await open(page, { q: expired({ type: 'OX', ox: false }), answers: [oxAnswer('a-me', ME.id, ME.nickname, false, 90)] });
         await expect(text(myHeaderRow(page), CORRECT)).toHaveCount(1);
-        expect(await visibleText(cardOf(page, MY_HEADING))).toMatch(/정답\s*[:·]?\s*X(\s|$|·)/);
+        card = cardOf(page, MY_HEADING);
+        await expectMarks(oxCellOf(card, 'X'), 'X(정답·내 선택)', { correct: true, mine: true });
+        await expectMarks(oxCellOf(card, 'O'), 'O(표시 없음)', { correct: false, mine: false });
+        expect(await toneOf(oxCellOf(card, 'X')), 'X 칸 색').not.toBe(await toneOf(oxCellOf(card, 'O')));
     });
 
     for (const type of ['SUBJECTIVE', 'CODE'] as const) {
@@ -1128,8 +1255,10 @@ test.describe('17. 풀이자 내 답변 카드', () => {
         await open(page, { q: expired({ correct: [2] }), answers: [mcAnswer('a-1', 'user-3', '다른멤버가', [2], 80)] });
         const card = cardOf(page, MY_HEADING);
         await expect(text(card, NO_MY_ANSWER)).toHaveCount(1);
-        await expect(lineOf(card, CHOICES[2])).toContainText(CORRECT);
-        await expect(lineOf(card, CHOICES[0])).not.toContainText(CORRECT);
+        await expectMarks(lineOf(card, CHOICES[2]), '3번(정답)', { correct: true, mine: false });
+        await expectMarks(lineOf(card, CHOICES[0]), '1번(표시 없음)', { correct: false, mine: false });
+        expect(await toneOf(lineOf(card, CHOICES[2])), '정답 줄 색').not.toBe(await toneOf(lineOf(card, CHOICES[0])));
+        await expectNumbered(lineOf(card, CHOICES[2]), 2);
         await expect(text(myHeaderRow(page), INCORRECT)).toHaveCount(0);
     });
 
@@ -1150,7 +1279,7 @@ test.describe('17. 풀이자 내 답변 카드', () => {
 });
 
 test.describe('18. 멤버 답변 카드: 결과 배지와 고른 보기·O/X', () => {
-    test('객관식: 항목마다 "정답"/"오답"과 고른 보기 글', async ({ page }) => {
+    test('객관식: 항목마다 "정답"/"오답"(✕ 없음)과 번호 글머리의 고른 보기 글', async ({ page }) => {
         await open(page, {
             q: expired({ correct: [1] }),
             answers: [
@@ -1169,6 +1298,15 @@ test.describe('18. 멤버 답변 카드: 결과 배지와 고른 보기·O/X', (
         await expect(a).toContainText(CHOICES[1]);
         await expect(b).toContainText(CHOICES[3]);
         await expect(text(itemOf(card, ME.nickname, CHOICES[1]), CORRECT), '맨 위 내 답변 항목도').toHaveCount(1);
+        // 조건 A: 고른 보기 글머리는 번호
+        await expectNumbered(lineOf(a, CHOICES[1]), 1);
+        await expectNumbered(lineOf(b, CHOICES[3]), 3);
+        await expectNoLetters(card, '멤버 답변 카드');
+        // 조건 E: 오답 배지 ✕ 없음, 정답 배지 ✓ 그대로
+        const wrong = await iconsIn(b, /^오답$/);
+        expect(wrong.length, '오답 배지').toBeGreaterThan(0);
+        expect(wrong, '오답 배지 ✕ 없음').not.toContain(true);
+        expect(await iconsIn(a, /^정답$/), '정답 배지 ✓').toContain(true);
     });
 
     test('O/X: 항목마다 배지와 고른 O/X', async ({ page }) => {
@@ -1205,13 +1343,17 @@ test.describe('19. 출제자 제출 현황과 관리 카드', () => {
         await expect(itemOf(card, '다른멤버가', CHOICES[1])).toBeVisible();
         const b = itemOf(card, '다른멤버나', CHOICES[0]);
         await expect(b).toContainText(CHOICES[3]);
+        // 조건 A: 제출 현황의 고른 보기 글머리도 번호
+        await expectNumbered(lineOf(b, CHOICES[0]), 0);
+        await expectNumbered(lineOf(b, CHOICES[3]), 3);
+        await expectNoLetters(card, '제출 현황');
 
         await open(page, { q: quiz({ type: 'OX', mine: true }), answers: [oxAnswer('a-1', 'user-3', '다른멤버가', false)] });
         const ox = cardOf(page, SUBMISSIONS_HEADING).getByText('다른멤버가', { exact: true }).first().locator('xpath=ancestor::li[1]');
         expect(await visibleText(ox)).toMatch(/(^|\s)X(\s|$)/);
     });
 
-    test('마감 뒤 객관식: [자동 채점 · 정답]/[자동 채점 · 오답], "풀이 기간 종료"와 자동 채점 안내', async ({ page }) => {
+    test('마감 뒤 객관식: [자동 채점 · 정답]/[자동 채점 · 오답](✕ 없음), "풀이 기간 종료"와 자동 채점 안내', async ({ page }) => {
         await open(page, {
             q: expired({ mine: true, correct: [1] }),
             answers: [mcAnswer('a-1', 'user-3', '다른멤버가', [1], 80), mcAnswer('a-2', 'user-4', '다른멤버나', [2], 70)],
@@ -1219,9 +1361,14 @@ test.describe('19. 출제자 제출 현황과 관리 카드', () => {
         const card = cardOf(page, SUBMISSIONS_HEADING);
         await expect(itemOf(card, '다른멤버가', CHOICES[1])).toContainText(/자동 채점\s*·\s*정답/);
         await expect(itemOf(card, '다른멤버나', CHOICES[2])).toContainText(/자동 채점\s*·\s*오답/);
+        const wrong = await iconsIn(itemOf(card, '다른멤버나', CHOICES[2]), /^자동 채점\s*·\s*오답$/);
+        expect(wrong.length, '자동 채점 · 오답 배지').toBeGreaterThan(0);
+        expect(wrong, '자동 채점 · 오답 배지에 ✕ 없음(조건 E)').not.toContain(true);
+        await expectNumbered(lineOf(itemOf(card, '다른멤버나', CHOICES[2]), CHOICES[2]), 2);
         const manage = cardOf(page, MANAGE_HEADING);
         await expect(text(manage, ENDED_BOX)).toHaveCount(1);
         await expect(text(manage, AUTO_GRADED_NOTE)).toHaveCount(1);
+        await expect(text(manage, CREATOR_AUTO_NOTE), '마감 전 안내는 마감 뒤 없음').toHaveCount(0);
     });
 
     test('마감 뒤 O/X도 자동 채점 표시와 안내', async ({ page }) => {
@@ -1251,6 +1398,96 @@ test.describe('19. 출제자 제출 현황과 관리 카드', () => {
             const manage = cardOf(page, MANAGE_HEADING);
             await expect(text(manage, ENDED_BOX)).toHaveCount(1);
             await expect(text(manage, AUTO_GRADED_NOTE)).toHaveCount(0);
+        });
+    }
+});
+
+// ─── 조건 C: 출제자 "등록한 정답" ───────────────────────────────
+/** 출제자 문제 영역의 "등록한 정답" 상자(제목 글에서 contains가 처음 함께 들어오는 조상) */
+const ownAnswerBox = (page: Page, contains: string) =>
+    page
+        .getByText('등록한 정답', { exact: true })
+        .filter({ visible: true })
+        .first()
+        .locator(`xpath=ancestor::*[contains(normalize-space(.), "${contains}")][1]`);
+
+test.describe('C. 출제자 "등록한 정답": 정답 칩 없이 색과 보조기기 글, 번호 글머리', () => {
+    test('객관식(복수 정답)', async ({ page }) => {
+        await open(page, { q: quiz({ mine: true, correct: [1, 2] }) });
+        const box = ownAnswerBox(page, CHOICES[0]);
+        await expect(box).toBeVisible();
+        await expectMarks(lineOf(box, CHOICES[1]), '2번(정답)', { correct: true, mine: false });
+        await expectMarks(lineOf(box, CHOICES[2]), '3번(정답)', { correct: true, mine: false });
+        await expectMarks(lineOf(box, CHOICES[0]), '1번', { correct: false, mine: false });
+        const plain = await toneOf(lineOf(box, CHOICES[0]));
+        expect(await toneOf(lineOf(box, CHOICES[1])), '정답 줄 색').not.toBe(plain);
+        for (const [i, c] of CHOICES.entries()) await expectNumbered(lineOf(box, c), i);
+        await expectNoLetters(box, '등록한 정답');
+    });
+
+    test('O/X', async ({ page }) => {
+        await open(page, { q: quiz({ type: 'OX', mine: true, ox: false }) });
+        const box = ownAnswerBox(page, 'X');
+        await expect(box).toBeVisible();
+        await expectMarks(oxCellOf(box, 'X'), 'X(정답)', { correct: true, mine: false });
+        await expectMarks(oxCellOf(box, 'O'), 'O', { correct: false, mine: false });
+        expect(await toneOf(oxCellOf(box, 'X')), '정답 칸 색').not.toBe(await toneOf(oxCellOf(box, 'O')));
+    });
+
+    test('마감 뒤에도 같다', async ({ page }) => {
+        await open(page, { q: expired({ mine: true, correct: [3] }), answers: [mcAnswer('a-1', 'user-3', '다른멤버가', [3], 80)] });
+        const box = ownAnswerBox(page, CHOICES[0]);
+        await expectMarks(lineOf(box, CHOICES[3]), '4번(정답)', { correct: true, mine: false });
+        await expectNumbered(lineOf(box, CHOICES[3]), 3);
+    });
+});
+
+// ─── 조건 D: 마감 전 자동 채점 안내 ────────────────────────────
+test.describe('D. 객관식·O/X는 마감 전에도 자동 채점 안내', () => {
+    for (const type of ['MULTIPLE_CHOICE', 'OX'] as const) {
+        const name = type === 'OX' ? 'O/X' : '객관식';
+        test(`${name} 풀이자(마감 전): 답변 영역에 "${SOLVER_AUTO_NOTE}"`, async ({ page }) => {
+            await open(page, { q: quiz({ type }) });
+            const note = text(page, SOLVER_AUTO_NOTE);
+            await expect(note).toHaveCount(1);
+            expect((await box(note)).y, '답변 작성 제목 아래').toBeGreaterThan((await box(h2(page, WRITE_HEADING))).y);
+            expect((await box(note)).y, '제출 버튼 위').toBeLessThan((await box(answerSubmit(page))).y);
+            await expect(text(page, CREATOR_AUTO_NOTE)).toHaveCount(0);
+        });
+
+        test(`${name} 풀이자(제출함, 마감 전)에도 안내`, async ({ page }) => {
+            const mine = type === 'OX' ? oxAnswer('a-me', ME.id, ME.nickname, true, 30) : mcAnswer('a-me', ME.id, ME.nickname, [1], 30);
+            await open(page, { q: quiz({ type }), answers: [mine] });
+            await expect(h2(page, MY_HEADING)).toBeVisible();
+            await expect(text(page, SOLVER_AUTO_NOTE)).toHaveCount(1);
+        });
+
+        test(`${name} 출제자(마감 전): 관리 카드에 "${CREATOR_AUTO_NOTE}"`, async ({ page }) => {
+            await open(page, { q: quiz({ type, mine: true }) });
+            const manage = cardOf(page, MANAGE_HEADING);
+            await expect(text(manage, CREATOR_AUTO_NOTE)).toHaveCount(1);
+            await expect(text(manage, AUTO_GRADED_NOTE), '마감 뒤 문구는 아직 없음').toHaveCount(0);
+            await expect(text(page, SOLVER_AUTO_NOTE)).toHaveCount(0);
+        });
+
+        test(`${name} 마감 뒤: 마감 전 안내는 없고 풀이자 답변 영역에도 없다`, async ({ page }) => {
+            const mine = type === 'OX' ? oxAnswer('a-me', ME.id, ME.nickname, true, 90) : mcAnswer('a-me', ME.id, ME.nickname, [1], 90);
+            await open(page, { q: expired({ type }), answers: [mine] });
+            await expect(h2(page, MY_HEADING)).toBeVisible();
+            await expect(text(page, SOLVER_AUTO_NOTE)).toHaveCount(0);
+            await expect(text(page, CREATOR_AUTO_NOTE)).toHaveCount(0);
+        });
+    }
+
+    for (const type of ['SUBJECTIVE', 'CODE'] as const) {
+        test(`${type === 'CODE' ? '코드' : '주관식'}: 풀이자·출제자 모두 안내 없음`, async ({ page }) => {
+            await open(page, { q: quiz({ type }) });
+            await expect(answerSubmit(page)).toBeVisible();
+            await expect(text(page, SOLVER_AUTO_NOTE)).toHaveCount(0);
+            await expect(text(page, CREATOR_AUTO_NOTE)).toHaveCount(0);
+            await open(page, { q: quiz({ type, mine: true }) });
+            await expect(cardOf(page, MANAGE_HEADING)).toBeVisible();
+            expect(await visibleText(cardOf(page, MANAGE_HEADING))).not.toContain('자동 채점');
         });
     }
 });

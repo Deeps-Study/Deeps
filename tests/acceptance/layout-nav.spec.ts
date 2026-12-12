@@ -692,7 +692,8 @@ test.describe('7. 스터디 만들기·나가기는 각 화면 본문 상단에�
         expect(calls.filter((c) => c.method === 'POST' && c.path === '/studies')).toHaveLength(1);
     });
 
-    test('홈: 스터디가 3개면 만들기 대신 제한 안내가 보인다', async ({ page }) => {
+    // 이슈 #172: 스터디 개수 제한이 없어져 3개여도 만들기 모달이 열린다.
+    test('홈: 스터디가 3개여도 만들기 모달이 열리고 제한 안내가 없다', async ({ page }) => {
         await resetFakes(
             fakes({
                 studies: [1, 2, 3].map((i) => ({ ...study, id: `study-${i}`, title: `가짜 스터디 ${i}` })),
@@ -703,8 +704,8 @@ test.describe('7. 스터디 만들기·나가기는 각 화면 본문 상단에�
         await page.goto('/');
         await expect(page.getByText('가짜 스터디 3')).toBeVisible();
         const create = page.getByRole('button', { name: '스터디 만들기', exact: true }).filter({ visible: true }).first();
-        await clickUntilVisible(create, page.getByText(LIMIT_MESSAGE).filter({ visible: true }).first());
-        await expect(createDialog(page)).toHaveCount(0);
+        await clickUntilVisible(create, createDialog(page));
+        await expect(page.getByText(LIMIT_MESSAGE)).toHaveCount(0);
     });
 
     test('스터디: 나가기를 확인하면 나가고 홈으로 간다', async ({ page }) => {
