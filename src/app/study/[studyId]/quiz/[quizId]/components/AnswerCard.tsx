@@ -27,7 +27,7 @@ import {
     ChoiceResultList,
     CodeBox,
     OxResult,
-    choiceLetter,
+    choiceNumber,
     oxLetter,
     type QuizKind,
 } from './quizTypeParts';
@@ -251,6 +251,14 @@ export function AnswerCard({
         );
     };
 
+    // 객관식·O/X 마감 전 안내(PM 피드백 D). 마감 뒤에는 숨긴다.
+    const autoNote =
+        !expired && (kind === 'choice' || kind === 'ox') ? (
+            <p className="mt-4 text-xs font-medium text-foreground-muted">
+                마감 후 정답 기준으로 자동 채점돼요.
+            </p>
+        ) : null;
+
     const canSubmit =
         kind === 'choice'
             ? picked.length > 0
@@ -294,7 +302,7 @@ export function AnswerCard({
                                         className="sr-only"
                                     />
                                     <ChoiceBullet>
-                                        {choiceLetter(index)}
+                                        {choiceNumber(index)}
                                     </ChoiceBullet>
                                     <span className="min-w-0 flex-1 font-bold break-words text-foreground-body">
                                         {choice}
@@ -413,6 +421,7 @@ export function AnswerCard({
                     답변 작성
                 </h2>
                 {input}
+                {autoNote}
                 {error && (
                     <p
                         id={errorId}
@@ -525,6 +534,7 @@ export function AnswerCard({
                     {showBadge && <ResultBadge result={result} />}
                 </div>
                 {content}
+                {my.status === 'ready' && autoNote}
                 {error && (
                     <p role="alert" className="mt-4 text-xs text-error">
                         {error}
@@ -547,7 +557,7 @@ export function AnswerCard({
                                     ? unsent.choices
                                           .map(
                                               (i) =>
-                                                  `${choiceLetter(i)}. ${quiz.choices[i]}`,
+                                                  `${choiceNumber(i)}. ${quiz.choices[i]}`,
                                           )
                                           .join('\n')
                                     : unsent.content}

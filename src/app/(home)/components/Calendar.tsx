@@ -2,14 +2,34 @@
 
 import { useState } from 'react';
 
-interface CalendarProps {
-    startDate: string;
-    endDate: string;
-    onDateSelect: (startDate: string, endDate: string) => void;
+interface CommonProps {
     onClose?: () => void;
     /** 처음 보일 달('YYYY-MM-DD'). 없으면 이번 달(만들기). 설정에서는 고치는 날짜의 달을 연다. */
     initialMonth?: string;
+    /** 고를 수 있는 첫 날('YYYY-MM-DD'). 없으면 브라우저의 오늘 */
+    minDate?: string;
+    /** 고를 수 있는 끝 날('YYYY-MM-DD'). 없으면 끝 없음 */
+    maxDate?: string;
+    /** sm: 작은 칸(출제 화면 마감 날짜) */
+    size?: 'md' | 'sm';
 }
+
+/** 기간 고르기(스터디 만들기·설정): 시작일 → 종료일 */
+interface RangeProps extends CommonProps {
+    mode?: 'range';
+    startDate: string;
+    endDate: string;
+    onDateSelect: (startDate: string, endDate: string) => void;
+}
+
+/** 날짜 하나 고르기(#172 출제·수정 마감 날짜). 고르면 onClose도 부른다. */
+interface SingleProps extends CommonProps {
+    mode: 'single';
+    value: string;
+    onSelect: (date: string) => void;
+}
+
+type CalendarProps = RangeProps | SingleProps;
 
 /** 'YYYY-MM-DD' → 그 달 1일. 형식이 아니면 이번 달 */
 function monthOf(value?: string) {
@@ -17,13 +37,13 @@ function monthOf(value?: string) {
     return y && m ? new Date(y, m - 1, 1) : new Date();
 }
 
-export default function Calendar({
-    startDate,
-    endDate,
-    onDateSelect,
-    onClose,
-    initialMonth,
-}: CalendarProps) {
+export default function Calendar(props: CalendarProps) {
+    const { onClose, initialMonth, minDate, maxDate, size = 'md' } = props;
+    const single = props.mode === 'single';
+    // 단일 모드는 고른 날짜를 시작일 자리에 두고 그린다(범위 띠 없음).
+    const startDate = single ? props.value : props.startDate;
+    const endDate = single ? '' : props.endDate;
+    const small = size === 'sm';
     const today = new Date();
     const [calendarMonth, setCalendarMonth] = useState(() =>
         monthOf(initialMonth),
@@ -35,12 +55,16 @@ export default function Calendar({
         return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     };
 
-    const todayStr = getTodayStr();
+    // 고를 수 있는 첫 날(없으면 오늘)
+    const todayStr = minDate ?? getTodayStr();
+    const isOutside = (value: string) =>
+        value < todayStr || (maxDate !== undefined && value > maxDate);
 
-    const isPrevMonthDisabled =
-        calendarMonth.getFullYear() < today.getFullYear() ||
-        (calendarMonth.getFullYear() === today.getFullYear() &&
-            calendarMonth.getMonth() <= today.getMonth());
+    // 보이는 달 'YYYY-MM'
+    const shownKey = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, '0')}`;
+    const isPrevMonthDisabled = shownKey <= todayStr.slice(0, 7);
+    const isNextMonthDisabled =
+        maxDate !== undefined && shownKey >= maxDate.slice(0, 7);
 
     // 앞뒤 달 칸(0월·13월)도 실제 날짜로 맞춘다(1월의 지난달은 전년도 12월).
     const formatDateValue = (year: number, month: number, day: number) => {
@@ -103,7 +127,7 @@ export default function Calendar({
             dayObj.date,
         );
 
-        if (clickedDateStr < todayStr) return;
+        if (isOutside(clickedDateStr)) return;
 
         // 이전 달 미리보기 날짜 누르면 달력 화면을 이전 달로 넘겨줌
         if (dayObj.monthOffset === -1) {
@@ -126,6 +150,13 @@ export default function Calendar({
             );
         }
 
+        if (props.mode === 'single') {
+            props.onSelect(clickedDateStr);
+            onClose?.();
+            return;
+        }
+
+        const { onDateSelect } = props;
         if (!startDate || (startDate && endDate)) {
             // 시작 날짜, 종료 날짜를 모두 선택하지 않은 경우 => 시작 날짜를 선택 날짜로
             onDateSelect(clickedDateStr, '');
@@ -144,7 +175,13 @@ export default function Calendar({
     const calendarDays = getCalendarDays(calendarMonth);
 
     return (
-        <div className="mt-2 w-full rounded-2xl border border-border bg-surface p-3.5 shadow-sm">
+        <div
+            className={
+                small
+                    ? 'mt-2 w-full max-w-72 rounded-2xl border border-border bg-surface p-2.5 shadow-sm'
+                    : 'mt-2 w-full rounded-2xl border border-border bg-surface p-3.5 shadow-sm'
+            }
+        >
             {/* 헤더 제어 영역 */}
             <div className="flex items-center justify-between pb-2.5 px-1">
                 <button
@@ -170,6 +207,7 @@ export default function Calendar({
                 </span>
                 <button
                     type="button"
+                    disabled={isNextMonthDisabled}
                     onClick={() =>
                         setCalendarMonth(
                             new Date(
@@ -180,7 +218,7 @@ export default function Calendar({
                         )
                     }
                     aria-label="다음 달"
-                    className="cursor-pointer rounded-lg px-2 text-xl font-bold text-primary-strong hover:bg-surface-muted"
+                    className="cursor-pointer rounded-lg px-2 text-xl font-bold text-primary-strong hover:bg-surface-muted disabled:pointer-events-none disabled:text-border"
                 >
                     ›
                 </button>
@@ -223,7 +261,7 @@ export default function Calendar({
                         hasRange &&
                         currentStr > startDate &&
                         currentStr < endDate;
-                    const isPast = currentStr < todayStr;
+                    const isPast = isOutside(currentStr);
                     const isCurrentMonth = dayObj.monthOffset === 0;
 
                     // 달력 한 줄(Row)에서 현재 칸이 가장 왼쪽(일요일)인지 오른쪽(토요일)인지 판별
@@ -233,7 +271,7 @@ export default function Calendar({
                     return (
                         <div
                             key={`day-${index}`}
-                            className={`relative flex items-center justify-center w-full h-8 ${
+                            className={`relative flex items-center justify-center w-full ${small ? 'h-7' : 'h-8'} ${
                                 // 기본적으로 선택 범위 안이면 배경색을 채웁니다.
                                 isInRange ? 'bg-primary-subtle' : ''
                             } ${
@@ -256,7 +294,7 @@ export default function Calendar({
                                 aria-label={dateLabel(currentStr)}
                                 aria-pressed={isStartDate || isEndDate}
                                 onClick={() => handleDayClick(dayObj)}
-                                className={`h-8 w-8 rounded-full text-xs font-medium transition-all ${
+                                className={`${small ? 'h-7 w-7' : 'h-8 w-8'} rounded-full text-xs font-medium transition-all ${
                                     isStartDate || isEndDate
                                         ? 'bg-primary text-surface font-bold z-10 shadow-sm'
                                         : isPast
