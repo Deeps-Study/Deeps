@@ -23,6 +23,7 @@ import { test, expect } from './support/browser';
 import { APP_URL, BROWSER_URL } from './support/env';
 import { readFakes, resetFakes, type FakeState } from './support/fakes';
 import { clickUntilUrl } from './support/hydration';
+import { deadlineField, pickDeadline } from './support/deadline';
 
 const S = 'study-1';
 const Q = 'deeps-1';
@@ -175,7 +176,9 @@ async function expectCreateScreen(page: Page) {
     await expect(page.getByRole('heading', { name: '문제 출제하기', level: 1 })).toBeVisible();
     await expect(titleInput(page)).toBeVisible();
     await expect(titleInput(page)).toHaveValue('');
-    await expect(page.getByLabel(/^\s*마감 날짜\s*\*?\s*$/)).toHaveAttribute('type', 'date');
+    // 이슈 #172: 마감 날짜는 달력으로 고른다(date 입력 없음).
+    await expect(deadlineField(page)).toBeVisible();
+    await expect(page.locator('input[type="date"]')).toHaveCount(0);
     await expect(page.getByPlaceholder('풀이의 방향을 알려주세요.')).toBeVisible();
     await expect(page.getByRole('button', { name: '문제 출제하기', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '취소', exact: true })).toHaveCount(0);
@@ -514,7 +517,7 @@ test.describe('5. 앱 안의 이동은 옛 주소를 거치지 않는다', () =>
         await page.keyboard.type('가짜 본문');
         // 마감 날짜: 한국 시간 내일(범위 안)
         const tomorrow = new Date(Date.now() + 9 * HOUR + 24 * HOUR).toISOString().slice(0, 10);
-        await page.getByLabel(/^\s*마감 날짜\s*\*?\s*$/).fill(tomorrow);
+        await pickDeadline(page, tomorrow);
         await editors.nth(1).click();
         await page.keyboard.type('가짜 해설');
         const submit = page.getByRole('button', { name: '문제 출제하기', exact: true });

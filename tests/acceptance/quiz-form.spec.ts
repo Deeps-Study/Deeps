@@ -20,13 +20,18 @@
 // - 불러오는 동안(24)은 가짜 백엔드의 문제 상세 응답을 늦춰 만든다. 그 사이 aria-busy="true" 영역과 sr-only "불러오는 중"이 있다.
 // - 수정 불가(28)는 화면을 연 뒤 가짜 백엔드의 문제 상세를 바꿔 만든다(수정하기를 누르면 최신 정보를 읽는다).
 // - BFF의 기본 문구는 한국어(한글 포함, 영어 "Failed" 아님)로 본다. 화면 문구는 질문 7 그대로다.
+// - 이슈 #172: 마감 날짜는 input[type=date] 대신 스터디 만들기와 같은 달력으로 고른다(support/deadline.ts). 범위는 지금 규칙
+//   (한국 시간 오늘 ~ min(오늘+6일, 스터디 종료일)) 그대로이고, 범위 밖 날짜 칸은 고를 수 없다(꺼짐). 직접 입력이 없어
+//   10번(범위 밖 직접 입력 오류)은 "범위 밖 칸은 눌러도 바뀌지 않는다"로 바꿨다. 칸의 값은 보이는 날짜 글로 본다.
+//   required는 버튼에 줄 수 없어 마감 날짜는 라벨(legend)의 * 표시만 본다.
 // - 30번(배너 → 출제 화면, 옛 주소 이동)은 study-page.spec.ts 12절과 quiz-routes.spec.ts 4·5절이 본다.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { BACKEND_URL, BROWSER_URL } from './support/env';
 import { patchFakes, readFakes, resetFakes, type FakeState } from './support/fakes';
 import { clickUntilVisible } from './support/home';
-import { anyShown, control, member, signIn } from './support/study';
+import { anyShown, control, dateRe, member, signIn } from './support/study';
+import { dayCell, deadlineField, deadlineText, isDayBlocked, openDeadlineCalendar, pickDeadline, showMonth } from './support/deadline';
 
 const S = 'study-1';
 const Q = 'deeps-1';
@@ -67,12 +72,6 @@ const KST = 9 * 60 * 60 * 1000;
 /** 시각의 한국 시간 날짜 YYYY-MM-DD */
 const kstDate = (ms = Date.now()) => new Date(ms + KST).toISOString().slice(0, 10);
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
-/** 'YYYY-MM-DD' → "M월 D일" */
-const md = (iso: string) => {
-    const [, m, d] = iso.split('-');
-    return `${Number(m)}월 ${Number(d)}일`;
-};
-const rangeError = (from: string, to: string) => `${md(from)}부터 ${md(to)}까지 선택할 수 있어요.`;
 /** 고른 날짜의 마감 시각(질문 2): 한국 시간 23:59:59.999 */
 const deadlineAt = (iso: string) => new Date(`${iso}T23:59:59.999+09:00`).toISOString();
 
@@ -217,7 +216,8 @@ const byLabel = (page: Page, name: string) => page.getByLabel(new RegExp(`^\\s*$
 const titleInput = (page: Page) => byLabel(page, '문제 제목');
 const descEditor = (page: Page) => byLabel(page, '문제 내용');
 const hintInput = (page: Page) => byLabel(page, '힌트');
-const deadlineInput = (page: Page) => byLabel(page, '마감 날짜');
+/** 이슈 #172: 마감 날짜 칸은 달력을 여는 칸(support/deadline.ts) */
+const deadlineInput = deadlineField;
 const solEditor = (page: Page) => byLabel(page, '해설');
 const submitButton = (page: Page) => page.getByRole('button', { name: SUBMIT, exact: true });
 const saveButton = (page: Page) => page.getByRole('button', { name: SAVE, exact: true });
@@ -260,6 +260,8 @@ function labelInfo(control: Locator) {
         const labels = [
             ...Array.from((el as HTMLInputElement).labels ?? []),
             ...ids.map((id) => document.getElementById(id)).filter((e): e is HTMLElement => Boolean(e)),
+            // 이슈 #172: 달력 칸은 fieldset legend가 이름일 수 있다.
+            ...Array.from(el.closest('fieldset')?.querySelectorAll(':scope > legend') ?? []),
         ];
         const label = labels[0];
         if (!label) return null;
@@ -302,7 +304,8 @@ interface FormInput {
     title?: string;
     description?: string;
     hint?: string;
-    deadline?: string;
+    /** null이면 마감 날짜를 고르지 않는다 */
+    deadline?: string | null;
     solution?: string;
 }
 
@@ -338,7 +341,7 @@ async function fillForm(page: Page, input: FormInput = {}) {
     await titleInput(page).fill(title);
     await typeInEditor(page, descEditor(page), description);
     if (hint) await hintInput(page).fill(hint);
-    await deadlineInput(page).fill(deadline);
+    if (deadline) await pickDeadline(page, deadline);
     await typeInEditor(page, solEditor(page), solution);
 }
 
@@ -468,7 +471,9 @@ test.describe('3. 라벨로 찾기와 placeholder', () => {
         await expect(titleInput(page)).toHaveAccessibleName('문제 제목');
         await expect(descEditor(page)).toHaveAccessibleName('문제 내용');
         await expect(hintInput(page)).toHaveAccessibleName('힌트');
-        await expect(deadlineInput(page)).toHaveAccessibleName('마감 날짜');
+        // 이슈 #172: 달력 칸은 이름 "마감 날짜"(fieldset legend 또는 label)로 찾는다.
+        await expect(deadlineInput(page)).toHaveCount(1);
+        await expect(page.getByRole('group', { name: /^\s*마감 날짜/ }).or(page.getByLabel(/^\s*마감 날짜\s*\*?\s*$/)).first()).toBeVisible();
         await expect(solEditor(page)).toHaveAccessibleName('해설');
         await expect(titleInput(page)).toHaveAttribute('placeholder', TITLE_PH);
         await expect(hintInput(page)).toHaveAttribute('placeholder', HINT_PH);
@@ -486,10 +491,9 @@ test.describe('3. 라벨로 찾기와 placeholder', () => {
 });
 
 test.describe('4. 필수 표시', () => {
-    test('제목·마감 날짜는 required, 편집기는 aria-required, 힌트는 필수 아님. 라벨의 * 는 aria-hidden', async ({ page }) => {
+    test('제목은 required, 편집기는 aria-required, 힌트는 필수 아님. 라벨의 * 는 aria-hidden(마감 날짜 포함)', async ({ page }) => {
         await openCreate(page);
         await expect(titleInput(page)).toHaveAttribute('required', '');
-        await expect(deadlineInput(page)).toHaveAttribute('required', '');
         await expect(descEditor(page)).toHaveAttribute('aria-required', 'true');
         await expect(solEditor(page)).toHaveAttribute('aria-required', 'true');
         await expect(hintInput(page)).not.toHaveAttribute('required');
@@ -510,35 +514,73 @@ test.describe('4. 필수 표시', () => {
     });
 });
 
-test.describe('5. 마감 날짜 입력과 도움말', () => {
-    test('type=date이고 도움말이 입력의 설명(aria-describedby)이다', async ({ page }) => {
+test.describe('5. 마감 날짜 달력(#172)과 도움말', () => {
+    test('date 입력이 없고, 도움말이 칸의 설명(aria-describedby)이다', async ({ page }) => {
         await openCreate(page);
-        await expect(deadlineInput(page)).toHaveAttribute('type', 'date');
+        await expect(page.locator('input[type="date"]'), 'date 입력 없음').toHaveCount(0);
         await expect(page.getByText(DEADLINE_HELP, { exact: true })).toBeVisible();
         await expect(deadlineInput(page)).toHaveAccessibleDescription(DEADLINE_HELP);
     });
-});
 
-test.describe('6. 마감 날짜 범위(질문 1): 한국 시간 오늘 ~ min(오늘+6일, 스터디 종료일)', () => {
-    test('종료일이 멀면 max는 오늘+6일', async ({ page }) => {
+    test('칸을 누르면 스터디 만들기와 같은 달력(이전 달·다음 달, "YYYY년 M월 D일" 칸)이 열리고, 날짜 하나만 골라 칸에 보인다', async ({ page }) => {
         await openCreate(page);
         const today = kstDate();
-        await expect(deadlineInput(page)).toHaveAttribute('min', today);
-        await expect(deadlineInput(page)).toHaveAttribute('max', addDays(today, 6));
+        await openDeadlineCalendar(page);
+        await expect(page.getByRole('button', { name: '이전 달', exact: true }).filter({ visible: true })).toHaveCount(1);
+        await expect(dayCell(page, today)).toBeVisible();
+        await pickDeadline(page, addDays(today, 1));
+        await pickDeadline(page, addDays(today, 3));
+        const shown = await deadlineText(page);
+        expect(shown, '날짜 하나만(기간 아님)').not.toMatch(dateRe(addDays(today, 1)));
+        expect(shown, '기간 표시 "~" 없음').not.toContain('~');
+        await fillForm(page, { deadline: null });
+        await submitButton(page).click();
+        await expectToast(page, CREATED_TOAST);
+        const posts = await backendCalls('POST', `/studies/${S}/deeps`);
+        expect((posts[0].body as Record<string, unknown>).deadline, '본문 deadline은 YYYY-MM-DD 그대로').toBe(addDays(today, 3));
     });
 
-    test('종료일이 오늘+3일이면 max는 종료일', async ({ page }) => {
+    test('키보드만으로 열고 고른다(Enter로 열기, 날짜 칸에서 Enter)', async ({ page }) => {
+        await openCreate(page);
+        const target = addDays(kstDate(), 2);
+        await deadlineInput(page).focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('button', { name: '다음 달', exact: true }).filter({ visible: true })).toBeVisible();
+        await showMonth(page, target);
+        // 달력 칸은 Tab 순서에 있어야 한다: 앞 요소에서 Tab으로 도착
+        await dayCell(page, target).focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        await expect(dayCell(page, target), 'Tab으로 날짜 칸에 도착').toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => deadlineText(page)).toMatch(dateRe(target));
+    });
+});
+
+test.describe('6. 마감 날짜 범위(질문 1): 한국 시간 오늘 ~ min(오늘+6일, 스터디 종료일), 범위 밖 칸은 고를 수 없다', () => {
+    async function expectRange(page: Page, first: string, last: string) {
+        expect(await isDayBlocked(page, addDays(first, -1)), `${addDays(first, -1)}(어제) 고를 수 없음`).toBe(true);
+        expect(await isDayBlocked(page, first), `${first}(오늘) 고를 수 있음`).toBe(false);
+        expect(await isDayBlocked(page, last), `${last}(끝 날짜) 고를 수 있음`).toBe(false);
+        expect(await isDayBlocked(page, addDays(last, 1)), `${addDays(last, 1)}(끝 다음 날) 고를 수 없음`).toBe(true);
+    }
+
+    test('종료일이 멀면 끝 날짜는 오늘+6일', async ({ page }) => {
+        await openCreate(page);
+        const today = kstDate();
+        await expectRange(page, today, addDays(today, 6));
+    });
+
+    test('종료일이 오늘+3일이면 끝 날짜는 종료일', async ({ page }) => {
         const end = addDays(kstDate(), 3);
         await openCreate(page, { endDate: end });
-        await expect(deadlineInput(page)).toHaveAttribute('min', kstDate());
-        await expect(deadlineInput(page)).toHaveAttribute('max', end);
+        await expectRange(page, kstDate(), end);
     });
 
-    test('종료일이 오늘이면 min·max 모두 오늘', async ({ page }) => {
+    test('종료일이 오늘이면 오늘만', async ({ page }) => {
         const today = kstDate();
         await openCreate(page, { endDate: today });
-        await expect(deadlineInput(page)).toHaveAttribute('min', today);
-        await expect(deadlineInput(page)).toHaveAttribute('max', today);
+        await expectRange(page, today, today);
     });
 
     // 브라우저 시간대가 한국이 아니어도 한국 시간 날짜다. 두 시간대 중 적어도 하나는 언제 돌려도 한국 날짜와 다르다
@@ -546,23 +588,12 @@ test.describe('6. 마감 날짜 범위(질문 1): 한국 시간 오늘 ~ min(오
     for (const timezoneId of ['Pacific/Pago_Pago', 'Pacific/Kiritimati']) {
         test.describe(`브라우저 시간대 ${timezoneId}`, () => {
             test.use({ timezoneId });
-            test('min은 한국 시간 오늘', async ({ page }) => {
+            test('범위는 한국 시간 오늘부터', async ({ page }) => {
                 await openCreate(page);
                 const today = kstDate();
-                await expect(deadlineInput(page)).toHaveAttribute('min', today);
-                await expect(deadlineInput(page)).toHaveAttribute('max', addDays(today, 6));
-                // 속성은 서버 HTML 값이 남을 수 있어(하이드레이션은 속성 차이를 고치지 않음) 브라우저의 범위 판정도 본다.
+                await expectRange(page, today, addDays(today, 6));
                 await fillForm(page, { deadline: today });
-                expect(await deadlineInput(page).getAttribute('aria-invalid'), '오늘은 범위 안').not.toBe('true');
                 await expect(submitButton(page)).toBeEnabled();
-                await deadlineInput(page).fill(addDays(today, 6));
-                expect(await deadlineInput(page).getAttribute('aria-invalid'), '오늘+6일은 범위 안').not.toBe('true');
-                await expect(submitButton(page)).toBeEnabled();
-                for (const outside of [addDays(today, -1), addDays(today, 7)]) {
-                    await deadlineInput(page).fill(outside);
-                    await expect(deadlineInput(page), `${outside}는 범위 밖`).toHaveAttribute('aria-invalid', 'true');
-                    await expect(submitButton(page)).toBeDisabled();
-                }
             });
         });
     }
@@ -593,11 +624,7 @@ test.describe('8. 버튼 활성 조건', () => {
         await expect(submitButton(page), '제목 공백만').toBeDisabled();
         await titleInput(page).fill('가짜 새 문제');
         await expect(submitButton(page)).toBeEnabled();
-        // 마감 날짜
-        await deadlineInput(page).fill('');
-        await expect(submitButton(page), '마감 날짜 없음').toBeDisabled();
-        await deadlineInput(page).fill(addDays(kstDate(), 1));
-        await expect(submitButton(page)).toBeEnabled();
+        // 마감 날짜(#172: 달력은 지울 수 없어 고르기 전 상태는 아래 따로 본다)
         // 해설
         await typeInEditor(page, solEditor(page), '', true);
         await expect(submitButton(page), '해설 없음').toBeDisabled();
@@ -608,11 +635,19 @@ test.describe('8. 버튼 활성 조건', () => {
         await expect(submitButton(page), '문제 내용 없음').toBeDisabled();
     });
 
+    test('마감 날짜를 고르기 전에는 꺼져 있고, 고르면 켜진다', async ({ page }) => {
+        await openCreate(page);
+        await fillForm(page, { deadline: null });
+        await expect(submitButton(page), '마감 날짜 없음').toBeDisabled();
+        await pickDeadline(page, addDays(kstDate(), 1));
+        await expect(submitButton(page)).toBeEnabled();
+    });
+
     test('오늘과 끝 날짜(오늘+6일)는 범위 안이라 켜진다', async ({ page }) => {
         await openCreate(page);
         await fillForm(page, { deadline: kstDate() });
         await expect(submitButton(page)).toBeEnabled();
-        await deadlineInput(page).fill(addDays(kstDate(), 6));
+        await pickDeadline(page, addDays(kstDate(), 6));
         await expect(submitButton(page)).toBeEnabled();
     });
 });
@@ -654,44 +689,32 @@ async function attachImage(page: Page, editor: Locator) {
     await chooser.setFiles({ name: 'qa-fake.png', mimeType: 'image/png', buffer: PNG });
 }
 
-test.describe('10. 마감 날짜를 범위 밖으로 직접 입력', () => {
+test.describe('10. 범위 밖 날짜 칸은 눌러도 바뀌지 않는다(#172, 직접 입력 없음)', () => {
     for (const [name, offset] of [
         ['어제', -1],
         ['끝 날짜 다음 날(오늘+7일)', 7],
     ] as const) {
-        test(`${name}: aria-invalid, 도움말 자리에 오류 문구, 버튼 꺼짐`, async ({ page }) => {
+        test(`${name}: 칸이 꺼져 있고 눌러도 고른 날짜·버튼 상태가 그대로`, async ({ page }) => {
             await openCreate(page);
             const today = kstDate();
-            const message = rangeError(today, addDays(today, 6));
-            await fillForm(page);
+            const chosen = addDays(today, 1);
+            await fillForm(page, { deadline: chosen });
             await expect(submitButton(page)).toBeEnabled();
-            await deadlineInput(page).fill(addDays(today, offset));
-            await deadlineInput(page).press('Tab');
-            await expect(deadlineInput(page)).toHaveAttribute('aria-invalid', 'true');
-            await expect(page.getByText(message, { exact: true })).toBeVisible();
-            await expect(deadlineInput(page)).toHaveAccessibleDescription(message);
-            await expect(page.getByText(DEADLINE_HELP, { exact: true }), '오류가 도움말 자리에').toBeHidden();
-            await expect(submitButton(page)).toBeDisabled();
-
-            // 범위 안으로 고치면 오류가 사라지고 다시 켜진다.
-            await deadlineInput(page).fill(addDays(today, 1));
-            await deadlineInput(page).press('Tab');
-            expect(await deadlineInput(page).getAttribute('aria-invalid')).not.toBe('true');
-            await expect(page.getByText(message, { exact: true })).toHaveCount(0);
+            const outside = addDays(today, offset);
+            expect(await isDayBlocked(page, outside), `${outside} 고를 수 없음`).toBe(true);
+            if ((await dayCell(page, outside).count()) > 0) await dayCell(page, outside).click({ force: true });
+            await expect.poll(() => deadlineText(page)).toMatch(dateRe(chosen));
+            expect(await deadlineText(page)).not.toMatch(dateRe(outside));
             await expect(submitButton(page)).toBeEnabled();
         });
     }
 
-    test('종료일이 가까우면 오류 문구의 끝 날짜도 종료일', async ({ page }) => {
+    test('종료일이 가까우면 종료일 다음 날부터 고를 수 없다', async ({ page }) => {
         const today = kstDate();
         const end = addDays(today, 2);
         await openCreate(page, { endDate: end });
-        await fillForm(page, { deadline: today });
-        await deadlineInput(page).fill(addDays(today, 3));
-        await deadlineInput(page).press('Tab');
-        await expect(deadlineInput(page)).toHaveAttribute('aria-invalid', 'true');
-        await expect(page.getByText(rangeError(today, end), { exact: true })).toBeVisible();
-        await expect(submitButton(page)).toBeDisabled();
+        expect(await isDayBlocked(page, end)).toBe(false);
+        expect(await isDayBlocked(page, addDays(today, 3))).toBe(true);
     });
 });
 
@@ -818,7 +841,7 @@ test.describe('16. 출제 실패', () => {
         await expect(submitButton(page)).toBeEnabled();
         await expect(titleInput(page)).toHaveValue('가짜 실패 제목');
         await expect(hintInput(page)).toHaveValue('가짜 실패 힌트');
-        await expect(deadlineInput(page)).toHaveValue(deadline);
+        await expect.poll(() => deadlineText(page)).toMatch(dateRe(deadline));
         await expect(descEditor(page)).toContainText('가짜 실패 본문');
         await expect(solEditor(page)).toContainText('가짜 실패 해설');
         await expect(page).toHaveURL(`${BROWSER_URL}${CREATE}`);
@@ -1014,7 +1037,7 @@ test.describe('23. 수정 화면 구성과 채워진 값', () => {
         await expect(titleInput(page)).toHaveValue(ORIGINAL.title);
         await expect(descEditor(page)).toContainText(ORIGINAL.description);
         await expect(hintInput(page)).toHaveValue(ORIGINAL.hint);
-        await expect(deadlineInput(page)).toHaveValue(addDays(kstDate(), 2));
+        await expect.poll(() => deadlineText(page), '저장된 마감 날짜').toMatch(dateRe(addDays(kstDate(), 2)));
         await expect(solEditor(page)).toContainText(ORIGINAL.solution);
         // AppShell(질문 5)과 옛 글 없음
         await expect(page.getByRole('banner')).toBeVisible();
@@ -1028,7 +1051,7 @@ test.describe('23. 수정 화면 구성과 채워진 값', () => {
         const expiredAt = new Date(`${tomorrow}T00:30:00+09:00`).toISOString();
         expect(expiredAt.slice(0, 10), '가정: UTC 날짜는 다르다').not.toBe(tomorrow);
         await openEdit(page, quiz({ expiredAt }));
-        await expect(deadlineInput(page)).toHaveValue(tomorrow);
+        await expect.poll(() => deadlineText(page)).toMatch(dateRe(tomorrow));
     });
 });
 
@@ -1102,7 +1125,7 @@ test.describe('26. 수정 요청 본문', () => {
     test('마감 날짜와 편집기 내용을 바꾸면 바꾼 값을 보낸다', async ({ page }) => {
         await openEdit(page);
         const deadline = addDays(kstDate(), 5);
-        await deadlineInput(page).fill(deadline);
+        await pickDeadline(page, deadline);
         await typeInEditor(page, descEditor(page), '가짜 바꾼 본문', true);
         await typeInEditor(page, solEditor(page), '가짜 바꾼 해설', true);
         await saveButton(page).click();

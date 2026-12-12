@@ -72,6 +72,8 @@ const initialState = () => ({
     redisFailure: null,
     // 이번 주 학습 리포트(#168). 대상 문제 수·완료 수·이어갈 스터디 id(없으면 null). 기본은 대상 0개(배너 없음).
     // 경로와 응답 모양은 아래 WEEKLY_REPORT_PATH·weeklyReportBody 한 곳에서만 정한다.
+    // 이슈 #172: 백엔드는 "이번 주 마감"이 아니라 "마감 전인 모든 대상 문제"를 센다. 응답 모양이 같고 이 가짜는
+    // 계산하지 않고 정해 둔 수를 그대로 돌려주므로 바꿀 것이 없다.
     weeklyReport: { total: 0, completed: 0, nextStudyId: null },
     // 리포트 요청 실패: 상태 코드 또는 'drop'(연결 끊기). null이면 성공
     weeklyReportFailure: null,
