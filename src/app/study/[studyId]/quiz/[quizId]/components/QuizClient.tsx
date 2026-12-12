@@ -556,6 +556,12 @@ function ManageCard({
                     한 명이라도 문제를 풀기 시작하면 문제를 수정할 수 없어요.
                 </p>
             )}
+            {/* 객관식·O/X 마감 전 안내(PM 피드백 D) */}
+            {!expired && autoGraded && (
+                <p className="mt-3 text-xs leading-5 text-foreground-secondary">
+                    마감되면 시스템이 정답 기준으로 자동 채점해요.
+                </p>
+            )}
             {expired && (
                 <div className="mt-4 rounded-xl bg-surface-muted p-4">
                     <p className="text-xs font-black text-foreground-body">

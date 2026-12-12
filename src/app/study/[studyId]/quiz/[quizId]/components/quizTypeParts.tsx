@@ -1,5 +1,4 @@
 import cn from 'classnames';
-import { CheckIcon, XIcon } from '@/components/icons';
 import { deepsTypeOf, resultOf } from '@/components/studyParts';
 import type {
     AnswerResult,
@@ -11,6 +10,7 @@ import type { AnswerChoiceFields } from '@/types/deepsAnswerModel';
 /*
  * 문제 유형(#170, docs/stage3-2-design.md)의 문제 화면 조각:
  * 유형 정보 정리, 보기 글머리, 객관식·O/X 결과 목록, 코드 보기 상자.
+ * PM 피드백(2026-12-12): 보기 글머리는 1~5 숫자, 결과 목록의 "정답"·"내 선택"은 칩 없이 색 + 보조기기 글.
  */
 
 /** 풀이 입력 모양: 객관식 / O/X / 글(주관식·기존 문제) / 코드 */
@@ -73,11 +73,11 @@ export function pickedOf(answer: AnswerChoiceFields | null | undefined) {
     };
 }
 
-export const choiceLetter = (index: number) =>
-    String.fromCharCode(65 + index);
+/** 보기 번호 글(1부터) */
+export const choiceNumber = (index: number) => String(index + 1);
 export const oxLetter = (ox: boolean) => (ox ? 'O' : 'X');
 
-/** 보기 글머리 A~E(디자인 0-3). small은 제출 현황 */
+/** 보기 글머리 1~5(디자인 0-3, PM 피드백 A). small은 제출 현황 */
 export function ChoiceBullet({
     children,
     small = false,
@@ -100,48 +100,28 @@ export function ChoiceBullet({
     );
 }
 
-const chipClass =
-    'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold';
-
-function CorrectChip() {
+/** 줄 표시를 보조기기에 알리는 숨김 글(보이는 칩 없음, PM 피드백 B·C) */
+function Marks({ correct, picked }: { correct: boolean; picked: boolean }) {
+    if (!correct && !picked) return null;
     return (
-        <span
-            className={cn(
-                chipClass,
-                'bg-surface text-primary-strong ring-1 ring-primary-border',
-            )}
-        >
-            <CheckIcon className="size-3" />
-            정답
+        <span className="sr-only">
+            {[correct && '정답', picked && '내 선택'].filter(Boolean).join(', ')}
         </span>
     );
 }
 
-function PickChip({ wrong }: { wrong: boolean }) {
-    return (
-        <span
-            className={cn(
-                chipClass,
-                wrong
-                    ? 'bg-surface text-error-hover ring-1 ring-error/30'
-                    : 'bg-surface-muted text-foreground-secondary',
-            )}
-        >
-            {wrong && <XIcon className="size-3" />}내 선택
-        </span>
-    );
-}
-
-/** 줄 바탕(디자인 4-2 표) */
+/** 줄 바탕·테두리(디자인 4-2 표). 칩이 없어 고른 줄은 ring을 더해 정답만인 줄과 구분한다. */
 function lineTone(correct: boolean, picked: boolean, known: boolean) {
-    if (correct && picked) return 'border-primary bg-primary-subtle';
+    if (correct && picked)
+        return 'border-primary bg-primary-subtle ring-2 ring-primary-border';
     if (correct) return 'border-primary bg-surface';
-    if (picked && known) return 'border-error bg-error-subtle';
-    if (picked) return 'border-primary-border bg-primary-subtle';
+    if (picked && known)
+        return 'border-error bg-error-subtle ring-2 ring-error-soft';
+    if (picked) return 'border-primary bg-primary-subtle';
     return 'border-border bg-surface text-foreground-muted';
 }
 
-/** 요약 줄 "정답 B, C · 내 선택 B" */
+/** 요약 줄 "정답 2, 3 · 내 선택 2" */
 function Summary({
     correct,
     picked,
@@ -181,7 +161,7 @@ export function ChoiceResultList({
     const letters = (list: number[]) =>
         [...list]
             .sort((a, b) => a - b)
-            .map(choiceLetter)
+            .map(choiceNumber)
             .join(', ');
     return (
         <div className={className}>
@@ -200,24 +180,15 @@ export function ChoiceResultList({
                         <li
                             key={index}
                             className={cn(
-                                'grid grid-cols-[28px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-xl border p-4 text-sm',
+                                'relative grid grid-cols-[28px_minmax(0,1fr)] items-start gap-x-3 rounded-xl border p-4 text-sm',
                                 lineTone(isCorrect, isPicked, known),
                             )}
                         >
-                            <ChoiceBullet>{choiceLetter(index)}</ChoiceBullet>
+                            <ChoiceBullet>{choiceNumber(index)}</ChoiceBullet>
                             <span className="self-center font-bold break-words text-foreground-body">
                                 {choice}
+                                <Marks correct={isCorrect} picked={isPicked} />
                             </span>
-                            {(isCorrect || isPicked) && (
-                                <span className="col-start-2 flex flex-wrap gap-1.5">
-                                    {isCorrect && <CorrectChip />}
-                                    {isPicked && (
-                                        <PickChip
-                                            wrong={known && !isCorrect}
-                                        />
-                                    )}
-                                </span>
-                            )}
                         </li>
                     );
                 })}
@@ -255,7 +226,7 @@ export function OxResult({
                         <div
                             key={String(value)}
                             className={cn(
-                                'grid place-items-center gap-1.5 rounded-xl border px-2 py-4',
+                                'relative grid place-items-center rounded-xl border px-2 py-4',
                                 lineTone(isCorrect, isPicked, known),
                             )}
                         >
@@ -273,14 +244,7 @@ export function OxResult({
                             >
                                 {oxLetter(value)}
                             </span>
-                            {(isCorrect || isPicked) && (
-                                <span className="flex flex-wrap justify-center gap-1.5">
-                                    {isCorrect && <CorrectChip />}
-                                    {isPicked && (
-                                        <PickChip wrong={known && !isCorrect} />
-                                    )}
-                                </span>
-                            )}
+                            <Marks correct={isCorrect} picked={isPicked} />
                         </div>
                     );
                 })}
@@ -329,7 +293,7 @@ export function PickedChoices({
                     )}
                 >
                     <ChoiceBullet small={small}>
-                        {choiceLetter(index)}
+                        {choiceNumber(index)}
                     </ChoiceBullet>
                     <span
                         className={cn(

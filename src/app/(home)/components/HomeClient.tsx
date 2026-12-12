@@ -53,7 +53,7 @@ export default function HomeClient({
     previewStatus,
     joinStudyId,
 }: HomeClientProps) {
-    const { requestCreate, setStudyCount } = useCreateStudyModal();
+    const { requestCreate } = useCreateStudyModal();
     const router = useRouter();
     const pathname = usePathname();
 
@@ -119,11 +119,6 @@ export default function HomeClient({
             });
         }
     }, [joinStudyId, previewStatus]);
-
-    // 3. 스터디 수 제한 판단용 개수 동기화
-    useEffect(() => {
-        setStudyCount(initialStudies.length);
-    }, [initialStudies.length, setStudyCount]);
 
     const handleCloseJoin = () => {
         setPreviewStudy(null);

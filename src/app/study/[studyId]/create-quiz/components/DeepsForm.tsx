@@ -3,8 +3,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import cn from 'classnames';
-import { ArrowLeftIcon } from '@/components/icons';
+import Calendar from '@/app/(home)/components/Calendar';
+import { ArrowLeftIcon, CalendarDaysIcon } from '@/components/icons';
 import {
+    formatDate,
     primaryButtonClass,
     secondaryButtonClass,
 } from '@/components/studyParts';
@@ -26,7 +28,7 @@ import {
 /*
  * 문제 출제·수정 화면(#158 5단계, docs/stage5-frontend.md).
  * - AppShell 안 한 열(920px) 카드: 문제 제목·문제 내용·힌트·마감 날짜·해설
- * - 마감은 날짜(한국 시간). 본문 { title, description, deadline, hint, solution } + 유형 필드(#170)
+ * - 마감은 날짜(한국 시간), 스터디 기간과 같은 달력으로 고른다(#172). 본문 { title, description, deadline, hint, solution } + 유형 필드(#170)
  * - 수정은 문제 화면과 같은 주소에서 열리고, 열 때 최신 문제를 다시 읽어 수정할 수 있는지 본다.
  */
 
@@ -201,8 +203,14 @@ function QuizForm({
     const deadlineValid =
         deadline !== '' &&
         (inRange || (keepDeadline !== undefined && deadline === keepDeadline));
-    // date 입력은 Tab이 입력 안의 연·월·일 사이를 움직여 blur가 늦으므로, 오류는 값이 바뀌면 바로 보인다.
+    // 달력은 범위 밖 칸을 고를 수 없다. 범위 밖 값은 저장된 날짜가 바뀐 범위를 벗어난 경우뿐이다.
     const showDeadlineError = deadline !== '' && !deadlineValid;
+    const [calendarOpen, setCalendarOpen] = useState(false);
+    const deadlineButtonRef = useRef<HTMLButtonElement>(null);
+    const closeCalendar = (refocus: boolean) => {
+        setCalendarOpen(false);
+        if (refocus) deadlineButtonRef.current?.focus();
+    };
     const rangeError = `${formatMonthDayKo(range.min)}부터 ${formatMonthDayKo(range.max)}까지 선택할 수 있어요.`;
     const maxAttr =
         keepDeadline && keepDeadline > range.max ? keepDeadline : range.max;
@@ -327,27 +335,59 @@ function QuizForm({
                         />
                     </div>
 
-                    <div>
-                        <label htmlFor={ids.deadline} className={labelClass}>
-                            마감 날짜 <Required />
-                        </label>
-                        <input
-                            id={ids.deadline}
-                            type="date"
-                            value={deadline}
-                            min={range.min}
-                            max={maxAttr}
-                            onChange={(event) =>
-                                setDeadline(event.target.value)
+                    <fieldset
+                        onKeyDown={(event) => {
+                            if (event.key === 'Escape' && calendarOpen) {
+                                event.preventDefault();
+                                closeCalendar(true);
                             }
-                            required
-                            aria-invalid={showDeadlineError}
+                        }}
+                    >
+                        <legend className={labelClass}>
+                            마감 날짜 <Required />
+                        </legend>
+                        <button
+                            ref={deadlineButtonRef}
+                            id={ids.deadline}
+                            type="button"
+                            onClick={() => setCalendarOpen((open) => !open)}
+                            aria-expanded={calendarOpen}
                             aria-describedby={ids.deadlineHelp}
                             className={cn(
                                 inputClass,
+                                'flex items-center justify-between gap-2 text-left hover:cursor-pointer',
                                 showDeadlineError && 'border-error',
                             )}
-                        />
+                        >
+                            <span
+                                className={
+                                    deadline
+                                        ? 'text-foreground-body'
+                                        : 'text-foreground-placeholder'
+                                }
+                            >
+                                {deadline
+                                    ? formatDate(deadline)
+                                    : '마감 날짜를 선택하세요.'}
+                            </span>
+                            <CalendarDaysIcon className="size-4 text-foreground-muted" />
+                        </button>
+                        {calendarOpen && (
+                            <Calendar
+                                mode="single"
+                                size="sm"
+                                value={deadline}
+                                onSelect={setDeadline}
+                                onClose={() => closeCalendar(true)}
+                                minDate={
+                                    keepDeadline && keepDeadline < range.min
+                                        ? keepDeadline
+                                        : range.min
+                                }
+                                maxDate={maxAttr}
+                                initialMonth={deadline || range.min}
+                            />
+                        )}
                         <small
                             id={ids.deadlineHelp}
                             className={cn(
@@ -361,7 +401,7 @@ function QuizForm({
                                 ? rangeError
                                 : '선택한 날짜의 자정(24:00)에 자동으로 마감됩니다.'}
                         </small>
-                    </div>
+                    </fieldset>
 
                     <div>
                         <span

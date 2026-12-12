@@ -2,7 +2,7 @@ import Image from 'next/image';
 import cn from 'classnames';
 import type { AnswerResult, DeepsType } from '@/types/deeps';
 import type { StudyResponse } from '@/types/study';
-import { CheckIcon, LockIcon, XIcon } from './icons';
+import { CheckIcon, LockIcon } from './icons';
 
 /* 홈(카드·상세·참여 모달)과 스터디 페이지가 함께 쓰는 작은 조각. */
 
@@ -64,7 +64,7 @@ export function resultOf(value: unknown): AnswerResult | null {
         : null;
 }
 
-/** 채점 결과 배지(#170): 정답 ✓ / 오답 ✕ / 채점 대기. auto면 "자동 채점 · " 앞붙임 */
+/** 채점 결과 배지(#170): 정답 ✓ / 오답 / 채점 대기. auto면 "자동 채점 · " 앞붙임 */
 export function ResultBadge({
     result,
     auto = false,
@@ -82,8 +82,8 @@ export function ResultBadge({
               : 'waiting';
     return (
         <StatusBadge tone={tone} className={className}>
+            {/* 오답 배지에는 아이콘이 없다(PM 피드백 E, 목록 오답 행의 ✕는 그대로) */}
             {result === 'CORRECT' && <CheckIcon className="size-3" />}
-            {result === 'INCORRECT' && <XIcon className="size-3" />}
             {auto && result !== 'PENDING'
                 ? `자동 채점 · ${RESULT_LABEL[result]}`
                 : RESULT_LABEL[result]}
