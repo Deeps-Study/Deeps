@@ -995,9 +995,12 @@ test.describe('21. 폭', () => {
     test('1920px에서 h1·카드·버튼 폭이 920px 이하', async ({ page }) => {
         await page.setViewportSize({ width: 1920, height: 1000 });
         await openCreate(page);
+        // 이슈 #172: date 입력이 없어져 카드는 제목 칸에서 위로 올라가 편집기와 "마감 날짜" 칸(fieldset legend 또는 label)이
+        // 처음 함께 들어오는 조상으로 찾는다.
         const card = titleInput(page).locator(
-            'xpath=ancestor::*[.//*[@contenteditable="true"] and .//input[@type="date"]][1]',
+            'xpath=ancestor::*[.//*[@contenteditable="true"] and (.//fieldset[legend[contains(normalize-space(.), "마감 날짜")]] or .//label[contains(normalize-space(.), "마감 날짜")])][1]',
         );
+        await expect(card, '카드').toHaveCount(1);
         for (const [name, el] of [
             ['h1', h1(page, CREATE_HEADING)],
             ['카드', card],
