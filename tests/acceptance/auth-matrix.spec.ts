@@ -77,6 +77,12 @@ const matrix: Row[] = [
         route: `POST ${D}/answers/[answerId]/like`,
         backend: 'POST /studies/s1/deeps/d1/answers/a1/like',
     },
+    // 이슈 #173(3-3) 출제자 채점. BFF 경로는 백엔드(deeps-server#48)와 같은 꼴로 본다(다른 답변 BFF와 같은 규칙).
+    {
+        route: `PUT ${D}/answers/[answerId]/grade`,
+        backend: 'PUT /studies/s1/deeps/d1/answers/a1/grade',
+        body: { result: 'CORRECT', answerUpdatedAt: '2030-03-15T01:00:00.000Z' },
+    },
     { route: 'GET /api/users/me', backend: 'GET /users/me' },
     // 이슈 #158 7단계: 학습 잔디(최근 12주 활동 수)
     { route: 'GET /api/users/me/activity', backend: 'GET /users/me/activity' },

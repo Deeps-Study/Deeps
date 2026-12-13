@@ -20,6 +20,12 @@ export interface FakeAnswer {
     selectedChoiceIndexes?: number[];
     /** #170 O/X 선택(true = O) */
     selectedOx?: boolean | null;
+    /** #173 출제자 채점(주관식·코드). 없으면 채점 전 */
+    result?: 'CORRECT' | 'INCORRECT' | null;
+    gradedBy?: 'AUTHOR' | null;
+    gradedAt?: string | null;
+    /** #173 답변 수정 시각(없으면 createdAt) */
+    updatedAt?: string;
 }
 
 export interface FakeState {

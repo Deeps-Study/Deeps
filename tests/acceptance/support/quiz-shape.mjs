@@ -4,6 +4,15 @@
 // 공개 규칙(#45, 팀장 전달 2026-12-09): 정답(correctChoiceIndexes·correctOx)과 결과는 공개 시점(마감 + 제출 여유 2초) 뒤에만 넣는다.
 // 객관식 답변 content는 고른 보기 글을 번호 순으로 '\n'으로 이은 것, O/X는 'O'/'X'.
 // 출제자 본인에게는 정답을 늘 넣는다. 채점 키워드 가이드(gradingGuide)는 출제자에게만 준다.
+//
+// 이슈 #173(3-3) 출제자 채점(deeps-server#48):
+// - 채점 PUT /studies/:s/deeps/:q/answers/:answerId/grade { result: CORRECT|INCORRECT, answerUpdatedAt }
+//   → 200 { answerId, result, gradedBy: 'AUTHOR', gradedAt }. 404(답변 없음)·403(출제자 아님·자기 답변)·400(객관식·O/X, 본문)·
+//   409(answerUpdatedAt이 저장된 수정 시각과 다름). 같은 결과면 바꾸지 않고 지금 값. 채점 지우기 없음. 시각 제한 없음.
+// - 주관식·코드 결과 = 저장된 result, 없으면 PENDING. 객관식·O/X는 3-2 그대로(계산, gradedBy AUTO).
+// - 풀이자는 공개 전 결과 null. 출제자는 멤버 답변에서 주관식·코드 결과를 공개 전에도 받는다.
+// - 멤버 답변 항목에 result·gradedBy(AUTO|AUTHOR|null)·gradedAt(출제자 채점일 때만)·updatedAt.
+// - 주관식·코드 답변을 고치면 result·gradedBy·gradedAt을 지운다.
 
 /** 필드 이름 */
 export const F = {
@@ -21,6 +30,10 @@ export const F = {
     result: 'result',
     gradedBy: 'gradedBy',
     content: 'content',
+    // #173
+    gradedAt: 'gradedAt',
+    updatedAt: 'updatedAt',
+    answerUpdatedAt: 'answerUpdatedAt',
 };
 
 /** 유형 값 */
@@ -34,6 +47,17 @@ export const TYPE = {
 /** 결과 값 */
 export const RESULT = { CORRECT: 'CORRECT', INCORRECT: 'INCORRECT', PENDING: 'PENDING' };
 export const GRADED_AUTO = 'AUTO';
+export const GRADED_AUTHOR = 'AUTHOR';
+/** 채점 경로 꼴(가짜 서버 길 찾기·테스트 키) */
+export const gradePath = (studyId, deepsId, answerId) => `/studies/${studyId}/deeps/${deepsId}/answers/${answerId}/grade`;
+/** 채점 문구(백엔드 #48) */
+export const GRADE_MESSAGES = {
+    noAnswer: '존재하지 않는 답변입니다.',
+    notCreator: '출제자만 채점할 수 있습니다.',
+    ownAnswer: '자신의 답변은 채점할 수 없습니다.',
+    autoType: '객관식·O/X 문제는 자동 채점됩니다.',
+    conflict: '답변이 수정되었습니다. 다시 확인한 뒤 채점해 주세요.',
+};
 
 export const LIMITS = { choicesMin: 2, choicesMax: 5, choiceMax: 200, guideMax: 1000, templateMax: 10000 };
 
@@ -135,8 +159,12 @@ export function grade(raw, answer) {
         return want === got ? RESULT.CORRECT : RESULT.INCORRECT;
     }
     if (raw[F.type] === TYPE.OX) return answer[F.selectedOx] === raw[F.correctOx] ? RESULT.CORRECT : RESULT.INCORRECT;
-    return RESULT.PENDING;
+    // #173: 주관식·코드는 출제자가 저장한 결과, 없으면 대기
+    return answer[F.result] === RESULT.CORRECT || answer[F.result] === RESULT.INCORRECT ? answer[F.result] : RESULT.PENDING;
 }
+
+/** 답변의 수정 시각(없으면 제출 시각) */
+export const answerUpdatedAt = (answer) => answer[F.updatedAt] ?? answer.createdAt;
 
 const isAuto = (raw) => raw[F.type] === TYPE.MULTIPLE_CHOICE || raw[F.type] === TYPE.OX;
 
@@ -204,14 +232,47 @@ export function myAnswerFields(raw, answer, revealed) {
     };
 }
 
-/** GET answers(멤버 답변) 항목마다 더하는 필드 */
-export function memberAnswerFields(raw, answer, revealed) {
+/** GET answers(멤버 답변) 항목마다 더하는 필드. 출제자는 주관식·코드 결과를 공개 전에도 받는다(#173). */
+export function memberAnswerFields(raw, answer, revealed, isCreator = false) {
+    const visible = revealed || (isCreator && !isAuto(raw));
+    const authored = !isAuto(raw) && (answer[F.result] === RESULT.CORRECT || answer[F.result] === RESULT.INCORRECT);
     return {
         [F.selectedChoiceIndexes]: answer[F.selectedChoiceIndexes] ?? [],
         [F.selectedOx]: answer[F.selectedOx] ?? null,
-        [F.result]: revealed ? grade(raw, answer) : null,
-        [F.gradedBy]: revealed && isAuto(raw) ? GRADED_AUTO : null,
+        [F.result]: visible ? grade(raw, answer) : null,
+        [F.gradedBy]: !visible ? null : isAuto(raw) ? GRADED_AUTO : authored ? GRADED_AUTHOR : null,
+        [F.gradedAt]: visible && authored ? (answer[F.gradedAt] ?? null) : null,
+        [F.updatedAt]: answerUpdatedAt(answer),
     };
+}
+
+/**
+ * 채점 요청 처리(#48). 맞으면 { status: 200, body, next }(next는 바뀐 답변, 그대로면 같은 객체),
+ * 틀리면 { status, message }.
+ */
+export function gradeAnswer(raw, answer, { isCreator, userId, body }) {
+    if (!answer) return { status: 404, message: GRADE_MESSAGES.noAnswer };
+    if (!isCreator) return { status: 403, message: GRADE_MESSAGES.notCreator };
+    if (answer.authorId === userId) return { status: 403, message: GRADE_MESSAGES.ownAnswer };
+    if (isAuto(raw)) return { status: 400, message: GRADE_MESSAGES.autoType };
+    const result = body?.[F.result];
+    const seen = body?.[F.answerUpdatedAt];
+    if (result !== RESULT.CORRECT && result !== RESULT.INCORRECT) return { status: 400, message: 'fake: result가 CORRECT·INCORRECT가 아닙니다.' };
+    if (typeof seen !== 'string' || Number.isNaN(Date.parse(seen))) return { status: 400, message: 'fake: answerUpdatedAt이 날짜가 아닙니다.' };
+    if (Date.parse(seen) !== Date.parse(answerUpdatedAt(answer))) return { status: 409, message: GRADE_MESSAGES.conflict };
+    const next = answer[F.result] === result ? answer : { ...answer, [F.result]: result, [F.gradedBy]: GRADED_AUTHOR, [F.gradedAt]: new Date().toISOString() };
+    return {
+        status: 200,
+        next,
+        body: { answerId: answer.answerId, [F.result]: next[F.result], [F.gradedBy]: GRADED_AUTHOR, [F.gradedAt]: next[F.gradedAt] },
+    };
+}
+
+/** 답변 수정(PATCH me) 때: 주관식·코드면 채점을 지우고 수정 시각을 바꾼다 */
+export function afterAnswerEdit(raw, answer) {
+    const next = { ...answer, [F.updatedAt]: new Date().toISOString() };
+    if (!isAuto(raw)) Object.assign(next, { [F.result]: null, [F.gradedBy]: null, [F.gradedAt]: null });
+    return next;
 }
 
 /**
