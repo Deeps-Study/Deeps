@@ -2,14 +2,15 @@
 
 import { useId, useMemo, useRef, useState } from 'react';
 import cn from 'classnames';
-import { ChevronDownIcon, ThumbsUpIcon } from '@/components/icons';
-import { Avatar, ResultBadge } from '@/components/studyParts';
+import { CheckIcon, ChevronDownIcon, ThumbsUpIcon } from '@/components/icons';
+import { Avatar, ResultBadge, resultOf } from '@/components/studyParts';
 import { TiptapViewer } from '@/components/TiptapViewer';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { htmlPreview } from '@/utils/editor';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import type { AnswerResult } from '@/types/deeps';
 import type {
+    GradeResult,
     OtherAnswerModel,
     RecommendResult,
 } from '@/types/deepsAnswerModel';
@@ -23,6 +24,7 @@ import {
 import {
     CodeBox,
     PickedChoices,
+    isAuthorGraded,
     pickedOf,
     type QuizKind,
 } from './quizTypeParts';
@@ -30,9 +32,14 @@ import {
 /*
  * 마감 후 "멤버 답변" Card와 출제자 "제출 현황" Card(#158 6단계).
  * #170: 결과 배지(정답/오답/채점 대기, 출제자는 "자동 채점 · "), 객관식·O/X는 고른 보기·O/X를 보인다.
+ * #173: 주관식·코드 제출 현황 항목에 출제자 채점 버튼(정답/오답, docs/stage3-3-design.md 1~4절)
  */
 
 const LIKE_FAILED = '추천하지 못했어요. 잠시 후 다시 시도해 주세요.';
+const GRADE_FAILED = '채점하지 못했어요. 잠시 후 다시 시도해 주세요.';
+const GRADE_CONFLICT = '답변이 수정되었어요. 다시 확인한 뒤 채점해 주세요.';
+
+type Grade = 'CORRECT' | 'INCORRECT';
 export const ANSWERS_LOAD_FAILED = '답변을 불러오지 못했어요.';
 
 /** 답변 목록 상태: items가 null이면 아직 받지 못함 */
@@ -308,11 +315,170 @@ export function MembersCard({
     );
 }
 
-/** 제출 현황 결과 배지: 자동 채점이면 "자동 채점 · 정답/오답" */
-function SubmissionBadge({ answer }: { answer: OtherAnswerModel }) {
-    const { result } = pickedOf(answer);
+/**
+ * 제출 현황 결과 배지: 자동 채점이면 "자동 채점 · 정답/오답".
+ * 주관식·코드는 결과가 없어도(옛 응답) "채점 대기"를 보인다(#173).
+ */
+function SubmissionBadge({
+    answer,
+    authorGraded = false,
+}: {
+    answer: OtherAnswerModel;
+    authorGraded?: boolean;
+}) {
+    const result = pickedOf(answer).result ?? (authorGraded ? 'PENDING' : null);
     if (!result) return null;
     return <ResultBadge result={result} auto={answer.gradedBy === 'AUTO'} />;
+}
+
+const gradeButtonClass =
+    'inline-flex min-w-18 items-center justify-center gap-1 rounded-lg px-3 py-2 text-xs font-bold transition aria-disabled:opacity-60';
+
+/** 출제자 채점 줄(주관식·코드): "정답"·"오답" 버튼과 오류 문구(디자인 1-1·2·4) */
+function GradeControls({
+    studyId,
+    deepsId,
+    answer,
+    onGraded,
+    onConflict,
+}: {
+    studyId: string;
+    deepsId: string;
+    answer: OtherAnswerModel;
+    onGraded: (next: GradeResult) => void;
+    onConflict: () => void;
+}) {
+    const [pending, setPending] = useState(false);
+    const pendingRef = useRef(false);
+    const [error, setError] = useState('');
+    const errorId = useId();
+    const { answerId } = answer;
+    const nickname = answer.author.nickname;
+    const result = resultOf(answer.result);
+
+    const grade = async (next: Grade) => {
+        // 요청 중이면 무시, 이미 그 결과면 아무것도 하지 않는다(채점 취소 없음).
+        if (pendingRef.current || result === next) return;
+        // 수정 시각이 없는 옛 응답이면 보내지 않는다(백엔드 400 글을 보이지 않음).
+        if (!answer.updatedAt) {
+            setError(GRADE_FAILED);
+            return;
+        }
+        pendingRef.current = true;
+        setPending(true);
+        setError('');
+        try {
+            const res = await fetch(
+                `/api/studies/${encodeURIComponent(studyId)}/deeps/${encodeURIComponent(deepsId)}/answers/${encodeURIComponent(answerId)}/grade`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        result: next,
+                        answerUpdatedAt: answer.updatedAt,
+                    }),
+                },
+            );
+            if (res.status === 401) {
+                triggerSessionExpired();
+                return;
+            }
+            if (res.status === 409) {
+                // 풀이자가 그사이 답을 고쳤다: 문구를 보이고 제출 현황을 다시 읽는다.
+                setError(GRADE_CONFLICT);
+                onConflict();
+                return;
+            }
+            if (res.status === 404) {
+                // 채점 API가 없을 때의 내부 경로 글을 보이지 않는다.
+                setError(GRADE_FAILED);
+                return;
+            }
+            if (!res.ok) {
+                setError(await failureMessage(res, GRADE_FAILED));
+                return;
+            }
+            const data: Partial<GradeResult> | null = await res
+                .json()
+                .catch(() => null);
+            const graded = resultOf(data?.result);
+            onGraded({
+                answerId,
+                result:
+                    graded === 'CORRECT' || graded === 'INCORRECT'
+                        ? graded
+                        : next,
+                gradedBy:
+                    typeof data?.gradedBy === 'string'
+                        ? data.gradedBy
+                        : 'AUTHOR',
+                gradedAt:
+                    typeof data?.gradedAt === 'string' ? data.gradedAt : null,
+            });
+        } catch {
+            setError(GRADE_FAILED);
+        } finally {
+            pendingRef.current = false;
+            setPending(false);
+        }
+    };
+
+    const button = (which: Grade) => {
+        const pressed = result === which;
+        const correct = which === 'CORRECT';
+        const label = correct ? '정답' : '오답';
+        return (
+            <button
+                type="button"
+                aria-pressed={pressed}
+                aria-disabled={pending || undefined}
+                aria-describedby={error ? errorId : undefined}
+                aria-label={`${nickname ? `${nickname} ` : ''}답변 ${label}`}
+                onClick={() => void grade(which)}
+                className={cn(
+                    gradeButtonClass,
+                    // 눌린 버튼은 다시 눌러도 아무 일 없어 손가락 모양을 보이지 않는다.
+                    pressed || pending
+                        ? 'cursor-default'
+                        : 'hover:cursor-pointer',
+                    correct
+                        ? pressed
+                            ? 'bg-primary-strong text-surface'
+                            : 'bg-primary-subtle text-primary-strong hover:bg-primary-border'
+                        : pressed
+                          ? 'bg-error-hover text-surface'
+                          : 'bg-error-subtle text-error-hover hover:bg-error-soft',
+                )}
+            >
+                {correct && pressed && (
+                    <CheckIcon className="size-3.5" />
+                )}
+                {label}
+            </button>
+        );
+    };
+
+    return (
+        <div className="px-3 pb-3">
+            <div
+                role="group"
+                aria-label={`${nickname ? `${nickname} ` : ''}답변 채점`}
+                className="flex gap-2"
+            >
+                {button('CORRECT')}
+                {button('INCORRECT')}
+            </div>
+            {error && (
+                <p
+                    id={errorId}
+                    role="alert"
+                    className="mt-2 text-xs leading-5 break-words text-error"
+                >
+                    {error}
+                </p>
+            )}
+        </div>
+    );
 }
 
 /** 객관식·O/X 제출 현황 항목: 고른 보기가 다 보여 펼치기가 없다(디자인 5-1) */
@@ -348,13 +514,22 @@ function ChoiceSubmissionItem({
 
 /** 제출 현황 항목: 누르면 답변 전체를 펼치고 다시 누르면 접는다 */
 function SubmissionItem({
+    studyId,
+    deepsId,
     quiz,
     answer,
+    onGraded,
+    onConflict,
 }: {
+    studyId: string;
+    deepsId: string;
     quiz: QuizKind;
     answer: OtherAnswerModel;
+    onGraded: (next: GradeResult) => void;
+    onConflict: () => void;
 }) {
     const [expanded, setExpanded] = useState(false);
+    const authorGraded = isAuthorGraded(quiz);
     const contentId = useId();
     const isCode = quiz.kind === 'code';
     // 글 미리보기(최대 2줄)와 이미지 썸네일은 정리한 HTML에서 꺼낸다. 코드는 글 그대로.
@@ -384,7 +559,10 @@ function SubmissionItem({
                     <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
                         {answer.author.nickname}
                     </span>
-                    <SubmissionBadge answer={answer} />
+                    <SubmissionBadge
+                        answer={answer}
+                        authorGraded={authorGraded}
+                    />
                     <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-foreground-muted">
                         {expanded ? '접기' : '펼쳐 보기'}
                         <ChevronDownIcon
@@ -431,19 +609,38 @@ function SubmissionItem({
                         />
                     ))}
             </div>
+            {authorGraded && (
+                <GradeControls
+                    studyId={studyId}
+                    deepsId={deepsId}
+                    answer={answer}
+                    onGraded={onGraded}
+                    onConflict={onConflict}
+                />
+            )}
         </li>
     );
 }
 
 /** 출제자 aside "제출 현황" Card */
 export function SubmissionsCard({
+    studyId,
+    deepsId,
     quiz,
     list,
     onRetry,
+    onGraded,
+    onConflict,
 }: {
+    studyId: string;
+    deepsId: string;
     quiz: QuizKind;
     list: AnswerList;
     onRetry: () => void;
+    /** 채점 성공: 그 항목 결과를 바꾼다 */
+    onGraded: (next: GradeResult) => void;
+    /** 채점이 409로 거절됨: 목록을 비우지 않고 다시 읽는다 */
+    onConflict: () => void;
 }) {
     const headingId = useId();
     const { items, failed } = list;
@@ -472,8 +669,12 @@ export function SubmissionsCard({
                             ) : (
                                 <SubmissionItem
                                     key={answer.answerId}
+                                    studyId={studyId}
+                                    deepsId={deepsId}
                                     quiz={quiz}
                                     answer={answer}
+                                    onGraded={onGraded}
+                                    onConflict={onConflict}
                                 />
                             ),
                         )}

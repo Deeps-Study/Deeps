@@ -28,6 +28,7 @@ import {
     CodeBox,
     OxResult,
     choiceNumber,
+    isAuthorGraded,
     oxLetter,
     type QuizKind,
 } from './quizTypeParts';
@@ -256,6 +257,13 @@ export function AnswerCard({
         !expired && (kind === 'choice' || kind === 'ox') ? (
             <p className="mt-4 text-xs font-medium text-foreground-muted">
                 마감 후 정답 기준으로 자동 채점돼요.
+            </p>
+        ) : null;
+    // 주관식·코드 마감 전 안내(#173): 제출한 내 답변에만, 객관식 안내와 같은 자리·모양. 마감 뒤에는 숨긴다.
+    const authorNote =
+        !expired && isAuthorGraded(quiz) ? (
+            <p className="mt-4 text-xs font-medium text-foreground-muted">
+                출제자가 채점한 결과는 마감 후 공개돼요.
             </p>
         ) : null;
 
@@ -534,7 +542,7 @@ export function AnswerCard({
                     {showBadge && <ResultBadge result={result} />}
                 </div>
                 {content}
-                {my.status === 'ready' && autoNote}
+                {my.status === 'ready' && (autoNote ?? authorNote)}
                 {error && (
                     <p role="alert" className="mt-4 text-xs text-error">
                         {error}
