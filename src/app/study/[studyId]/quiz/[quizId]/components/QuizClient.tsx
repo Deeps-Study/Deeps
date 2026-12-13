@@ -21,6 +21,7 @@ import {
 import { useNow } from '@/hooks/useNow';
 import type { DeepsDetailModel } from '@/types/deeps';
 import type {
+    GradeResult,
     MyAnswerModel,
     OtherAnswerModel,
     RecommendResult,
@@ -32,6 +33,7 @@ import {
     type AnswerValue,
     type MyAnswerState,
 } from './AnswerCard';
+import { applyGradeMarks, type GradeMarks } from './answerGrades';
 import {
     MembersCard,
     SubmissionsCard,
@@ -51,6 +53,7 @@ import {
     ChoiceResultList,
     CodeBox,
     OxResult,
+    isAuthorGraded,
     isAutoGraded,
     pickedOf,
     quizKindOf,
@@ -64,6 +67,7 @@ import {
  * - 출제자: 열 때 답변 목록을 읽고, 공개 시점(마감 + 제출 여유)이 지나면 한 번 더 읽는다.
  *   공개 전 답변 목록에는 결과가 없어서, 마감 30초 전에 상세(awaitReveal)를 보내 공개 시점까지 기다린 뒤 읽는다.
  * - #170: 유형 태그·유형별 풀이 입력·마감 뒤 결과(docs/stage3-2-design.md)
+ * - #173: 출제자 주관식·코드 채점(제출 현황), 채점 안내(docs/stage3-3-design.md)
  */
 
 export type QuizBlock = 'notMember' | 'loadFailed' | null;
@@ -172,6 +176,8 @@ function QuizDetail({
         failed: false,
     });
     const answersSeq = useRef(0);
+    // 채점 성공 뒤 늦게 온 옛 목록 응답이 결과를 덮지 않게 기억한다(answerGrades.ts).
+    const gradeMarks = useRef<GradeMarks>(new Map());
 
     const applyAnswers = useCallback(async (res: Response, seq: number) => {
         if (seq !== answersSeq.current) return;
@@ -185,7 +191,14 @@ function QuizDetail({
         }
         const data: OtherAnswerModel[] = await res.json();
         if (seq !== answersSeq.current) return;
-        setAnswers({ items: Array.isArray(data) ? data : [], failed: false });
+        setAnswers({
+            items: applyGradeMarks(
+                Array.isArray(data) ? data : [],
+                gradeMarks.current,
+                seq,
+            ),
+            failed: false,
+        });
     }, []);
 
     const loadAnswers = useCallback(async () => {
@@ -266,6 +279,35 @@ function QuizDetail({
                         : a,
                 ) ?? null,
         }));
+    };
+
+    // 출제자 채점 성공: 그 항목의 결과만 바꾼다.
+    const graded = (next: GradeResult) => {
+        gradeMarks.current.set(next.answerId, {
+            result: next.result,
+            gradedBy: next.gradedBy,
+            gradedAt: next.gradedAt,
+            seq: answersSeq.current,
+        });
+        setAnswers((prev) => ({
+            ...prev,
+            items:
+                prev.items?.map((a) =>
+                    a.answerId === next.answerId
+                        ? {
+                              ...a,
+                              result: next.result,
+                              gradedBy: next.gradedBy,
+                              gradedAt: next.gradedAt,
+                          }
+                        : a,
+                ) ?? null,
+        }));
+    };
+
+    // 채점이 409(답이 고쳐짐)로 거절되면 목록을 비우지 않고 다시 읽어 바꿔 넣는다(항목 문구·포커스 유지).
+    const reloadAnswersQuietly = () => {
+        void loadAnswers();
     };
 
     // ─── 내 답변(풀이자) ─────────────────────────────────────────
@@ -459,14 +501,19 @@ function QuizDetail({
                             <ManageCard
                                 expired={expired}
                                 autoGraded={isAutoGraded(quiz)}
+                                authorGraded={isAuthorGraded(quiz)}
                                 hasAnswers={deeps.hasAnswers}
                                 count={answers.failed ? null : answers.items?.length ?? null}
                                 onEdit={() => setEditingQuiz(true)}
                             />
                             <SubmissionsCard
+                                studyId={studyId}
+                                deepsId={deepsId}
                                 quiz={quiz}
                                 list={answers}
                                 onRetry={retryAnswers}
+                                onGraded={graded}
+                                onConflict={reloadAnswersQuietly}
                             />
                         </>
                     ) : (
@@ -510,6 +557,7 @@ function QuizDetail({
 function ManageCard({
     expired,
     autoGraded,
+    authorGraded,
     hasAnswers,
     count,
     onEdit,
@@ -517,6 +565,8 @@ function ManageCard({
     expired: boolean;
     /** 객관식·O/X(시스템 자동 채점) */
     autoGraded: boolean;
+    /** 주관식·코드(출제자 채점, #173) */
+    authorGraded: boolean;
     hasAnswers: boolean;
     /** 제출 현황 항목 수. 목록을 읽기 전·읽지 못했으면 null */
     count: number | null;
@@ -562,6 +612,12 @@ function ManageCard({
                     마감되면 시스템이 정답 기준으로 자동 채점해요.
                 </p>
             )}
+            {/* 주관식·코드 마감 전 안내(#173, 객관식 안내와 같은 자리·모양) */}
+            {!expired && authorGraded && (
+                <p className="mt-3 text-xs leading-5 text-foreground-secondary">
+                    채점 결과는 마감 후 풀이자에게 공개돼요.
+                </p>
+            )}
             {expired && (
                 <div className="mt-4 rounded-xl bg-surface-muted p-4">
                     <p className="text-xs font-black text-foreground-body">
@@ -570,6 +626,12 @@ function ManageCard({
                     {autoGraded && (
                         <p className="mt-2 text-xs leading-5 text-foreground-secondary">
                             미채점 답안은 시스템이 정답 기준으로 자동 채점했습니다.
+                        </p>
+                    )}
+                    {authorGraded && (
+                        <p className="mt-2 text-xs leading-5 text-foreground-secondary">
+                            채점하지 않은 답안은 채점 대기로 남아요. 마감 뒤에도
+                            채점할 수 있어요.
                         </p>
                     )}
                 </div>

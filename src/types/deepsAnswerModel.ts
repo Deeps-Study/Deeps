@@ -23,8 +23,20 @@ export interface OtherAnswerModel extends AnswerChoiceFields {
     content: string;
     recommendCount: number;
     recommended: boolean;
-    /** 'AUTO'면 시스템 자동 채점. 공개 전에는 null */
+    /** 'AUTO'면 시스템 자동 채점, 'AUTHOR'면 출제자 채점(#173). 공개 전·미채점은 null */
     gradedBy?: string | null;
+    /** 출제자 채점 시각(#173) */
+    gradedAt?: string | null;
+    /** 답변 수정 시각(#173). 채점 요청의 answerUpdatedAt에 그대로 보낸다 */
+    updatedAt?: string | null;
+}
+
+/** 출제자 채점 응답(#173) */
+export interface GradeResult {
+    answerId: string;
+    result: 'CORRECT' | 'INCORRECT';
+    gradedBy: string;
+    gradedAt: string | null;
 }
 
 export interface RecommendResult {

@@ -62,6 +62,10 @@ export function quizKindOf(deeps: DeepsDetailModel): QuizKind {
 export const isAutoGraded = (kind: QuizKind) =>
     kind.type === 'MULTIPLE_CHOICE' || kind.type === 'OX';
 
+/** 주관식·코드(출제자가 정답/오답으로 채점하는 유형, #173)인지 */
+export const isAuthorGraded = (kind: QuizKind) =>
+    kind.type === 'SUBJECTIVE' || kind.type === 'CODE';
+
 /** 답변의 선택·결과 정리 */
 export function pickedOf(answer: AnswerChoiceFields | null | undefined) {
     return {
