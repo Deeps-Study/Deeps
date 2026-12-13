@@ -3,10 +3,12 @@ import http from 'node:http';
 import { assertLoopback } from './loopback.mjs';
 import {
     DEEPS_TYPE_KEYS,
+    afterAnswerEdit,
     answerFromBody,
     checkAnswerBody,
     checkDeepsTypeBody,
     detailFields,
+    gradeAnswer,
     memberAnswerFields,
     myAnswerFields,
     rawOf,
@@ -336,7 +338,7 @@ function checkContent(body) {
 
 /** 답변 흉내가 맡는 요청이면 응답하고 true, 아니면 false */
 async function answersRoute(call, res) {
-    const m = call.path.match(/^\/studies\/([^/]+)\/deeps\/([^/]+)(\/answers(?:\/(me|[^/]+\/like))?)?$/);
+    const m = call.path.match(/^\/studies\/([^/]+)\/deeps\/([^/]+)(\/answers(?:\/(me|[^/]+\/like|[^/]+\/grade))?)?$/);
     if (!m || m[2] === 'images') return false;
     const [, studyId, deepsId, answersPart, sub] = m;
     const detail = state.responses[`/studies/${studyId}/deeps/${deepsId}`];
@@ -386,7 +388,7 @@ async function answersRoute(call, res) {
                     content: a.content,
                     recommendCount: (a.likedBy ?? []).length,
                     recommended: (a.likedBy ?? []).includes(userId),
-                    ...(state.quizTypes ? memberAnswerFields(raw, a, revealed()) : {}),
+                    ...(state.quizTypes ? memberAnswerFields(raw, a, revealed(), Boolean(detail.isCreatedByMe)) : {}),
                 }));
             send(res, 200, others);
             return true;
@@ -449,16 +451,34 @@ async function answersRoute(call, res) {
                 sendError(res, nest(404, '아직 제출한 답변이 없습니다.'));
                 return true;
             }
-            const updatedAt = new Date().toISOString();
             const values = answerValues(detail, call.body);
+            // #173: 수정 시각을 바꾸고 주관식·코드면 채점을 지운다(#48)
+            const edited = afterAnswerEdit(raw, { ...mine, ...values });
             state.answers = {
                 ...state.answers,
-                [deepsId]: list.map((a) => (a === mine ? { ...a, ...values } : a)),
+                [deepsId]: list.map((a) => (a === mine ? edited : a)),
             };
-            send(res, 200, { answerId: mine.answerId, content: values.content, updatedAt });
+            send(res, 200, { answerId: mine.answerId, content: values.content, updatedAt: edited.updatedAt });
             return true;
         }
         return false;
+    }
+
+    // PUT 출제자 채점(#173, deeps-server#48)
+    if (sub.endsWith('/grade')) {
+        if (call.method !== 'PUT') return false;
+        const answerId = sub.slice(0, -'/grade'.length);
+        const target = list.find((a) => a.answerId === answerId);
+        const out = gradeAnswer(raw, target, { isCreator: Boolean(detail.isCreatedByMe), userId, body: call.body });
+        if (out.status !== 200) {
+            sendError(res, nest(out.status, out.message));
+            return true;
+        }
+        if (out.next !== target) {
+            state.answers = { ...state.answers, [deepsId]: list.map((a) => (a === target ? out.next : a)) };
+        }
+        send(res, 200, out.body);
+        return true;
     }
 
     // POST 추천 토글
