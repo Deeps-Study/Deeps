@@ -29,6 +29,8 @@
 //  21   백엔드에 채점 API가 없으면(404) 오류 문구만, 화면은 그대로
 //  22   320px·1024px에서 제출 현황 항목이 넘치지 않음
 //  23   전체 검사(npm run check)·CI로 확인(이 파일 밖)
+//  E    팀장 결정 12-13(docs/decisions.md): 겹친 요청(409 다시 읽기·공개 시점 다시 읽기가 그사이 한 채점을 덮지 않음),
+//       409 뒤 Skeleton 없이 바꿔 넣고 문구·포커스 유지, updatedAt 없는 옛 응답은 요청 없이 기본 문구, 404는 늘 기본 문구
 //
 // QA가 정한 해석(팀장 확인 필요):
 // - 제출 현황 항목은 닉네임 글에서 위로 처음 만나는 li다(3-2 O/X 테스트와 같음).
@@ -1007,4 +1009,117 @@ test.describe('22. 좁은 화면·넓은 화면 aside에서 제출 현황 항목
             });
         }
     }
+});
+
+// ─── E. 팀장 결정 2026-12-13(디자인 질문 3·QA 질문 2, 검증 뒤 정식 테스트로) ───
+// page.route로 앱 BFF 응답을 미리 받아 두고 붙잡아 "채점 전에 계산된 목록 응답이 채점 뒤에 도착"하는 순서를 만든다.
+const ANS_PATH = `/api/studies/${S}/deeps/${Q}/answers`;
+
+test.describe('E. 팀장 결정(12-13): 겹친 요청, 409 뒤 조용한 다시 읽기, 옛 응답, 404 문구', () => {
+    test('겹친 요청(409 경로): 다시 읽기 응답이 늦게 와도 그사이 한 채점이 덮이지 않는다', async ({ page }) => {
+        const a = textAnswer('a-1', 'user-3', A_NICK, A_TEXT, 'CORRECT');
+        let n = 0;
+        let release: () => void = () => {};
+        const held = new Promise<void>((r) => (release = r));
+        await page.route((u) => u.pathname === ANS_PATH, async (route) => {
+            n += 1;
+            if (n === 1) return route.continue();
+            const resp = await route.fetch(); // 지금(B 채점 전) 계산된 응답
+            await held;
+            await route.fulfill({ response: resp });
+        });
+        const b = textAnswer('a-2', 'user-4', B_NICK, B_TEXT);
+        await open(page, { q: quiz({ mine: true }), answers: [a, b] });
+        await expectGraded(page, A_NICK, 'CORRECT');
+        await patchFakes({ answers: { [Q]: [{ ...a, content: '<p>가짜 고친 답</p>', updatedAt: new Date().toISOString(), result: null, gradedBy: null, gradedAt: null }, b] } });
+        await gradeButton(submissionItem(page, A_NICK), A_NICK, INCORRECT).click();
+        await expect.poll(() => n).toBe(2);
+        await gradeButton(submissionItem(page, B_NICK), B_NICK, CORRECT).click();
+        await expectGraded(page, B_NICK, 'CORRECT', 'B 채점 성공');
+        release();
+        await expect(submissionItem(page, A_NICK)).toContainText('가짜 고친 답');
+        await page.waitForTimeout(800);
+        await expectGraded(page, B_NICK, 'CORRECT', '늦은 옛 응답 뒤에도 B 정답');
+        await expectGraded(page, A_NICK, null, 'A는 서버 값(채점 대기)');
+        await page.reload();
+        await expectGraded(page, B_NICK, 'CORRECT', '새로고침');
+    });
+
+    test('겹친 요청(공개 시점 경로): 출제자 공개 시점 다시 읽기가 늦게 와도 그사이 한 채점이 덮이지 않는다', async ({ page }) => {
+        test.setTimeout(60_000);
+        let n = 0;
+        let release: () => void = () => {};
+        const held = new Promise<void>((r) => (release = r));
+        await page.route((u) => u.pathname === ANS_PATH, async (route) => {
+            n += 1;
+            if (n === 1) return route.continue();
+            const resp = await route.fetch();
+            await held;
+            await route.fulfill({ response: resp });
+        });
+        await open(page, { q: quiz({ mine: true, expiresIn: 12 * SEC }), answers: [textAnswer('a-1', 'user-3', A_NICK, A_TEXT)] });
+        await expect(text(page, CLOSED)).toHaveCount(1, { timeout: 25_000 });
+        await expect.poll(() => n, { timeout: 15_000 }).toBe(2);
+        await gradeButton(submissionItem(page, A_NICK), A_NICK, INCORRECT).click();
+        await expectGraded(page, A_NICK, 'INCORRECT', '채점 성공');
+        release();
+        await page.waitForTimeout(1_000);
+        await expectGraded(page, A_NICK, 'INCORRECT', '늦은 공개 다시 읽기 뒤에도');
+    });
+
+    test('409 뒤 Skeleton 없이 바꿔 넣고 문구·포커스 유지(키보드)', async ({ page }) => {
+        const a = textAnswer('a-1', 'user-3', A_NICK, A_TEXT, 'CORRECT');
+        await open(page, { q: quiz({ mine: true }), answers: [a] });
+        const card = cardOf(page, SUBMISSIONS_HEADING);
+        await card.evaluate((el) => {
+            (window as unknown as { __busy: number }).__busy = 0;
+            new MutationObserver(() => {
+                if (el.querySelector('[aria-busy="true"]')) (window as unknown as { __busy: number }).__busy += 1;
+            }).observe(el, { subtree: true, childList: true, attributes: true });
+        });
+        await patchFakes({ answers: { [Q]: [{ ...a, content: '<p>가짜 고친 답</p>', updatedAt: new Date().toISOString(), result: null, gradedBy: null, gradedAt: null }] } });
+        const no = gradeButton(submissionItem(page, A_NICK), A_NICK, INCORRECT);
+        await waitHydrated(no);
+        await no.focus();
+        await page.keyboard.press('Enter');
+        await expect(submissionItem(page, A_NICK)).toContainText('가짜 고친 답');
+        await expect(submissionItem(page, A_NICK)).toContainText(GRADE_CONFLICT);
+        await page.waitForTimeout(500);
+        await expect(no, '포커스 유지').toBeFocused();
+        await expect(submissionItem(page, A_NICK).getByRole('alert')).toContainText(GRADE_CONFLICT);
+        expect(await page.evaluate(() => (window as unknown as { __busy: number }).__busy), 'Skeleton 안 보임').toBe(0);
+        await expect(no).toHaveAttribute('aria-describedby', /.+/);
+    });
+
+    test('updatedAt 없는 옛 응답: 요청 없이 기본 문구', async ({ page }) => {
+        await page.route((u) => u.pathname === ANS_PATH, async (route) => {
+            const resp = await route.fetch();
+            const data = (await resp.json()) as Record<string, unknown>[];
+            await route.fulfill({ response: resp, json: data.map((d) => {
+                const rest = { ...d };
+                delete rest.updatedAt;
+                return rest;
+            }) });
+        });
+        await open(page, { q: quiz({ mine: true }), answers: [textAnswer('a-1', 'user-3', A_NICK, A_TEXT)] });
+        const ok = gradeButton(submissionItem(page, A_NICK), A_NICK, CORRECT);
+        await waitHydrated(ok);
+        await ok.click();
+        await expect(submissionItem(page, A_NICK)).toContainText(GRADE_FAILED);
+        expect(await gradeCalls('a-1'), '요청 없음').toHaveLength(0);
+        await expectGraded(page, A_NICK, null);
+    });
+
+    test('404(Nest 기본 message)면 기본 문구만, 내부 경로 글 없음', async ({ page }) => {
+        await open(page, {
+            q: quiz({ mine: true }),
+            answers: [textAnswer('a-1', 'user-3', A_NICK, A_TEXT)],
+            extra: { errors: { [gradeKey('a-1')]: { status: 404, body: { statusCode: 404, message: `Cannot PUT ${gradePath(S, Q, 'a-1')}`, error: 'Not Found' } } } },
+        });
+        const ok = gradeButton(submissionItem(page, A_NICK), A_NICK, CORRECT);
+        await waitHydrated(ok);
+        await ok.click();
+        await expect(submissionItem(page, A_NICK)).toContainText(GRADE_FAILED);
+        expect(await visibleText(submissionItem(page, A_NICK))).not.toContain('Cannot');
+    });
 });
