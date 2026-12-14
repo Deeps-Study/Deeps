@@ -20,6 +20,7 @@ interface GradableItem {
     result?: string | null;
     gradedBy?: string | null;
     gradedAt?: string | null;
+    regradeNeeded?: boolean;
 }
 
 /** 순번 seq로 보낸 목록 응답 items에 기억한 채점을 적용한다. 더 이상 필요 없는 기억은 marks에서 지운다. */
@@ -37,6 +38,7 @@ export function applyGradeMarks<T extends GradableItem>(
             result: mark.result,
             gradedBy: mark.gradedBy,
             gradedAt: mark.gradedAt,
+            regradeNeeded: false,
         };
     });
     for (const [id, mark] of marks) if (seq > mark.seq) marks.delete(id);

@@ -29,6 +29,8 @@ export interface OtherAnswerModel extends AnswerChoiceFields {
     gradedAt?: string | null;
     /** 답변 수정 시각(#173). 채점 요청의 answerUpdatedAt에 그대로 보낸다 */
     updatedAt?: string | null;
+    /** 채점된 뒤 풀이자가 답을 고쳐 채점이 지워졌는지(#175). 출제자에게만 true가 온다 */
+    regradeNeeded?: boolean;
 }
 
 /** 출제자 채점 응답(#173) */

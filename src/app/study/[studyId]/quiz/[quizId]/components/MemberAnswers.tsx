@@ -2,7 +2,12 @@
 
 import { useId, useMemo, useRef, useState } from 'react';
 import cn from 'classnames';
-import { CheckIcon, ChevronDownIcon, ThumbsUpIcon } from '@/components/icons';
+import {
+    CheckIcon,
+    ChevronDownIcon,
+    ThumbsUpIcon,
+    XIcon,
+} from '@/components/icons';
 import { Avatar, ResultBadge, resultOf } from '@/components/studyParts';
 import { TiptapViewer } from '@/components/TiptapViewer';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
@@ -24,7 +29,9 @@ import {
 import {
     CodeBox,
     PickedChoices,
+    choiceNumber,
     isAuthorGraded,
+    oxLetter,
     pickedOf,
     type QuizKind,
 } from './quizTypeParts';
@@ -33,11 +40,14 @@ import {
  * 마감 후 "멤버 답변" Card와 출제자 "제출 현황" Card(#158 6단계).
  * #170: 결과 배지(정답/오답/채점 대기, 출제자는 "자동 채점 · "), 객관식·O/X는 고른 보기·O/X를 보인다.
  * #173: 주관식·코드 제출 현황 항목에 출제자 채점 버튼(정답/오답, docs/stage3-3-design.md 1~4절)
+ * #175: 채점 버튼 아이콘·중립 색, "답안이 수정되었어요", 객관식·O/X 제출 현황은 보기 중심(docs/figma/submissions-v2.txt)
  */
 
 const LIKE_FAILED = '추천하지 못했어요. 잠시 후 다시 시도해 주세요.';
 const GRADE_FAILED = '채점하지 못했어요. 잠시 후 다시 시도해 주세요.';
 const GRADE_CONFLICT = '답변이 수정되었어요. 다시 확인한 뒤 채점해 주세요.';
+const REGRADE_NOTE = '답안이 수정되었어요';
+const NO_PICKERS = '아직 선택한 멤버가 없어요.';
 
 type Grade = 'CORRECT' | 'INCORRECT';
 export const ANSWERS_LOAD_FAILED = '답변을 불러오지 못했어요.';
@@ -426,7 +436,11 @@ function GradeControls({
     const button = (which: Grade) => {
         const pressed = result === which;
         const correct = which === 'CORRECT';
+        // 다른 쪽이 눌렸으면 이 버튼은 색 없는 회색(중립, #175 조건 2)
+        const other =
+            (result === 'CORRECT' || result === 'INCORRECT') && !pressed;
         const label = correct ? '정답' : '오답';
+        const Icon = correct ? CheckIcon : XIcon;
         return (
             <button
                 type="button"
@@ -441,18 +455,18 @@ function GradeControls({
                     pressed || pending
                         ? 'cursor-default'
                         : 'hover:cursor-pointer',
-                    correct
-                        ? pressed
+                    pressed
+                        ? correct
                             ? 'bg-primary-strong text-surface'
-                            : 'bg-primary-subtle text-primary-strong hover:bg-primary-border'
-                        : pressed
-                          ? 'bg-error-hover text-surface'
-                          : 'bg-error-subtle text-error-hover hover:bg-error-soft',
+                            : 'bg-error-hover text-surface'
+                        : other
+                          ? 'bg-surface-muted text-foreground-secondary hover:bg-border'
+                          : correct
+                            ? 'bg-primary-subtle text-primary-strong hover:bg-primary-border'
+                            : 'bg-error-subtle text-error-hover hover:bg-error-soft',
                 )}
             >
-                {correct && pressed && (
-                    <CheckIcon className="size-3.5" />
-                )}
+                <Icon className="size-3.5" />
                 {label}
             </button>
         );
@@ -481,34 +495,183 @@ function GradeControls({
     );
 }
 
-/** 객관식·O/X 제출 현황 항목: 고른 보기가 다 보여 펼치기가 없다(디자인 5-1) */
-function ChoiceSubmissionItem({
+/** 마감 뒤 정답 카드·보기에 붙는 "정답" 배지(아이콘 없음, #175 조건 1·4) */
+function CorrectTag({ className }: { className?: string }) {
+    return (
+        <span
+            className={cn(
+                'inline-flex shrink-0 items-center rounded-full bg-primary-strong px-2 py-1 text-[10px] font-black text-surface',
+                className,
+            )}
+        >
+            정답
+        </span>
+    );
+}
+
+/** 정답 카드·보기 바탕·테두리: 마감 뒤 정답만 녹색, 그 밖은 중립 */
+const pickCardTone = (correct: boolean) =>
+    correct
+        ? 'border-primary-soft bg-primary-subtle'
+        : 'border-border bg-surface';
+
+/** O/X 카드 안 "선택한 멤버" 목록 */
+function OxPickers({ members }: { members: OtherAnswerModel[] }) {
+    return (
+        <div className="border-t border-surface-muted p-3">
+            <p className="mb-2 text-[10px] font-black tracking-wide text-foreground-muted">
+                선택한 멤버
+            </p>
+            {members.length === 0 ? (
+                <p className="text-xs text-foreground-muted">{NO_PICKERS}</p>
+            ) : (
+                <ul className="space-y-2">
+                    {members.map((answer) => (
+                        <li
+                            key={answer.answerId}
+                            className="flex min-w-0 items-center gap-2 text-xs"
+                        >
+                            <Avatar
+                                nickname={answer.author.nickname}
+                                imageUrl={answer.author.image}
+                            />
+                            <span className="min-w-0 truncate font-bold text-foreground-label">
+                                {answer.author.nickname}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}
+
+/** O/X 제출 현황: O·X 두 카드 나란히(#175 조건 4) */
+function OxSubmissions({
     quiz,
-    answer,
+    items,
+    revealed,
 }: {
     quiz: QuizKind;
-    answer: OtherAnswerModel;
+    items: OtherAnswerModel[];
+    revealed: boolean;
+}) {
+    const total = items.length;
+    return (
+        <ul className="grid grid-cols-2 gap-3">
+            {[true, false].map((value) => {
+                const members = items.filter(
+                    (answer) => pickedOf(answer).ox === value,
+                );
+                const correct = revealed && quiz.correctOx === value;
+                const percent = total
+                    ? Math.round((members.length * 100) / total)
+                    : 0;
+                return (
+                    <li
+                        key={String(value)}
+                        className={cn(
+                            'min-w-0 overflow-hidden rounded-2xl border',
+                            pickCardTone(correct),
+                        )}
+                    >
+                        <div className="flex min-h-28 flex-col items-center justify-center p-4 text-center">
+                            <span
+                                className={cn(
+                                    'text-4xl font-black',
+                                    correct
+                                        ? 'text-primary-strong'
+                                        : 'text-foreground-body',
+                                )}
+                            >
+                                {oxLetter(value)}
+                            </span>
+                            <span className="mt-2 text-xs font-extrabold text-foreground-muted">
+                                {`${members.length}명 · ${percent}%`}
+                            </span>
+                            {correct && <CorrectTag className="mt-2" />}
+                        </div>
+                        <OxPickers members={members} />
+                    </li>
+                );
+            })}
+        </ul>
+    );
+}
+
+/** 객관식 제출 현황: 보기마다 카드와 고른 멤버 칩(#175 조건 4). 복수 선택이면 고른 보기마다 들어간다 */
+function ChoiceSubmissions({
+    quiz,
+    items,
+    revealed,
+}: {
+    quiz: QuizKind;
+    items: OtherAnswerModel[];
+    revealed: boolean;
 }) {
     return (
-        <li className="rounded-xl border border-surface-muted p-3">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                <Avatar
-                    nickname={answer.author.nickname}
-                    imageUrl={answer.author.image}
-                />
-                <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
-                    {answer.author.nickname}
-                </span>
-                <SubmissionBadge answer={answer} />
-            </div>
-            <p className="sr-only">고른 보기</p>
-            <PickedChoices
-                kind={quiz}
-                picked={pickedOf(answer)}
-                small
-                className="mt-2"
-            />
-        </li>
+        <ul className="space-y-3">
+            {quiz.choices.map((choice, index) => {
+                const members = items.filter((answer) =>
+                    pickedOf(answer).choices.includes(index),
+                );
+                const correct =
+                    revealed && (quiz.correctChoices?.includes(index) ?? false);
+                return (
+                    <li
+                        key={index}
+                        className={cn(
+                            'rounded-2xl border p-4',
+                            pickCardTone(correct),
+                        )}
+                    >
+                        <div className="flex items-center gap-3">
+                            <span
+                                className={cn(
+                                    'grid size-9 shrink-0 place-items-center rounded-xl text-xs font-black',
+                                    correct
+                                        ? 'bg-primary-strong text-surface'
+                                        : 'bg-surface-muted text-foreground-secondary',
+                                )}
+                            >
+                                {choiceNumber(index)}
+                            </span>
+                            <span className="min-w-0 flex-1 text-sm font-extrabold break-words text-foreground-body">
+                                {choice}
+                            </span>
+                            <span className="shrink-0 text-xs font-black text-foreground-muted">
+                                {`${members.length}명`}
+                            </span>
+                            {correct && <CorrectTag />}
+                        </div>
+                        <div className="mt-3 border-t border-surface-muted pt-3">
+                            {members.length === 0 ? (
+                                <p className="text-xs text-foreground-muted">
+                                    {NO_PICKERS}
+                                </p>
+                            ) : (
+                                <ul className="flex flex-wrap gap-2">
+                                    {members.map((answer) => (
+                                        <li
+                                            key={answer.answerId}
+                                            className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full bg-surface py-1 pr-2.5 pl-1 text-xs font-bold text-foreground-label shadow-sm ring-1 ring-surface-muted"
+                                        >
+                                            <Avatar
+                                                nickname={answer.author.nickname}
+                                                imageUrl={answer.author.image}
+                                            />
+                                            <span className="min-w-0 truncate">
+                                                {answer.author.nickname}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    </li>
+                );
+            })}
+        </ul>
     );
 }
 
@@ -541,6 +704,13 @@ function SubmissionItem({
         [answer.content, isCode],
     );
     const imageCount = preview.images.length;
+    // 채점된 뒤 풀이자가 답을 고쳐 채점이 지워진 항목(#175 조건 3). 결과가 있으면 보이지 않는다.
+    const graded = resultOf(answer.result);
+    const regrade =
+        authorGraded &&
+        answer.regradeNeeded === true &&
+        graded !== 'CORRECT' &&
+        graded !== 'INCORRECT';
 
     return (
         <li className="rounded-xl border border-surface-muted">
@@ -563,6 +733,11 @@ function SubmissionItem({
                         answer={answer}
                         authorGraded={authorGraded}
                     />
+                    {regrade && (
+                        <span className="text-[11px] font-bold text-foreground-muted">
+                            {REGRADE_NOTE}
+                        </span>
+                    )}
                     <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-foreground-muted">
                         {expanded ? '접기' : '펼쳐 보기'}
                         <ChevronDownIcon
@@ -627,6 +802,7 @@ export function SubmissionsCard({
     studyId,
     deepsId,
     quiz,
+    expired,
     list,
     onRetry,
     onGraded,
@@ -635,6 +811,8 @@ export function SubmissionsCard({
     studyId: string;
     deepsId: string;
     quiz: QuizKind;
+    /** 마감 뒤면 객관식·O/X 정답 카드·보기를 표시한다(#175 조건 4) */
+    expired: boolean;
     list: AnswerList;
     onRetry: () => void;
     /** 채점 성공: 그 항목 결과를 바꾼다 */
@@ -644,43 +822,66 @@ export function SubmissionsCard({
 }) {
     const headingId = useId();
     const { items, failed } = list;
+    const byChoice = quiz.kind === 'choice' || quiz.kind === 'ox';
+
+    let body: React.ReactNode;
+    if (failed) {
+        body = <CardError message={ANSWERS_LOAD_FAILED} onRetry={onRetry} />;
+    } else if (items === null) {
+        body = <CardSkeleton />;
+    } else if (items.length === 0) {
+        body = <CardEmpty message="아직 제출한 사람이 없어요." />;
+    } else if (quiz.kind === 'ox') {
+        body = <OxSubmissions quiz={quiz} items={items} revealed={expired} />;
+    } else if (quiz.kind === 'choice') {
+        body = (
+            <ChoiceSubmissions quiz={quiz} items={items} revealed={expired} />
+        );
+    } else {
+        body = (
+            <ul className="space-y-3">
+                {items.map((answer) => (
+                    <SubmissionItem
+                        key={answer.answerId}
+                        studyId={studyId}
+                        deepsId={deepsId}
+                        quiz={quiz}
+                        answer={answer}
+                        onGraded={onGraded}
+                        onConflict={onConflict}
+                    />
+                ))}
+            </ul>
+        );
+    }
 
     return (
         <section aria-labelledby={headingId} className={cn(cardClass, 'p-5')}>
-            <h3 id={headingId} className="font-black text-foreground-body">
-                제출 현황
-            </h3>
-            <div className="mt-3">
-                {failed ? (
-                    <CardError message={ANSWERS_LOAD_FAILED} onRetry={onRetry} />
-                ) : items === null ? (
-                    <CardSkeleton />
-                ) : items.length === 0 ? (
-                    <CardEmpty message="아직 제출한 사람이 없어요." />
-                ) : (
-                    <ul className="space-y-3">
-                        {items.map((answer) =>
-                            quiz.kind === 'choice' || quiz.kind === 'ox' ? (
-                                <ChoiceSubmissionItem
-                                    key={answer.answerId}
-                                    quiz={quiz}
-                                    answer={answer}
-                                />
-                            ) : (
-                                <SubmissionItem
-                                    key={answer.answerId}
-                                    studyId={studyId}
-                                    deepsId={deepsId}
-                                    quiz={quiz}
-                                    answer={answer}
-                                    onGraded={onGraded}
-                                    onConflict={onConflict}
-                                />
-                            ),
-                        )}
-                    </ul>
-                )}
-            </div>
+            {byChoice ? (
+                <div className="flex items-end justify-between gap-3">
+                    <div className="min-w-0">
+                        <h3
+                            id={headingId}
+                            className="font-black text-foreground-body"
+                        >
+                            제출 현황
+                        </h3>
+                        <p className="mt-1 text-xs text-foreground-muted">
+                            보기별로 선택한 멤버를 확인할 수 있어요.
+                        </p>
+                    </div>
+                    {items !== null && !failed && (
+                        <span className="shrink-0 text-xs font-extrabold text-foreground-muted">
+                            {`${items.length}명 제출`}
+                        </span>
+                    )}
+                </div>
+            ) : (
+                <h3 id={headingId} className="font-black text-foreground-body">
+                    제출 현황
+                </h3>
+            )}
+            <div className={byChoice ? 'mt-4' : 'mt-3'}>{body}</div>
         </section>
     );
 }
