@@ -90,6 +90,31 @@ export interface FakeState {
      * 끄면(기본) 옛 백엔드 응답 모양. 모양은 support/quiz-shape.mjs.
      */
     quizTypes: boolean;
+    /**
+     * #176: 켜면 출제·첫 답변 보상(coinReward)·퀘스트·코인 내역 경로를 흉내 낸다(deeps-server#50).
+     * 끄면(기본) 보상 필드가 없고 퀘스트·내역 경로는 404. 잔액은 user.coinBalance. 모양은 support/coin-shape.mjs.
+     */
+    coins: boolean;
+    /** #176 퀘스트 상태(coin-shape questState). null이면 이번 달 0회 */
+    quests: FakeQuests | null;
+    /** #176 코인 내역(순서 무관, 응답은 새것부터) */
+    coinTransactions: FakeCoinTransaction[];
+}
+
+export interface FakeQuests {
+    /** 'YYYY-MM'. null이면 지금 달 */
+    month: string | null;
+    create: { count: number; rewardedLevels: number[] };
+    solve: { count: number; rewardedLevels: number[] };
+}
+
+export interface FakeCoinTransaction {
+    id: string;
+    amount: number;
+    balanceAfter: number;
+    reason: string;
+    createdAt: string;
+    seq?: number;
 }
 
 export interface WeeklyReport {

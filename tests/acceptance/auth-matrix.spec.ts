@@ -88,6 +88,9 @@ const matrix: Row[] = [
     { route: 'GET /api/users/me/activity', backend: 'GET /users/me/activity' },
     // 이슈 #168: 이번 주 학습 리포트
     { route: 'GET /api/users/me/weekly-report', backend: 'GET /users/me/weekly-report' },
+    // 이슈 #176(3-4) 퀘스트·코인 내역 읽기. BFF 경로는 백엔드(deeps-server#50)와 같은 꼴로 본다.
+    { route: 'GET /api/users/me/quests', backend: 'GET /users/me/quests' },
+    { route: 'GET /api/users/me/coin-transactions', backend: 'GET /users/me/coin-transactions' },
     { route: 'DELETE /api/users/me', backend: 'DELETE /users/me' },
     {
         route: 'PATCH /api/users/me/nickname',
@@ -140,6 +143,8 @@ function call(request: APIRequestContext, row: Row, refreshToken?: string) {
 const validSession = {
     redis: { 'token:refresh-valid': 'access-valid' },
     accessTokens: ['access-valid'],
+    // #176: 퀘스트·내역 경로는 코인 흉내를 켜야 200으로 답한다(끄면 그 API가 없는 옛 백엔드처럼 404).
+    coins: true,
 };
 
 test.describe('라우트 목록', () => {
