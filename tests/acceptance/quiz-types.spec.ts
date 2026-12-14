@@ -662,7 +662,8 @@ const OTHER_THAN: Record<string, string[]> = {
     SUBJECTIVE: [F.choices, F.correctChoiceIndexes, F.correctOx, F.codeTemplate],
     CODE: [F.choices, F.correctChoiceIndexes, F.correctOx, F.gradingGuide],
 };
-const BASE_KEYS = ['deadline', 'description', 'hint', 'solution', 'title'];
+// #178(3-5): 새 출제는 힌트를 hints(배열)로 보낸다. 옛 상세로 연 수정은 hint.
+const BASE_KEYS = ['deadline', 'description', 'hint', 'hints', 'solution', 'title'];
 
 /** 출제·수정 본문: 기본 다섯 칸 + 고른 유형의 키만 */
 function expectTypeBody(body: Record<string, unknown>, type: QuizType, allowed: string[]) {

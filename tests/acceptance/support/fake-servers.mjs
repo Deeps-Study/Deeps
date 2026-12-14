@@ -16,6 +16,22 @@ import {
     stripTypeFields,
 } from './quiz-shape.mjs';
 import { COIN_PATHS, OWN_ANSWER_MESSAGE, grant, questsBody, transactionsPage } from './coin-shape.mjs';
+import {
+    CHOICE,
+    COST,
+    HINT_OPEN_RE,
+    LATE_CHOICE_RE,
+    MSG as LATE_MSG,
+    REASON as LATE_REASON,
+    charge,
+    createHints,
+    entitled as lateEntitled,
+    hintItem,
+    hintItems,
+    lateChoiceOf,
+    legacyHint,
+    updateHints,
+} from './late-hint-shape.mjs';
 
 const backendUrl = assertLoopback('BACKEND_URL');
 const redisUrl = assertLoopback('UPSTASH_REDIS_REST_URL');
@@ -95,6 +111,19 @@ const initialState = () => ({
     quests: null,
     // 코인 내역 [{ id, amount, balanceAfter, reason, createdAt, seq? }] (순서 무관, 응답은 새것부터)
     coinTransactions: [],
+    // 이슈 #178(3-5) 마감 후 풀기·힌트(deeps-server#52). 모양은 support/late-hint-shape.mjs 한 곳에 있다.
+    // 켜면: 상세에 hints·lateChoice를 넣고 공개 뒤 열람 자격이 없으면 해설·정답·결과를 가린다. 멤버 답변·추천은 403,
+    // 답변 항목에 lateSolved, 마감 후 선택(POST …/late-choice)·힌트 구매(POST …/hints/:hintId/open), 출제·수정 hints 규칙.
+    // 끄면(기본) 옛 백엔드(hint 한 칸, 모달 없음). 출제·수정 본문의 hints는 켜고 끔과 관계없이 받아 첫 글을 옛 hint로 둔다.
+    lateHints: false,
+    // { [deepsId]: [{ id, versions: string[] }] }
+    hints: {},
+    // { [hintId]: { [userId]: 산 판 번호(1부터) } }
+    hintPurchases: {},
+    // { [deepsId]: { [userId]: 'SOLVE' | 'VIEW_ANSWER' } }
+    lateChoices: {},
+    // 켜면 선택·구매 응답에서 balance를 뺀다(조건 31: 잔액이 없으면 내 정보를 다시 읽음)
+    lateOmitBalance: false,
 });
 let state = initialState();
 
@@ -164,7 +193,7 @@ const nest = (status, message) => ({
     status,
     body: { statusCode: status, message, error: status === 403 ? 'Forbidden' : status === 404 ? 'Not Found' : 'Bad Request' },
 });
-const DEEPS_FIELDS = ['title', 'description', 'deadline', 'durationSeconds', 'hint', 'solution', ...DEEPS_TYPE_KEYS];
+const DEEPS_FIELDS = ['title', 'description', 'deadline', 'durationSeconds', 'hint', 'hints', 'solution', ...DEEPS_TYPE_KEYS];
 
 /** 생성·수정 본문 확인(DTO). 문제가 있으면 Nest 오류, 없으면 null */
 function checkDeepsBody(body) {
@@ -213,6 +242,9 @@ function createDeeps(studyId, call, res) {
     const invalid = checkDeepsBody(call.body);
     if (invalid) return sendError(res, invalid);
     const body = call.body;
+    // #178: hints(문자열 배열) 또는 옛 hint
+    const created = createHints(body);
+    if (created.error) return sendError(res, nest(400, created.error));
     let expiredAt;
     if (body.deadline !== undefined) {
         const out = checkDeadlineRange(body.deadline, study);
@@ -233,7 +265,7 @@ function createDeeps(studyId, call, res) {
         durationSeconds: Math.max(1, Math.ceil((Date.parse(expiredAt) - Date.now()) / 1000)),
         createdAt,
         expiredAt,
-        hint: body.hint ?? null,
+        hint: created.list[0] ?? null,
         myAnswerStatus: 'NOT_SUBMITTED',
         isCreatedByMe: true,
         hasAnswers: false,
@@ -242,6 +274,7 @@ function createDeeps(studyId, call, res) {
         ...(state.quizTypes ? storedType(body) : {}),
     };
     state.responses[`/studies/${studyId}/deeps/${id}/answers`] = [];
+    state.hints = { ...state.hints, [id]: created.list.map((t, i) => ({ id: `${id}-hint-${i + 1}`, versions: [t] })) };
     state.failures[`/studies/${studyId}/deeps/${id}/answers/me`] = 404;
     state.responses[listKey] = [
         ...list,
@@ -277,11 +310,17 @@ function updateDeeps(studyId, deepsId, call, res) {
         if (out) return sendError(res, out);
         expiredAt = deadlineAt(body.deadline);
     }
+    // #178: 힌트 규칙(산 힌트 삭제 409·비우기 400이면 문제 전체를 저장하지 않음)
+    let seq = 0;
+    const hintsOut = updateHints(state.hints[deepsId] ?? [], body, state.hintPurchases, () => `${deepsId}-hint-new-${Date.now()}-${++seq}`);
+    if (hintsOut.status) return sendError(res, nest(hintsOut.status, hintsOut.message));
+    state.hints = { ...state.hints, [deepsId]: hintsOut.next };
+    const firstHint = hintsOut.next[0] ? hintsOut.next[0].versions[hintsOut.next[0].versions.length - 1] : null;
     const next = {
         ...detail,
         title: body.title,
         description: body.description,
-        hint: body.hint ?? null,
+        hint: body.hints !== undefined || body.hint !== undefined ? firstHint : (detail.hint ?? null),
         explanation: body.solution,
         expiredAt,
         ...(state.quizTypes ? storedType(body) : {}),
@@ -346,6 +385,82 @@ function checkContent(body) {
     return null;
 }
 
+// ─── #178 마감 후 풀기·힌트(late-hint-shape.mjs) ─────────────────
+const choiceOf = (deepsId, userId = me()) => state.lateChoices?.[deepsId]?.[userId];
+const canSee = (deepsId, isCreator, answered) => lateEntitled({ isCreator, answered, choice: choiceOf(deepsId) });
+const lateSolvedField = (deepsId, answer) =>
+    state.lateHints ? { lateSolved: state.lateChoices?.[deepsId]?.[answer.authorId] === CHOICE.SOLVE } : {};
+
+function chargeMe(amount, reason) {
+    const out = charge({ balance: state.user?.coinBalance ?? 0, transactions: state.coinTransactions }, amount, reason);
+    if (!out) return false;
+    state.user = { ...(state.user ?? {}), coinBalance: out.balance };
+    state.coinTransactions = out.transactions;
+    return true;
+}
+const balanceField = () => (state.lateOmitBalance ? {} : { balance: state.user?.coinBalance ?? 0 });
+
+/** POST …/late-choice, POST …/hints/:hintId/open. 맡으면 true */
+function lateRoute(call, res) {
+    if (call.method !== 'POST') return false;
+    const choiceM = call.path.match(LATE_CHOICE_RE);
+    const openM = call.path.match(HINT_OPEN_RE);
+    if (!choiceM && !openM) return false;
+    const [, studyId, deepsId] = choiceM ?? openM;
+    const detail = state.responses[`/studies/${studyId}/deeps/${deepsId}`];
+    if (!detail || typeof detail !== 'object') {
+        sendError(res, nest(404, LATE_MSG.noDeeps));
+        return true;
+    }
+    const fail = (status, message) => {
+        sendError(res, nest(status, message));
+        return true;
+    };
+    const ok = (body) => {
+        send(res, 200, body);
+        return true;
+    };
+    const userId = me();
+    const isCreator = Boolean(detail.isCreatedByMe);
+    const answered = answersOf(deepsId).some((a) => a.authorId === userId);
+    const revealed = Date.now() >= revealAt(detail.expiredAt);
+    if (choiceM) {
+        const choice = call.body?.choice;
+        if (choice !== CHOICE.SOLVE && choice !== CHOICE.VIEW_ANSWER) {
+            sendError(res, nest(400, 'fake: choice는 SOLVE 또는 VIEW_ANSWER입니다.'));
+            return true;
+        }
+        if (isCreator) return fail(403, LATE_MSG.ownQuiz);
+        if (!revealed) return fail(403, LATE_MSG.beforeReveal);
+        if (answered) return fail(409, LATE_MSG.alreadyAnswered);
+        const before = choiceOf(deepsId);
+        if (before === choice) return ok({ choice, charged: 0, ...balanceField() });
+        if (before) return fail(409, LATE_MSG.alreadyChosen);
+        if (choice === CHOICE.SOLVE && !chargeMe(COST.SOLVE, LATE_REASON.LATE_SOLVE)) {
+            sendError(res, nest(409, LATE_MSG.insufficient));
+            return true;
+        }
+        state.lateChoices = { ...state.lateChoices, [deepsId]: { ...(state.lateChoices[deepsId] ?? {}), [userId]: choice } };
+        send(res, 200, { choice, charged: choice === CHOICE.SOLVE ? COST.SOLVE : 0, ...balanceField() });
+        return true;
+    }
+    const hintId = openM[3];
+    const list = state.hints[deepsId] ?? [];
+    const index = list.findIndex((h) => h.id === hintId);
+    if (index < 0) return fail(404, LATE_MSG.noHint);
+    const h = list[index];
+    let charged = 0;
+    const already = state.hintPurchases[hintId]?.[userId] !== undefined;
+    if (!isCreator && !revealed && !already) {
+        if (!chargeMe(COST.HINT, LATE_REASON.HINT_OPEN)) return fail(409, LATE_MSG.insufficient);
+        charged = COST.HINT;
+        state.hintPurchases = { ...state.hintPurchases, [hintId]: { ...(state.hintPurchases[hintId] ?? {}), [userId]: h.versions.length } };
+    }
+    const hint = hintItem(h, index, { userId, isCreator, revealed, purchases: state.hintPurchases });
+    send(res, 200, { hint, charged, ...balanceField() });
+    return true;
+}
+
 /** #176: 코인 흉내가 켜져 있으면 보상을 주고 { coinReward }를, 아니면 {}를 돌려준다 */
 function coinRewardFor(kind) {
     if (!state.coins) return {};
@@ -382,12 +497,23 @@ async function answersRoute(call, res) {
         if (new URLSearchParams(call.search).get('awaitReveal') === 'true') await waitIfClose(detail.expiredAt);
         const now = answersOf(deepsId);
         const myNow = now.find((a) => a.authorId === userId);
+        const isCreator = Boolean(detail.isCreatedByMe);
+        // #178: 공개 뒤 열람 자격이 없으면 해설·정답·결과를 가린다
+        const open = revealed() && (!state.lateHints || canSee(deepsId, isCreator, Boolean(myNow)));
+        const late = {};
+        if (state.lateHints) {
+            const items = hintItems(state.hints[deepsId], { userId, isCreator, revealed: revealed(), purchases: state.hintPurchases });
+            late.hints = items;
+            late.hint = legacyHint(items);
+            late.lateChoice = lateChoiceOf({ isCreator, revealed: revealed(), answered: Boolean(myNow), choice: choiceOf(deepsId) });
+        }
         send(res, 200, {
             ...stripTypeFields(detail),
             myAnswerStatus: myNow ? 'SUBMITTED' : 'NOT_SUBMITTED',
             hasAnswers: now.length > 0,
-            explanation: revealed() || detail.isCreatedByMe ? detail.explanation : null,
-            ...(state.quizTypes ? detailFields(raw, { revealed: revealed(), isCreator: Boolean(detail.isCreatedByMe), mine: myNow }) : {}),
+            explanation: open || isCreator ? detail.explanation : null,
+            ...(state.quizTypes ? detailFields(raw, { revealed: open, isCreator, mine: myNow }) : {}),
+            ...late,
         });
         return true;
     }
@@ -401,6 +527,12 @@ async function answersRoute(call, res) {
                     return true;
                 }
                 await waitIfClose(detail.expiredAt);
+                // #178: 공개 뒤 열람 자격이 없으면 403(기다린 뒤의 답변으로 판단)
+                const answeredNow = answersOf(deepsId).some((a) => a.authorId === userId);
+                if (state.lateHints && revealed() && !canSee(deepsId, false, answeredNow)) {
+                    sendError(res, nest(403, LATE_MSG.listForbidden));
+                    return true;
+                }
             }
             const others = answersOf(deepsId)
                 .filter((a) => a.authorId !== userId)
@@ -412,14 +544,24 @@ async function answersRoute(call, res) {
                     recommendCount: (a.likedBy ?? []).length,
                     recommended: (a.likedBy ?? []).includes(userId),
                     ...(state.quizTypes ? memberAnswerFields(raw, a, revealed(), Boolean(detail.isCreatedByMe)) : {}),
+                    ...lateSolvedField(deepsId, a),
                 }));
             send(res, 200, others);
             return true;
         }
         if (call.method === 'POST') {
             if (Date.now() >= expiredMs + GRACE_MS) {
-                sendError(res, nest(403, '제한 시간이 지나 답변을 제출할 수 없습니다.'));
-                return true;
+                // #178: 공개 뒤에는 SOLVE 선택 기록이 있을 때만 받는다(시각 제한 없음)
+                const choice = state.lateHints ? choiceOf(deepsId) : undefined;
+                if (choice !== CHOICE.SOLVE) {
+                    const message = !state.lateHints
+                        ? '제한 시간이 지나 답변을 제출할 수 없습니다.'
+                        : choice === CHOICE.VIEW_ANSWER
+                          ? LATE_MSG.submitViewed
+                          : LATE_MSG.submitNoChoice;
+                    sendError(res, nest(403, message));
+                    return true;
+                }
             }
             const invalid = checkAnswer(detail, call.body);
             if (invalid) {
@@ -461,6 +603,7 @@ async function answersRoute(call, res) {
             const body = { answerId: mine.answerId, content: mine.content };
             if (state.myRecommendCount) body.recommendCount = (mine.likedBy ?? []).length;
             if (state.quizTypes) Object.assign(body, myAnswerFields(raw, mine, revealed()));
+            Object.assign(body, lateSolvedField(deepsId, mine));
             send(res, 200, body);
             return true;
         }
@@ -513,6 +656,10 @@ async function answersRoute(call, res) {
     const answerId = sub.slice(0, -'/like'.length);
     if (!revealed()) {
         sendError(res, nest(403, '제한 시간이 지나야 다른 멤버의 답변에 추천할 수 있습니다.'));
+        return true;
+    }
+    if (state.lateHints && !canSee(deepsId, Boolean(detail.isCreatedByMe), Boolean(mine))) {
+        sendError(res, nest(403, LATE_MSG.listForbidden));
         return true;
     }
     const target = list.find((a) => a.answerId === answerId);
@@ -581,6 +728,7 @@ async function business(call, res) {
     const mutation = `${call.method} ${call.path}`;
     const error = state.errors[mutation];
     if (error) return send(res, error.status, error.body ?? {});
+    if (state.lateHints && !(mutation in state.mutations) && lateRoute(call, res)) return;
     if (state.answersBackend && !(mutation in state.mutations) && (await answersRoute(call, res))) return;
     // #176 퀘스트·코인 내역(coin-shape.mjs)
     if (call.method === 'GET' && (call.path === COIN_PATHS.quests || call.path === COIN_PATHS.transactions)) {

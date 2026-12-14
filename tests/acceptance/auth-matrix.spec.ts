@@ -83,6 +83,9 @@ const matrix: Row[] = [
         backend: 'PUT /studies/s1/deeps/d1/answers/a1/grade',
         body: { result: 'CORRECT', answerUpdatedAt: '2030-03-15T01:00:00.000Z' },
     },
+    // 이슈 #178(3-5) 마감 후 선택·힌트 구매. BFF 경로는 백엔드(deeps-server#52)와 같은 꼴로 본다.
+    { route: `POST ${D}/late-choice`, backend: 'POST /studies/s1/deeps/d1/late-choice', body: { choice: 'SOLVE' } },
+    { route: `POST ${D}/hints/[hintId]/open`, backend: 'POST /studies/s1/deeps/d1/hints/h1/open' },
     { route: 'GET /api/users/me', backend: 'GET /users/me' },
     // 이슈 #158 7단계: 학습 잔디(최근 12주 활동 수)
     { route: 'GET /api/users/me/activity', backend: 'GET /users/me/activity' },
@@ -120,6 +123,7 @@ function call(request: APIRequestContext, row: Row, refreshToken?: string) {
         .replace('[studyId]', 's1')
         .replace('[deepsId]', 'd1')
         .replace('[answerId]', 'a1')
+        .replace('[hintId]', 'h1')
         .replace('[userId]', 'u2');
     return request.fetch(url, {
         method,
