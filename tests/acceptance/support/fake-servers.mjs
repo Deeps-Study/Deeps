@@ -349,10 +349,15 @@ const byCreatedAt = (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt);
  */
 const revealAt = (expiredAt) => Date.parse(expiredAt) + GRACE_MS;
 
-/** 공개 시점 30초 이내면 공개 시점까지 기다린다(waitIfCloseToDeadline(getRevealTime)). */
+/**
+ * 공개 시점 30초 이내면 공개 시점까지 기다린다(waitIfCloseToDeadline(getRevealTime)).
+ * Node 타이머는 Date.now() 기준으로 1ms쯤 일찍 깰 수 있어(실측 300번 중 28~43번), 깬 뒤 revealed()가 거짓이면
+ * 결과·해설 없는 상세가 나간다(#179 CI quiz-types 15 한 번 실패). 그래서 공개 시점을 넘길 때까지 다시 잔다.
+ */
 async function waitIfClose(expiredAt) {
-    const remaining = revealAt(expiredAt) - Date.now();
-    if (remaining > 0 && remaining <= REVEAL_WAIT_MS) await sleep(remaining);
+    const at = revealAt(expiredAt);
+    if (at - Date.now() > REVEAL_WAIT_MS) return;
+    while (Date.now() < at) await sleep(Math.max(1, at - Date.now()));
 }
 
 /** 답변이 바뀌면 저장된 상세의 hasAnswers도 맞춘다(문제 수정 흉내 deepsBackend가 본다). */
