@@ -672,7 +672,8 @@ test.describe('10~14. 학습 잔디', () => {
     ];
     for (const [name, extra] of failures) {
         test(`14. 활동 요청 실패(${name})면 잔디 Card 없이 프로필 Card만, 나머지는 정상`, async ({ page }) => {
-            await resetFakes(fakes({ extra }));
+            // #176: 코인 흉내를 켜 코인 내역 카드가 정상(빈 목록)이게 한다. 끄면 내역 404로 "불러오지 못했어요"·"다시 시도"가 보인다.
+            await resetFakes(fakes({ extra: { coins: true, coinTransactions: [], ...extra } }));
             await open(page);
             await expect
                 .poll(async () => (await backendCalls('GET', '/users/me/activity')).length, { message: '활동 요청' })

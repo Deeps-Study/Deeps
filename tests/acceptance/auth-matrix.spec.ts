@@ -221,6 +221,8 @@ for (const row of matrix) {
                     },
                 },
                 accessTokens: ['access-new'],
+                // #176: 퀘스트·내역 경로는 코인 흉내를 켜야 200(validSession과 같음)
+                coins: true,
             });
             const res = await call(request, row, 'refresh-old');
             expect(res.ok()).toBe(true);
