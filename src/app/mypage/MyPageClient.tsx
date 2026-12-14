@@ -3,11 +3,14 @@
 import { useEffect, useState } from 'react';
 import cn from 'classnames';
 import AppShell from '@/components/AppShell';
+import { MonthlyQuestCard } from '@/components/coinParts';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { secondaryButtonClass } from '@/components/studyParts';
 import type { ActivityDay, CurrentUserModel } from '@/types/user';
+import { setCoinBalance, useCoinBalance } from '@/utils/coinStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { AccountManagement } from './components/AccountManagement';
+import { CoinHistory } from './components/CoinHistory';
 import {
     LearningGrass,
     LearningGrassSkeleton,
@@ -16,7 +19,10 @@ import {
 import { ProfileCard } from './components/ProfileCard';
 import { ProfileInfo } from './components/ProfileInfo';
 
-/* 마이페이지(#158 7단계): 왼쪽 프로필·학습 잔디, 오른쪽 프로필 정보·계정 관리. 1279px 이하는 한 열. */
+/*
+ * 마이페이지(#158 7단계): 왼쪽 프로필·월간 퀘스트·학습 잔디, 오른쪽 프로필 정보·코인 내역·계정 관리.
+ * 1279px 이하는 한 열. 퀘스트 카드·코인 내역은 #176.
+ */
 
 const PAGE_WRAP = 'mx-auto w-full max-w-[1280px] px-4 py-8 md:px-8 md:py-10';
 const GRID = 'grid grid-cols-1 gap-5 xl:grid-cols-[320px_1fr] xl:gap-6';
@@ -87,6 +93,7 @@ export function MyPageClient({
                 next = { status: 'error' };
             }
             if (isStale) return;
+            if (next.status === 'ready') setCoinBalance(next.user.coinBalance);
             setUserState(next);
             if (next.status === 'unauthorized') triggerSessionExpired();
         })();
@@ -128,6 +135,7 @@ export function MyPageClient({
 
     const user = userState.status === 'ready' ? userState.user : null;
     const nickname = user?.nickname ?? '';
+    const coinBalance = useCoinBalance();
 
     return (
         <AppShell
@@ -171,7 +179,9 @@ export function MyPageClient({
                                     nickname={nickname}
                                     imageUrl={user.image}
                                     email={user.accounts?.[0]?.email}
+                                    coinBalance={coinBalance}
                                 />
+                                <MonthlyQuestCard />
                                 {grass === undefined && (
                                     <LearningGrassSkeleton
                                         blockClass={skeletonBlock}
@@ -184,6 +194,7 @@ export function MyPageClient({
                                     nickname={nickname}
                                     onNicknameSaved={handleNicknameSaved}
                                 />
+                                <CoinHistory />
                                 <AccountManagement />
                             </div>
                         </div>

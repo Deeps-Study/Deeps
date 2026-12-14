@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { registerToast } from '@/utils/toastStore';
 import { CheckIcon } from './icons';
 
-/** 토스트가 보이는 시간(약 2.6초) */
+/** 토스트가 보이는 시간(약 2.6초). 두 문장(보상 + 퀘스트 달성, #176)은 4초 */
 const TOAST_MS = 2600;
+const LONG_TOAST_MS = 4000;
 
 /*
  * 전역 토스트(루트 레이아웃에 하나). 틀(role=status)은 늘 두고 글만 바꿔 화면 읽기 도구가 읽게 한다.
@@ -21,11 +22,14 @@ export default function Toast() {
 
     useEffect(() => {
         let nextId = 0;
-        registerToast((message) => {
+        registerToast((message, options) => {
             nextId += 1;
             setToast({ id: nextId, message });
             clearTimeout(timerRef.current);
-            timerRef.current = setTimeout(() => setToast(null), TOAST_MS);
+            timerRef.current = setTimeout(
+                () => setToast(null),
+                options?.long ? LONG_TOAST_MS : TOAST_MS,
+            );
         });
         return () => {
             registerToast(null);
@@ -42,7 +46,7 @@ export default function Toast() {
             {toast && (
                 <div
                     key={toast.id}
-                    className="flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full bg-inverse px-5 py-3 text-center text-xs font-bold whitespace-normal text-surface shadow-xl sm:whitespace-nowrap"
+                    className="flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-2xl bg-inverse px-5 py-3 text-center text-xs font-bold whitespace-normal text-surface shadow-xl sm:rounded-full sm:whitespace-nowrap"
                 >
                     <CheckIcon className="size-3.5" />
                     <span>{toast.message}</span>

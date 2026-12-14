@@ -13,6 +13,7 @@ import {
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import type { AnswerResult } from '@/types/deeps';
 import { hasEditorContent } from '@/utils/editor';
+import { applyCoinReward } from '@/utils/coinStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { triggerToast } from '@/utils/toastStore';
 import {
@@ -192,9 +193,14 @@ export function AnswerCard({
                 if (auto) setUnsent(value);
                 return;
             }
+            // 처음 제출(자동 제출 포함)의 답변 보상(#176): 헤더 잔액·퀘스트를 바꾸고 보상 글을 보인다.
+            const reward = isNew
+                ? applyCoinReward('SOLVE', await res.json().catch(() => null))
+                : null;
             onSubmitted(value, isNew);
             setRevising(false);
-            triggerToast(isNew ? SUBMITTED_TOAST : UPDATED_TOAST);
+            if (reward) triggerToast(reward.message, { long: reward.long });
+            else triggerToast(isNew ? SUBMITTED_TOAST : UPDATED_TOAST);
         } catch {
             setError(fallback);
             if (auto) setUnsent(value);

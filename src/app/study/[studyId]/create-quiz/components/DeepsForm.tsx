@@ -163,8 +163,8 @@ interface QuizFormProps {
     url: string;
     submitLabel: string;
     fallbackError: string;
-    /** 성공하면 부른다. 버튼은 화면이 바뀔 때까지 꺼진 채로 둔다. */
-    onSuccess: () => void;
+    /** 성공하면 응답 본문(읽지 못하면 null)과 함께 부른다. 버튼은 화면이 바뀔 때까지 꺼진 채로 둔다. */
+    onSuccess: (data: unknown) => void;
 }
 
 function QuizForm({
@@ -258,8 +258,9 @@ function QuizForm({
                 setError(await failureMessage(res, fallbackError));
                 return;
             }
+            const data: unknown = await res.json().catch(() => null);
             succeeded = true;
-            onSuccess();
+            onSuccess(data);
         } catch {
             setError(fallbackError);
         } finally {
@@ -481,7 +482,8 @@ export function CreateQuizForm({
     studyEndDate?: string;
     onBack: () => void;
     onRetry: () => void;
-    onCreated: () => void;
+    /** 출제 응답 본문(보상 coinReward가 들 수 있다, #176) */
+    onCreated: (data: unknown) => void;
 }) {
     const [initial] = useState(emptyValues);
     return (

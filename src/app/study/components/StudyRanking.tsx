@@ -48,7 +48,8 @@ export default function StudyRanking({
                 </h3>
                 <ThumbsUpIcon className="size-4 text-primary" />
             </div>
-            <p className="mb-4 text-[11px] text-foreground-subtle">
+            {/* 대비 보정(#176): 위 월간 퀘스트 카드 설명 글과 같은 색 */}
+            <p className="mb-4 text-[11px] text-foreground-muted">
                 내 답변에 받은 추천 수 기준
             </p>
             {noLikes ? (

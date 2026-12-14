@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import cn from 'classnames';
 import type { StudyResponse, StudyMemberResponse } from '@/types/study';
 import type { DeepsItemResponse } from '@/types/deeps';
+import { MonthlyQuestCard } from '@/components/coinParts';
 import { LockIcon } from '@/components/icons';
 import { useNow } from '@/hooks/useNow';
 import { triggerAlertModal } from '@/utils/alertModalStore';
@@ -337,6 +338,7 @@ export default function StudyClient({
                     )}
                 </div>
                 <aside className="space-y-4">
+                    <MonthlyQuestCard />
                     <StudyRanking members={members} />
                 </aside>
             </div>

@@ -29,6 +29,7 @@ export function AccountManagement() {
     const router = useRouter();
     const titleId = useId();
     const descId = useId();
+    const coinNoteId = useId();
     const [isLoggingOut, setIsLoggingOut] = useState(false);
     const logoutRef = useRef(false);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -131,7 +132,7 @@ export function AccountManagement() {
             {isDialogOpen && (
                 <Dialog
                     labelledBy={titleId}
-                    describedBy={descId}
+                    describedBy={`${descId} ${coinNoteId}`}
                     onClose={closeDialog}
                     className="max-w-xl"
                 >
@@ -147,6 +148,13 @@ export function AccountManagement() {
                     >
                         탈퇴하면 출석 기록과 계정 정보가 모두 삭제되고 복구할
                         수 없습니다.
+                    </p>
+                    {/* #176: 코인 안내. 설명(aria-describedby)이 두 문단을 함께 가리킨다. */}
+                    <p
+                        id={coinNoteId}
+                        className="mt-2 text-sm leading-6 text-foreground-muted"
+                    >
+                        남은 코인과 코인 내역은 함께 사라지고 환불되지 않아요.
                     </p>
                     {deleteError && (
                         <p role="alert" className="mt-4 text-xs text-error">

@@ -25,4 +25,6 @@ export interface CurrentUserModel {
     image: string | null;
     accounts: LinkedAccount[];
     attendance: AttendanceDay[];
+    /** 보유 코인(#176). 옛 백엔드에는 없다 */
+    coinBalance?: number | null;
 }
