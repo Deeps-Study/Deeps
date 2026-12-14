@@ -15,6 +15,7 @@ import {
     storedType,
     stripTypeFields,
 } from './quiz-shape.mjs';
+import { COIN_PATHS, OWN_ANSWER_MESSAGE, grant, questsBody, transactionsPage } from './coin-shape.mjs';
 
 const backendUrl = assertLoopback('BACKEND_URL');
 const redisUrl = assertLoopback('UPSTASH_REDIS_REST_URL');
@@ -85,6 +86,15 @@ const initialState = () => ({
     // 끄면(기본) 응답에 그 필드가 없는 옛 백엔드처럼 굴고 답변은 { content }만 받는다(완료 조건 21).
     // 출제·수정 본문의 유형 필드 검사는 켜고 끔과 관계없이 한다. 모양은 support/quiz-shape.mjs 한 곳에 있다.
     quizTypes: false,
+    // 이슈 #176(3-4) 코인·월간 퀘스트(deeps-server#50). 모양은 support/coin-shape.mjs 한 곳에 있다.
+    // 켜면 출제·첫 답변 응답에 coinReward를 넣고 잔액(user.coinBalance)·퀘스트·내역을 늘리며, 출제자 자기 문제 답변은 403이다.
+    // 퀘스트(GET /users/me/quests)·내역(GET /users/me/coin-transactions)도 켰을 때만 답한다.
+    // 끄면(기본) 보상 필드가 없고 두 경로는 404(그 API가 없는 옛 백엔드 흉내, 완료 조건 11·16). 잔액은 user에 coinBalance를 넣을 때만 나온다.
+    coins: false,
+    // 퀘스트 상태(coin-shape questState). null이면 이번 달 0회
+    quests: null,
+    // 코인 내역 [{ id, amount, balanceAfter, reason, createdAt, seq? }] (순서 무관, 응답은 새것부터)
+    coinTransactions: [],
 });
 let state = initialState();
 
@@ -247,7 +257,7 @@ function createDeeps(studyId, call, res) {
             ...(state.quizTypes ? { type: storedType(body).type, myResult: null } : {}),
         },
     ];
-    return send(res, 201, { id, title: body.title, expiredAt });
+    return send(res, 201, { id, title: body.title, expiredAt, ...coinRewardFor('CREATE') });
 }
 
 /** PATCH /studies/:s/deeps/:q (deeps-server #37 규칙) */
@@ -336,6 +346,19 @@ function checkContent(body) {
     return null;
 }
 
+/** #176: 코인 흉내가 켜져 있으면 보상을 주고 { coinReward }를, 아니면 {}를 돌려준다 */
+function coinRewardFor(kind) {
+    if (!state.coins) return {};
+    const out = grant(
+        { balance: state.user?.coinBalance ?? 0, quests: state.quests, transactions: state.coinTransactions },
+        kind,
+    );
+    state.user = { ...(state.user ?? {}), coinBalance: out.balance };
+    state.quests = out.quests;
+    state.coinTransactions = out.transactions;
+    return { coinReward: out.coinReward };
+}
+
 /** 답변 흉내가 맡는 요청이면 응답하고 true, 아니면 false */
 async function answersRoute(call, res) {
     const m = call.path.match(/^\/studies\/([^/]+)\/deeps\/([^/]+)(\/answers(?:\/(me|[^/]+\/like|[^/]+\/grade))?)?$/);
@@ -403,6 +426,10 @@ async function answersRoute(call, res) {
                 sendError(res, invalid);
                 return true;
             }
+            if (state.coins && detail.isCreatedByMe) {
+                sendError(res, nest(403, OWN_ANSWER_MESSAGE));
+                return true;
+            }
             if (mine) {
                 sendError(res, { status: 409, body: { statusCode: 409, message: '이미 제출한 답변이 있습니다. 수정 기능을 이용해주세요.', error: 'Conflict' } });
                 return true;
@@ -418,7 +445,7 @@ async function answersRoute(call, res) {
             };
             state.answers = { ...state.answers, [deepsId]: [...list, answer] };
             syncHasAnswers(studyId, deepsId);
-            send(res, 201, { answerId: answer.answerId, content: answer.content, createdAt });
+            send(res, 201, { answerId: answer.answerId, content: answer.content, createdAt, ...coinRewardFor('SOLVE') });
             return true;
         }
         return false;
@@ -555,6 +582,14 @@ async function business(call, res) {
     const error = state.errors[mutation];
     if (error) return send(res, error.status, error.body ?? {});
     if (state.answersBackend && !(mutation in state.mutations) && (await answersRoute(call, res))) return;
+    // #176 퀘스트·코인 내역(coin-shape.mjs)
+    if (call.method === 'GET' && (call.path === COIN_PATHS.quests || call.path === COIN_PATHS.transactions)) {
+        if (!state.coins) return send(res, 404, { statusCode: 404, message: `Cannot GET ${call.path}`, error: 'Not Found' });
+        if (call.path === COIN_PATHS.quests) return send(res, 200, questsBody(state.quests));
+        const q = new URLSearchParams(call.search);
+        const limit = q.has('limit') ? Number(q.get('limit')) : undefined;
+        return send(res, 200, transactionsPage(state.coinTransactions, q.get('cursor') || null, limit));
+    }
     if (call.method === 'GET' && call.path in state.responses) {
         return send(res, 200, state.responses[call.path]);
     }

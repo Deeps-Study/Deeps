@@ -722,8 +722,10 @@ test.describe('7. 스터디 만들기·나가기는 각 화면 본문 상단에�
     });
 });
 
-test.describe('8. 코인·퀘스트 영역과 가짜 값을 넣지 않는다', () => {
-    for (const target of appPages) {
+// #176(3-4): 코인·퀘스트가 범위 안이 됐다. 이 절은 "백엔드가 코인 정보를 주지 않으면(coinBalance 없음, 퀘스트 404)
+// 가짜 값을 지어 넣지 않는다"로 남긴다. 마이페이지는 코인 내역 카드(실패 글 포함)가 늘 있어 뺀다(coins.spec.ts 11·16·21).
+test.describe('8. 코인 정보가 없으면 코인·퀘스트 영역과 가짜 값을 넣지 않는다', () => {
+    for (const target of appPages.filter((p) => p.path !== '/mypage')) {
         for (const width of [1280, 360]) {
             test(`${target.name}(${width}px)`, async ({ page }) => {
                 await open(page, target, width);
