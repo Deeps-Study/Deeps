@@ -183,7 +183,13 @@ interface FakeOptions {
     extra?: Partial<FakeState>;
 }
 
-function fakes({ balance = 24, nickname = ME.nickname, quests = questState({ create: 2, solve: 4 }), tx = [], coins = true, q = quiz(), extra = {} }: FakeOptions = {}): Partial<FakeState> {
+function fakes(options: FakeOptions = {}): Partial<FakeState> {
+    // balance: undefined(필드 없음)를 기본값 24와 구분한다
+    const balance = 'balance' in options ? options.balance : 24;
+    return fakesWith(balance, options);
+}
+
+function fakesWith(balance: number | null | undefined, { nickname = ME.nickname, quests = questState({ create: 2, solve: 4 }), tx = [], coins = true, q = quiz(), extra = {} }: FakeOptions): Partial<FakeState> {
     const detail = studyDetail();
     const responses: Record<string, unknown> = {
         [`/studies/${S}`]: detail,

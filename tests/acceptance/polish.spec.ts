@@ -1097,6 +1097,8 @@ test.describe('[M] 마이페이지', () => {
             profile: await box(await borderedCardOf(page, page.getByRole('heading', { level: 2, name: ME.nickname, exact: true }))),
             grass: await box(await borderedCardOf(page, myHeading(page, GRASS_HEADING))),
             info: await box(await borderedCardOf(page, myHeading(page, INFO_HEADING))),
+            // #176: 코인 내역 카드(오른쪽 열, 프로필 정보와 계정 관리 사이, 팀장 결정 자리)
+            history: await box(await borderedCardOf(page, myHeading(page, '코인 내역'))),
             account: await box(await borderedCardOf(page, myHeading(page, ACCOUNT_HEADING))),
         };
     }
@@ -1105,7 +1107,7 @@ test.describe('[M] 마이페이지', () => {
         test(`[M1] ${width}px 한 열: Card 사이 간격이 모두 20px`, async ({ page }) => {
             await openMypage(page, width);
             const c = await cards(page);
-            const order = [c.profile, c.grass, c.info, c.account];
+            const order = [c.profile, c.grass, c.info, c.history, c.account];
             const gaps = order.slice(1).map((r, i) => Math.round((r.y - (order[i].y + order[i].height)) * 10) / 10);
             expect(gaps.filter((g) => Math.abs(g - 20) > 0.5), `간격 ${JSON.stringify(gaps)}`).toEqual([]);
         });
@@ -1115,9 +1117,15 @@ test.describe('[M] 마이페이지', () => {
         await openMypage(page, 1280);
         const c = await cards(page);
         const left = c.grass.y - (c.profile.y + c.profile.height);
-        const right = c.account.y - (c.info.y + c.info.height);
+        const right = c.history.y - (c.info.y + c.info.height);
+        const right2 = c.account.y - (c.history.y + c.history.height);
         const column = c.info.x - (c.profile.x + c.profile.width);
-        expect({ left: Math.round(left), right: Math.round(right), column: Math.round(column) }).toEqual({ left: 16, right: 20, column: 24 });
+        expect({ left: Math.round(left), right: Math.round(right), right2: Math.round(right2), column: Math.round(column) }).toEqual({
+            left: 16,
+            right: 20,
+            right2: 20,
+            column: 24,
+        });
     });
 
     test('[M3~M6] 메타 글은 foreground-subtle: 이메일, "닉네임" 라벨, 잔디 설명, 계정 관리 설명', async ({ page }) => {
