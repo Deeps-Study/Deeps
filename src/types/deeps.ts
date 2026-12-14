@@ -36,6 +36,29 @@ export interface DeepsDetailModel {
         selectedOx: boolean | null;
     } | null;
     myResult?: AnswerResult | null;
+    // ─── #178 마감 후 풀기·힌트(옛 백엔드면 없다) ─────────────────
+    /** 힌트 목록(number 1부터). 없으면 옛 hint 한 칸을 쓴다 */
+    hints?: DeepsHintModel[];
+    /** 공개 시점 뒤 미제출 풀이자의 선택. 출제자·제출자·공개 전이면 null */
+    lateChoice?: LateChoice | null;
+}
+
+/** 마감 후 선택: 아직 안 고름 / 2코인으로 풀기 / 정답 바로 보기 */
+export type LateChoice = 'NONE' | 'SOLVE' | 'VIEW_ANSWER';
+
+/** 상세의 힌트 하나(#178, deeps-server#52) */
+export interface DeepsHintModel {
+    id: string;
+    number: number;
+    /** 사지 않은 마감 전 힌트면 null */
+    content: string | null;
+    purchased: boolean;
+    /** 산 뒤 출제자가 고쳤는지 */
+    modified: boolean;
+    /** 산 시점 글(고쳐졌을 때만) */
+    purchasedContent: string | null;
+    /** 누가 샀는지(출제자에게만) */
+    hasBuyers?: boolean;
 }
 
 export interface DeepsItemResponse {

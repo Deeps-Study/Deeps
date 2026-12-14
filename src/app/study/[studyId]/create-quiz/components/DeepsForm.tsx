@@ -17,6 +17,14 @@ import { hasEditorContent } from '@/utils/editor';
 import { deadlineRange, formatMonthDayKo, kstDate } from '@/utils/kstDate';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import {
+    HintFields,
+    emptyBoughtIndex,
+    emptyHintValues,
+    hintBody,
+    hintValuesOf,
+    type HintValues,
+} from './HintFields';
+import {
     QuizTypeFields,
     emptyTypeValues,
     typeBody,
@@ -28,7 +36,8 @@ import {
 /*
  * 문제 출제·수정 화면(#158 5단계, docs/stage5-frontend.md).
  * - AppShell 안 한 열(920px) 카드: 문제 제목·문제 내용·힌트·마감 날짜·해설
- * - 마감은 날짜(한국 시간), 스터디 기간과 같은 달력으로 고른다(#172). 본문 { title, description, deadline, hint, solution } + 유형 필드(#170)
+ * - 마감은 날짜(한국 시간), 스터디 기간과 같은 달력으로 고른다(#172). 본문 { title, description, deadline, hints, solution } + 유형 필드(#170)
+ * - 힌트는 최대 3칸(#178, HintFields.tsx). 옛 백엔드 상세로 연 수정 화면만 hint 한 칸으로 보낸다.
  * - 수정은 문제 화면과 같은 주소에서 열리고, 열 때 최신 문제를 다시 읽어 수정할 수 있는지 본다.
  */
 
@@ -47,7 +56,6 @@ const skeletonBlock =
     'animate-pulse rounded-lg bg-surface-muted motion-reduce:animate-none';
 
 const TITLE_MAX = 40;
-const HINT_MAX = 1000;
 
 export const QUIZ_CREATED_TOAST = '문제를 출제했어요.';
 export const QUIZ_UPDATED_TOAST = '문제를 수정했어요.';
@@ -58,7 +66,8 @@ const BACK_TO_QUIZ = '문제로 돌아가기';
 export interface QuizValues {
     title: string;
     description: string;
-    hint: string;
+    /** #178 힌트 칸(0~3) */
+    hints: HintValues;
     deadline: string;
     solution: string;
     /** #170 문제 유형과 정답 */
@@ -68,7 +77,7 @@ export interface QuizValues {
 const emptyValues = (): QuizValues => ({
     title: '',
     description: '',
-    hint: '',
+    hints: emptyHintValues(),
     deadline: '',
     solution: '',
     quiz: emptyTypeValues(),
@@ -182,7 +191,6 @@ function QuizForm({
         title: useId(),
         titleCount: useId(),
         description: useId(),
-        hint: useId(),
         deadline: useId(),
         deadlineHelp: useId(),
         deadlineLabel: useId(),
@@ -193,7 +201,10 @@ function QuizForm({
 
     const [title, setTitle] = useState(initial.title);
     const [description, setDescription] = useState(initial.description);
-    const [hint, setHint] = useState(initial.hint);
+    const [hints, setHints] = useState(initial.hints);
+    // 비운 산 힌트로 저장을 막았을 때 그 칸(-1이면 없음)
+    const [hintInvalid, setHintInvalid] = useState(-1);
+    const hintRefs = useRef(new Map<number, HTMLInputElement>());
     const [deadline, setDeadline] = useState(initial.deadline);
     const [solution, setSolution] = useState(initial.solution);
     const [quizType, setQuizType] = useState(initial.quiz);
@@ -233,6 +244,14 @@ function QuizForm({
     const submit = async (event: React.FormEvent) => {
         event.preventDefault();
         if (!canSubmit || submittingRef.current) return;
+        // 누가 산 힌트는 비울 수 없다(#178 조건 27): 요청을 보내지 않고 그 칸으로 포커스
+        const emptyBought = emptyBoughtIndex(hints);
+        setHintInvalid(emptyBought);
+        if (emptyBought >= 0) {
+            const key = hints.drafts[emptyBought].key;
+            hintRefs.current.get(key)?.focus();
+            return;
+        }
         submittingRef.current = true;
         setSubmitting(true);
         setError('');
@@ -245,7 +264,7 @@ function QuizForm({
                     title: title.trim(),
                     description,
                     deadline,
-                    hint: hint.trim(),
+                    ...hintBody(hints, method),
                     solution,
                     ...typeBody(quizType),
                 }),
@@ -324,19 +343,16 @@ function QuizForm({
 
                     <QuizTypeFields values={quizType} onChange={setQuizType} />
 
-                    <div>
-                        <label htmlFor={ids.hint} className={labelClass}>
-                            힌트
-                        </label>
-                        <input
-                            id={ids.hint}
-                            value={hint}
-                            onChange={(event) => setHint(event.target.value)}
-                            maxLength={HINT_MAX}
-                            placeholder="풀이의 방향을 알려주세요."
-                            className={inputClass}
-                        />
-                    </div>
+                    <HintFields
+                        values={hints}
+                        onChange={(next) => {
+                            setHints(next);
+                            if (hintInvalid >= 0 && emptyBoughtIndex(next) < 0)
+                                setHintInvalid(-1);
+                        }}
+                        invalidIndex={hintInvalid}
+                        inputRefs={hintRefs}
+                    />
 
                     <fieldset
                         onKeyDown={(event) => {
@@ -611,7 +627,7 @@ export function EditQuizForm({
                     values: {
                         title: deeps.title,
                         description: deeps.description,
-                        hint: deeps.hint ?? '',
+                        hints: hintValuesOf(deeps),
                         deadline: kstDate(new Date(deeps.expiredAt).getTime()),
                         solution: deeps.explanation ?? '',
                         quiz: typeValuesOf(deeps),

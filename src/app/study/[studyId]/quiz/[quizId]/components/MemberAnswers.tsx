@@ -26,6 +26,7 @@ import {
     ExpandableBox,
     failureMessage,
 } from './quizParts';
+import { LateTag } from './lateParts';
 import {
     CodeBox,
     PickedChoices,
@@ -67,6 +68,8 @@ export interface MyAnswerItem {
     choices: number[];
     ox: boolean | null;
     result: AnswerResult | null;
+    /** #178 마감 후 풀이 답변 */
+    lateSolved?: boolean;
 }
 
 const itemClass = 'rounded-2xl border border-surface-muted p-4';
@@ -251,6 +254,7 @@ export function MembersCard({
                                     {mine.nickname}
                                 </span>
                             )}
+                            {mine.lateSolved && <LateTag />}
                             <span className="rounded-full bg-primary-subtle px-2 py-0.5 text-[10px] font-extrabold text-primary-strong">
                                 내 답변
                             </span>
@@ -278,6 +282,7 @@ export function MembersCard({
                             <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
                                 {answer.author.nickname}
                             </span>
+                            {answer.lateSolved === true && <LateTag />}
                             <OxPick quiz={quiz} ox={picked.ox} />
                             {picked.result && (
                                 <ResultBadge result={picked.result} />
@@ -538,6 +543,7 @@ function OxPickers({ members }: { members: OtherAnswerModel[] }) {
                             <span className="min-w-0 truncate font-bold text-foreground-label">
                                 {answer.author.nickname}
                             </span>
+                            {answer.lateSolved === true && <LateTag />}
                         </li>
                     ))}
                 </ul>
@@ -663,6 +669,9 @@ function ChoiceSubmissions({
                                             <span className="min-w-0 truncate">
                                                 {answer.author.nickname}
                                             </span>
+                                            {answer.lateSolved === true && (
+                                                <LateTag />
+                                            )}
                                         </li>
                                     ))}
                                 </ul>
@@ -729,6 +738,7 @@ function SubmissionItem({
                     <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
                         {answer.author.nickname}
                     </span>
+                    {answer.lateSolved === true && <LateTag />}
                     <SubmissionBadge
                         answer={answer}
                         authorGraded={authorGraded}

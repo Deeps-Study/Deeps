@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import cn from 'classnames';
 import MarkdownEditor from '@/components/Editor/MarkdownEditor';
 import { TiptapViewer } from '@/components/TiptapViewer';
-import { CheckIcon } from '@/components/icons';
+import { CheckIcon, Clock3Icon } from '@/components/icons';
 import {
     ResultBadge,
     primaryButtonClass,
@@ -23,6 +23,7 @@ import {
     failureMessage,
     skeletonBlock,
 } from './quizParts';
+import { LateTag } from './lateParts';
 import {
     ChoiceBullet,
     ChoiceResultList,
@@ -62,7 +63,12 @@ export type MyAnswerState =
           recommendCount?: number;
           /** 공개 뒤 결과(answers/me). 모르면 null */
           result: AnswerResult | null;
+          /** #178 마감 후 풀이 답변인지 */
+          lateSolved?: boolean;
       } & AnswerValue);
+
+const SOLVING_NOTE = '마감 후 풀이 중이에요. 제출하면 해설과 멤버 답변이 공개돼요.';
+const LATE_SUBMITTED_NOTE = '제출 완료 · 해설과 멤버 답변이 공개되었습니다.';
 
 const optionClass =
     'relative flex cursor-pointer items-center gap-3 rounded-xl border border-border p-4 text-sm transition [@media(hover:hover)]:hover:border-primary-soft has-checked:border-primary has-checked:bg-primary-subtle has-checked:ring-2 has-checked:ring-primary-border has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary-strong has-disabled:cursor-default has-disabled:opacity-60';
@@ -78,6 +84,9 @@ export function AnswerCard({
     result,
     onRetryMy,
     onSubmitted,
+    lateSolving = false,
+    nickname,
+    autoFocusHeading = false,
 }: {
     studyId: string;
     deepsId: string;
@@ -89,8 +98,18 @@ export function AnswerCard({
     onRetryMy: () => void;
     /** 제출(isNew)·수정에 성공하면 보낸 값으로 부른다. */
     onSubmitted: (value: AnswerValue, isNew: boolean) => void;
+    /** #178 "2코인으로 문제 풀기"를 고른 뒤 제출 전: 마감 뒤에도 답변 폼을 연다 */
+    lateSolving?: boolean;
+    /** 내 닉네임("마감 후 풀이" 꼬리표 줄) */
+    nickname?: string;
+    /** 처음 그릴 때 제목으로 포커스(마감 후 풀기를 고른 직후) */
+    autoFocusHeading?: boolean;
 }) {
     const headingId = useId();
+    const headingRef = useRef<HTMLHeadingElement>(null);
+    // 마감 후 풀이를 이 화면에서 제출했는지("제출 완료 · …" 글, 다시 들어오면 없다)
+    const [lateSubmitted, setLateSubmitted] = useState(false);
+    const focusHeadingRef = useRef(autoFocusHeading);
     const errorId = useId();
     const guideId = useId();
     const groupName = useId();
@@ -113,7 +132,14 @@ export function AnswerCard({
 
     const wantsEdit =
         my.status === 'none' || (my.status === 'ready' && revising);
-    const editing = wantsEdit && !expired;
+    const editing = wantsEdit && (!expired || lateSolving);
+
+    // 제목 포커스: 마감 후 풀기를 고른 직후 "답변 작성", 마감 후 풀이를 제출한 뒤 "내 답변"
+    useEffect(() => {
+        if (!focusHeadingRef.current || !headingRef.current) return;
+        focusHeadingRef.current = false;
+        headingRef.current.focus();
+    });
 
     const changeDraft = (html: string) => {
         draftRef.current = html;
@@ -197,6 +223,10 @@ export function AnswerCard({
             const reward = isNew
                 ? applyCoinReward('SOLVE', await res.json().catch(() => null))
                 : null;
+            if (lateSolving) {
+                setLateSubmitted(true);
+                focusHeadingRef.current = true;
+            }
             onSubmitted(value, isNew);
             setRevising(false);
             if (reward) triggerToast(reward.message, { long: reward.long });
@@ -290,7 +320,10 @@ export function AnswerCard({
                 <>
                     <p
                         id={guideId}
-                        className="mt-1 text-xs font-bold text-primary-strong"
+                        className={cn(
+                            lateSolving ? 'mt-3' : 'mt-1',
+                            'text-xs font-bold text-primary-strong',
+                        )}
                     >
                         {quiz.multiple
                             ? '정답을 모두 고르세요.'
@@ -429,11 +462,19 @@ export function AnswerCard({
         body = (
             <>
                 <h2
+                    ref={headingRef}
                     id={headingId}
-                    className="text-xl font-black text-foreground-body"
+                    tabIndex={-1}
+                    className="text-xl font-black text-foreground-body outline-none"
                 >
                     답변 작성
                 </h2>
+                {lateSolving && (
+                    <p className="mt-3 flex items-start gap-2 rounded-xl bg-hint-subtle px-3 py-2.5 text-xs leading-5 font-bold text-hint-strong">
+                        <Clock3Icon className="mt-0.5 size-3.5 shrink-0" />
+                        {SOLVING_NOTE}
+                    </p>
+                )}
                 {input}
                 {autoNote}
                 {error && (
@@ -540,13 +581,27 @@ export function AnswerCard({
             <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2
+                        ref={headingRef}
                         id={headingId}
-                        className="text-xl font-black text-foreground-body"
+                        tabIndex={-1}
+                        className="text-xl font-black text-foreground-body outline-none"
                     >
                         내 답변
                     </h2>
                     {showBadge && <ResultBadge result={result} />}
                 </div>
+                {my.status === 'ready' && my.lateSolved && (
+                    <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-foreground-body">
+                        {nickname && <span>{nickname}</span>}
+                        <LateTag />
+                    </p>
+                )}
+                {lateSubmitted && (
+                    <p className="mt-3 flex items-start gap-2 rounded-xl bg-primary-subtle px-3 py-2.5 text-xs leading-5 font-bold text-primary-strong">
+                        <CheckIcon className="mt-0.5 size-3.5 shrink-0" />
+                        {LATE_SUBMITTED_NOTE}
+                    </p>
+                )}
                 {content}
                 {my.status === 'ready' && (autoNote ?? authorNote)}
                 {error && (

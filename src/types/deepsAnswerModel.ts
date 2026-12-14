@@ -8,6 +8,8 @@ export interface AnswerChoiceFields {
     selectedOx?: boolean | null;
     /** 공개 전에는 null */
     result?: AnswerResult | null;
+    /** #178 마감 뒤 2코인으로 푼 답변인지(옛 백엔드면 없다) */
+    lateSolved?: boolean;
 }
 
 export interface MyAnswerModel extends AnswerChoiceFields {

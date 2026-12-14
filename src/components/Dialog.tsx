@@ -9,6 +9,7 @@ import cn from 'classnames';
  * - 열리면 첫 입력칸(없으면 첫 버튼)으로 포커스, Tab은 모달 안에서 돈다, Esc로 닫는다.
  * - 닫히면 연 요소로 포커스를 돌려준다.
  * - 바깥(배경막) 클릭으로 닫을지는 closeOnBackdrop으로 정한다(만들기 모달은 닫지 않는다).
+ * - initialFocus="panel"이면 처음 포커스를 패널에 둔다(#178 마감 모달: 들어오자마자 Enter로 누르지 않게).
  * 기존 Modal.tsx는 다른 화면을 옮길 때까지 그대로 둔다.
  */
 
@@ -20,6 +21,8 @@ interface DialogProps {
     describedBy?: string;
     onClose: () => void;
     closeOnBackdrop?: boolean;
+    /** 처음 포커스: 'auto'(첫 입력칸, 없으면 첫 버튼) / 'panel'(패널) */
+    initialFocus?: 'auto' | 'panel';
     className?: string;
     children: ReactNode;
 }
@@ -29,11 +32,13 @@ export default function Dialog({
     describedBy,
     onClose,
     closeOnBackdrop = true,
+    initialFocus = 'auto',
     className,
     children,
 }: DialogProps) {
     const panelRef = useRef<HTMLDivElement>(null);
     const onCloseRef = useRef(onClose);
+    const initialFocusRef = useRef(initialFocus);
 
     useEffect(() => {
         onCloseRef.current = onClose;
@@ -46,9 +51,11 @@ export default function Dialog({
                 : null;
         const panel = panelRef.current;
         const first =
-            panel?.querySelector<HTMLElement>(
-                'input:not([disabled]):not([type="hidden"]), textarea:not([disabled])',
-            ) ?? panel?.querySelector<HTMLElement>(FOCUSABLE);
+            initialFocusRef.current === 'panel'
+                ? null
+                : panel?.querySelector<HTMLElement>(
+                      'input:not([disabled]):not([type="hidden"]), textarea:not([disabled])',
+                  ) ?? panel?.querySelector<HTMLElement>(FOCUSABLE);
         (first ?? panel)?.focus();
 
         return () => {
@@ -72,6 +79,15 @@ export default function Dialog({
         }
         const firstItem = items[0];
         const lastItem = items[items.length - 1];
+        // 처음 포커스가 패널인 모달: 패널에서 Tab은 첫 항목, Shift+Tab은 마지막 항목으로 간다.
+        if (
+            initialFocusRef.current === 'panel' &&
+            document.activeElement === panelRef.current
+        ) {
+            event.preventDefault();
+            (event.shiftKey ? lastItem : firstItem).focus();
+            return;
+        }
         if (event.shiftKey && document.activeElement === firstItem) {
             event.preventDefault();
             lastItem.focus();
