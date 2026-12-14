@@ -460,7 +460,8 @@ test.describe('1. 출제 화면 구성: AppShell, 이전 화면, h1, 다섯 칸 
 test.describe('2. 옛 글이 없다', () => {
     test('"딥스"·"제한 시간"·"1 시간"·"직접 입력"·"취소"·"확인"·"코인"·"현상금"이 보이지 않는다', async ({ page }) => {
         await openCreate(page);
-        const text = await visibleText(page.locator('body'));
+        // #178 조건 25: 힌트 도움말 "풀이자가 힌트를 열람하면 1코인이 차감됩니다."의 "코인"은 새 문구라 뺀다(팀장 결정 A)
+        const text = (await visibleText(page.locator('body'))).replace('풀이자가 힌트를 열람하면 1코인이 차감됩니다.', '');
         for (const word of FORBIDDEN_WORDS) expect(text, `"${word}"`).not.toContain(word);
         await expect(page.getByRole('button', { name: '취소', exact: true })).toHaveCount(0);
         await expect(page.getByRole('button', { name: '확인', exact: true })).toHaveCount(0);

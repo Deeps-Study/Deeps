@@ -37,6 +37,7 @@ import { clickUntilVisible } from './support/home';
 import { clickUntilUrl } from './support/hydration';
 import { member } from './support/study';
 import { F, quizTypeRaw } from './support/quiz-shape.mjs';
+import { questState } from './support/coin-shape.mjs';
 import { fakeHint } from './support/late-hint-shape.mjs';
 import { pickDeadline } from './support/deadline';
 import { contrastRatio, toSrgb } from './support/color';
@@ -99,6 +100,7 @@ const S = 'study-1';
 const Q = 'deeps-1';
 const STUDY = `/study/${S}`;
 const CREATE = `${STUDY}/create-quiz`;
+const STUDY_QUIZ_TAB = `${STUDY}?tab=${encodeURIComponent('문제')}`;
 const QUIZ = `${STUDY}/quiz/${Q}`;
 const CHOICE_PATH = `/studies/${S}/deeps/${Q}/late-choice`;
 const openPath = (h: string) => `/studies/${S}/deeps/${Q}/hints/${h}/open`;
@@ -585,12 +587,13 @@ test.describe('3. 바깥 클릭·Esc는 이전 화면(기록 없으면 스터디
         await resetFakes(fakes());
         await page.setViewportSize({ width: 1280, height: 900 });
         await signIn(page);
-        await page.goto(STUDY);
+        // 개요에는 진행 중 문제만 나오므로 문제 탭(목록)에서 들어온다
+        await page.goto(STUDY_QUIZ_TAB);
         await clickUntilUrl(page, page.getByText(TITLE, { exact: true }).first(), `${BROWSER_URL}${QUIZ}`);
         await expect(lateDialog(page)).toBeVisible({ timeout: 10_000 });
         await waitHydrated(button(lateDialog(page), VIEW));
         await page.keyboard.press('Escape');
-        await expect(page).toHaveURL(`${BROWSER_URL}${STUDY}`);
+        await expect(page).toHaveURL(`${BROWSER_URL}${STUDY_QUIZ_TAB}`);
         expect(await backendCalls('POST', CHOICE_PATH)).toEqual([]);
         expect((await readFakes()).user).toMatchObject({ coinBalance: 24 });
     });
@@ -599,12 +602,13 @@ test.describe('3. 바깥 클릭·Esc는 이전 화면(기록 없으면 스터디
         await resetFakes(fakes());
         await page.setViewportSize({ width: 1280, height: 900 });
         await signIn(page);
-        await page.goto(STUDY);
+        // 개요에는 진행 중 문제만 나오므로 문제 탭(목록)에서 들어온다
+        await page.goto(STUDY_QUIZ_TAB);
         await clickUntilUrl(page, page.getByText(TITLE, { exact: true }).first(), `${BROWSER_URL}${QUIZ}`);
         await expect(lateDialog(page)).toBeVisible({ timeout: 10_000 });
         await waitHydrated(button(lateDialog(page), VIEW));
         await page.mouse.click(5, 5);
-        await expect(page).toHaveURL(`${BROWSER_URL}${STUDY}`);
+        await expect(page).toHaveURL(`${BROWSER_URL}${STUDY_QUIZ_TAB}`);
         expect(await backendCalls('POST', CHOICE_PATH)).toEqual([]);
     });
 
@@ -817,7 +821,13 @@ test.describe('8. 2코인 고른 뒤 제출 전: 모달 없이 폼, 안내, 해�
 
 test.describe('9. 마감 후 풀이를 제출하면 결과·해설·멤버 답변 공개', () => {
     test('제출 완료 글·포커스 "내 답변"·결과·보상 토스트·잔액 23·수정 버튼 없음, 다시 들어오면 글 없음', async ({ page }) => {
-        await open(page, { choice: 'SOLVE', balance: 22, answers: [oxAnswer(ONTIME_MEMBER, true)], extra: { coins: true } });
+        await open(page, {
+            choice: 'SOLVE',
+            balance: 22,
+            answers: [oxAnswer(ONTIME_MEMBER, true)],
+            // 이번 달 풀이 1단계(1회)를 이미 받아 이번 제출은 답변 보상 1코인만(퀘스트 보상이 섞이지 않게)
+            extra: { coins: true, quests: questState({ solve: 1 }) },
+        });
         await page.evaluate(() => ((window as unknown as { __qaMark: number }).__qaMark = 1));
         await submitO(page);
         const mine = cardOf(page, MY_HEADING);
@@ -1241,15 +1251,9 @@ test.describe('19. 산 힌트를 고쳤으면 "수정됨"과 "바뀐 부분 보�
     });
 
     test('purchasedContent가 없으면 "수정됨"만', async ({ page }) => {
-        await open(page, { q: quiz({ expiresIn: 2 * HOUR }), hints: [fakeHint('h1', OLD, NEW)], bought: { h1: 1 } });
-        // 백엔드가 산 시점 글을 주지 않는 경우: 상세 응답을 가로채 지운다
-        await page.route(`**/api/studies/${S}/deeps/${Q}*`, async (route) => {
-            const res = await route.fetch();
-            const body = await res.json();
-            for (const h of body.hints ?? []) h.purchasedContent = null;
-            await route.fulfill({ response: res, json: body });
-        });
-        await page.reload();
+        // 백엔드가 산 시점 글을 주지 않는 경우: 산 판(1판) 글을 null로 두면 가짜가 modified true·purchasedContent null을 준다.
+        // (문제 상세는 SSR이 백엔드에서 바로 읽어 page.route로는 바꿀 수 없다)
+        await open(page, { q: quiz({ expiresIn: 2 * HOUR }), hints: [fakeHint('h1', null, NEW)], bought: { h1: 1 } });
         const card = await hintCard(page);
         await expect(card.getByText(MODIFIED, { exact: true })).toHaveCount(1);
         await expect(card.getByRole('button', { name: DIFF_OPEN })).toHaveCount(0);
@@ -1653,7 +1657,7 @@ test.describe('35. 새 글자·버튼의 대비 4.5:1 이상', () => {
         await submitO(page);
         await expectContrast(text(page, SUBMITTED_NOTE), '제출 완료');
         await expectContrast(cardOf(page, MY_HEADING).getByText(LATE_TAG, { exact: true }), '마감 후 풀이 꼬리표');
-        await open(page, { choice: 'VIEW_ANSWER' });
+        await open(page, { choice: 'VIEW_ANSWER', hints: hintsOf(1) });
         await expectContrast(text(page, VIEW_ONLY_NOTE), '정답 보기 전용 안내');
         await expectContrast(text(page, FREE_TITLE), '힌트 · 무료 공개');
     });

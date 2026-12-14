@@ -116,7 +116,8 @@ export interface FakeState {
 
 export interface FakeHint {
     id: string;
-    versions: string[];
+    /** null 판은 산 시점 글을 주지 않는 백엔드 흉내(purchasedContent null) */
+    versions: (string | null)[];
 }
 
 export interface FakeQuests {
