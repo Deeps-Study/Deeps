@@ -77,6 +77,27 @@ export function setCoinBalance(value: unknown) {
     if (balance !== state.balance) update({ balance });
 }
 
+/** 내 정보를 다시 읽어 잔액을 바꾼다(차감 응답에 잔액이 없을 때, #178 조건 31) */
+export async function refreshCoinBalance() {
+    try {
+        const res = await fetch('/api/users/me');
+        if (!res.ok) return;
+        const data = (await res.json().catch(() => null)) as {
+            coinBalance?: unknown;
+        } | null;
+        setCoinBalance(data?.coinBalance);
+    } catch {
+        // 읽지 못하면 지금 잔액을 그대로 둔다.
+    }
+}
+
+/** 차감 응답(마감 후 선택·힌트 구매)의 balance로 잔액을 바꾸고, 없으면 내 정보를 다시 읽는다 */
+export function applySpentBalance(data: unknown) {
+    const balance = parseBalance((data as { balance?: unknown } | null)?.balance);
+    if (balance !== null) update({ balance });
+    else void refreshCoinBalance();
+}
+
 export function useCoinBalance(): number | null {
     return useCoinState().balance;
 }

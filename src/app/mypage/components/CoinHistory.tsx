@@ -81,6 +81,11 @@ function reasonText({ reason, amount }: CoinTransaction) {
             return `월간 퀘스트 · 문제 출제${level}`;
         case 'QUEST_SOLVE':
             return `월간 퀘스트 · 문제 풀기${level}`;
+        // #178: 힌트 구매(힌트 번호 없음)·마감 후 풀기
+        case 'HINT_OPEN':
+            return '힌트 열람';
+        case 'LATE_SOLVE':
+            return '마감 후 풀기';
         default:
             return amount >= 0 ? '코인 받음' : '코인 사용';
     }

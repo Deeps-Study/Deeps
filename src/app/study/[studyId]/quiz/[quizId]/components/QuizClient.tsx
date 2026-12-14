@@ -19,13 +19,18 @@ import {
     QuizEmptyState,
 } from '@/app/study/[studyId]/create-quiz/components/DeepsForm';
 import { useNow } from '@/hooks/useNow';
-import type { DeepsDetailModel } from '@/types/deeps';
+import type {
+    DeepsDetailModel,
+    DeepsHintModel,
+    LateChoice,
+} from '@/types/deeps';
 import type {
     GradeResult,
     MyAnswerModel,
     OtherAnswerModel,
     RecommendResult,
 } from '@/types/deepsAnswerModel';
+import { applySpentBalance } from '@/utils/coinStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { triggerToast } from '@/utils/toastStore';
 import {
@@ -34,6 +39,8 @@ import {
     type MyAnswerState,
 } from './AnswerCard';
 import { applyGradeMarks, type GradeMarks } from './answerGrades';
+import { HintListBox, HintPurchaseCard } from './hintParts';
+import { LateChoiceDialog, ViewOnlyCard } from './lateParts';
 import {
     MembersCard,
     SubmissionsCard,
@@ -68,6 +75,8 @@ import {
  *   공개 전 답변 목록에는 결과가 없어서, 마감 30초 전에 상세(awaitReveal)를 보내 공개 시점까지 기다린 뒤 읽는다.
  * - #170: 유형 태그·유형별 풀이 입력·마감 뒤 결과(docs/stage3-2-design.md)
  * - #173: 출제자 주관식·코드 채점(제출 현황), 채점 안내(docs/stage3-3-design.md)
+ * - #178: 마감 후 풀기 선택 모달·정답 보기 전용·힌트 최대 3개(docs/stage3-5-design.md).
+ *   새 백엔드(상세에 hints·lateChoice)일 때만 쓰고, 옛 백엔드면 지금처럼 hint 한 칸·모달 없음.
  */
 
 export type QuizBlock = 'notMember' | 'loadFailed' | null;
@@ -75,6 +84,24 @@ export type QuizBlock = 'notMember' | 'loadFailed' | null;
 const REVEAL_LEAD_MS = 30_000;
 /** 공개 시점 = 마감 + 제출 여유(deeps-server#45). 이 시각 전에는 정답·결과가 응답에 없다. */
 const REVEAL_GRACE_MS = 2_000;
+
+/** #178 새 백엔드(힌트 목록·마감 후 선택 필드가 있음)인지 */
+const isLateBackend = (d: DeepsDetailModel) =>
+    Array.isArray(d.hints) || d.lateChoice !== undefined;
+
+/** 풀이자 선택: 고르기 전(NONE)·2코인 풀이 중(SOLVE)이면 해설·멤버 답변을 볼 수 없다 */
+const lateChoiceOf = (d: DeepsDetailModel): LateChoice | null =>
+    d.isCreatedByMe ? null : (d.lateChoice ?? null);
+const canSeeReveal = (d: DeepsDetailModel) => {
+    const choice = lateChoiceOf(d);
+    return choice !== 'NONE' && choice !== 'SOLVE';
+};
+
+/** 힌트 목록(number 순). 옛 백엔드면 null */
+function hintsOf(d: DeepsDetailModel): DeepsHintModel[] | null {
+    if (!Array.isArray(d.hints)) return null;
+    return [...d.hints].sort((a, b) => a.number - b.number);
+}
 
 export default function QuizClient({
     studyId,
@@ -150,6 +177,11 @@ function QuizDetail({
     const [editingQuiz, setEditingQuiz] = useState(false);
     const isCreator = deeps.isCreatedByMe;
     const quiz = useMemo(() => quizKindOf(deeps), [deeps]);
+    const [lateBackend] = useState(() => isLateBackend(initial));
+    // 마감 후 선택 직후 제목으로 포커스를 옮길 곳(모달이 페이지를 열 때 떠서 돌려줄 여는 요소가 없다)
+    const [focusAfterChoice, setFocusAfterChoice] = useState<
+        'write' | 'view' | null
+    >(null);
     const base = `/api/studies/${encodeURIComponent(studyId)}/deeps/${encodeURIComponent(deepsId)}`;
 
     // 마감 전·후: 하이드레이션 전에는 서버 시각으로 정해 첫 화면이 서버와 같다.
@@ -217,17 +249,20 @@ function QuizDetail({
     };
 
     // 출제자: 열 때 한 번(공개 뒤 아래에서 한 번 더). 풀이자: 이미 마감된 문제면 열 때 한 번.
+    // #178: 마감 후 선택 전·2코인 풀이 중에는 멤버 답변을 볼 수 없어 읽지 않는다.
     useEffect(() => {
-        if (isCreator || initiallyExpired) void loadAnswers();
+        if (isCreator || (initiallyExpired && canSeeReveal(initial)))
+            void loadAnswers();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     /** 공개 시점까지 기다리는 상세(awaitReveal). 백엔드가 공개 30초 안이면 공개 시점까지 붙잡는다. */
     const fetchRevealedDetail = useCallback(async () => {
         const res = await fetch(`${base}?awaitReveal=true`);
-        if (!res.ok || !aliveRef.current) return;
+        if (!res.ok || !aliveRef.current) return null;
         const data: DeepsDetailModel = await res.json();
         if (aliveRef.current) setDeeps(data);
+        return data;
     }, [base]);
 
     // 공개: 마감 30초 전(공개 전에 열었는데 이미 그 안이면 바로) 상세(awaitReveal)를 보낸다.
@@ -245,6 +280,18 @@ function QuizDetail({
                     // 상세를 다시 읽지 못해도 답변 목록은 다시 읽는다.
                 }
                 if (aliveRef.current) await loadAnswers();
+                return;
+            }
+            // #178 새 백엔드: 공개 상세를 받은 뒤 볼 수 있을 때(제출함·정답 보기)만 멤버 답변을 읽는다.
+            // 고르기 전이면 마감 모달이 뜨고 답변 요청은 보내지 않는다.
+            if (lateBackend) {
+                try {
+                    const data = await fetchRevealedDetail();
+                    if (data && aliveRef.current && canSeeReveal(data))
+                        await loadAnswers();
+                } catch {
+                    // 다시 읽지 못하면 지금 화면을 그대로 둔다.
+                }
                 return;
             }
             // 이미 마감된 뒤 열었으면 답변 목록은 열 때 읽었다(백엔드가 공개 시점까지 붙잡음).
@@ -337,6 +384,7 @@ function QuizDetail({
                 }
                 const data: MyAnswerModel = await res.json();
                 if (stale) return;
+                const lateSolved = data.lateSolved === true;
                 // 선택이 답변 응답에 없으면 상세의 myAnswer로 채운다.
                 const fromAnswer = pickedOf(data);
                 const fromDetail = pickedOf(initial.myAnswer);
@@ -352,6 +400,7 @@ function QuizDetail({
                     recommendCount: Number.isFinite(data.recommendCount)
                         ? data.recommendCount
                         : undefined,
+                    lateSolved,
                 });
             } catch {
                 if (!stale) setMy({ status: 'failed' });
@@ -375,6 +424,7 @@ function QuizDetail({
     }, [expired]);
 
     const submitted = (value: AnswerValue, isNew: boolean) => {
+        const lateSolved = lateChoiceOf(deeps) === 'SOLVE';
         setMy((prev) => ({
             status: 'ready',
             ...value,
@@ -384,12 +434,19 @@ function QuizDetail({
                 : prev.status === 'ready'
                   ? prev.recommendCount
                   : undefined,
+            lateSolved:
+                lateSolved || (prev.status === 'ready' && prev.lateSolved),
         }));
         // 마감 순간 자동 제출이 공개 상세보다 늦게 닿았을 수 있어 결과를 받으려고 상세를 한 번 더 읽는다.
+        // #178 새 백엔드: 제출 뒤에야 멤버 답변을 볼 수 있어(마감 후 풀이·자동 제출보다 먼저 간 목록 거절) 다시 읽는다.
         if (expiredRef.current && !isCreator) {
-            fetchRevealedDetail().catch(() => {
-                // 다시 읽지 못하면 결과 배지 없이 둔다.
-            });
+            fetchRevealedDetail()
+                .then(() => {
+                    if (lateBackend && aliveRef.current) void loadAnswers();
+                })
+                .catch(() => {
+                    // 다시 읽지 못하면 결과 배지 없이 둔다.
+                });
         }
     };
 
@@ -408,21 +465,70 @@ function QuizDetail({
                   choices: my.choices,
                   ox: my.ox,
                   result: myResult,
+                  lateSolved: my.lateSolved,
               }
             : null;
 
     // ─── 문제 수정(출제자, 같은 주소) ─────────────────────────────
-    const reloadDetail = async () => {
+    const reloadDetail = async (): Promise<DeepsDetailModel | null> => {
         try {
             const res = await fetch(base);
             if (res.status === 401) {
                 triggerSessionExpired();
-                return;
+                return null;
             }
-            if (res.ok) setDeeps(await res.json());
+            if (!res.ok) return null;
+            const data: DeepsDetailModel = await res.json();
+            if (aliveRef.current) setDeeps(data);
+            return data;
         } catch {
             // 다시 읽지 못하면 지금 내용을 그대로 둔다.
+            return null;
         }
+    };
+
+    // ─── #178 마감 후 선택·힌트 ─────────────────────────────────
+    const hints = hintsOf(deeps);
+    const lateChoice = lateChoiceOf(deeps);
+    const hasMine = my.status !== 'none';
+    // 고르기 전: 모달, 뒤에는 문제 Card와 "힌트 · 무료 공개"만
+    const choosing = expired && lateChoice === 'NONE' && !hasMine;
+    // 2코인으로 풀기를 고른 뒤 제출 전: 답변 폼, 해설·멤버 답변 없음
+    const lateSolving = expired && lateChoice === 'SOLVE' && !hasMine;
+    const viewOnly = expired && lateChoice === 'VIEW_ANSWER' && !hasMine;
+    const revealAllowed = !choosing && !lateSolving;
+
+    const chosen = (choice: 'SOLVE' | 'VIEW_ANSWER', data: unknown) => {
+        if (choice === 'SOLVE') applySpentBalance(data);
+        setFocusAfterChoice(choice === 'SOLVE' ? 'write' : 'view');
+        setDeeps((prev) => ({ ...prev, lateChoice: choice }));
+        if (choice === 'VIEW_ANSWER') {
+            // 해설·정답은 상세를, 멤버 답변은 목록을 다시 읽는다.
+            void reloadDetail();
+            void loadAnswers();
+        }
+    };
+
+    const choiceConflict = async () => {
+        const data = await reloadDetail();
+        if (!data) return;
+        const next = lateChoiceOf(data);
+        if (next === 'SOLVE') setFocusAfterChoice('write');
+        else if (next === 'VIEW_ANSWER') setFocusAfterChoice('view');
+        if (canSeeReveal(data)) void loadAnswers();
+    };
+
+    const hintOpened = (hintId: string, next: DeepsHintModel | null) => {
+        if (!next) {
+            void reloadDetail();
+            return;
+        }
+        setDeeps((prev) => ({
+            ...prev,
+            hints: prev.hints?.map((h) =>
+                h.id === hintId ? { ...h, ...next, number: h.number } : h,
+            ),
+        }));
     };
 
     if (editingQuiz) {
@@ -442,6 +548,7 @@ function QuizDetail({
 
     // ─── 문제 Card 아래 상자 ─────────────────────────────────────
     let boxes: React.ReactNode = null;
+    const hasHintText = hints?.some((h) => typeof h.content === 'string');
     if (isCreator) {
         boxes = (
             <>
@@ -449,15 +556,35 @@ function QuizDetail({
                     quiz={quiz}
                     guide={deeps.gradingGuide ?? null}
                 />
-                {deeps.hint && <HintBox title="등록한 힌트" hint={deeps.hint} />}
+                {hints
+                    ? hints.length > 0 && (
+                          <HintListBox
+                              title="등록한 힌트"
+                              hints={hints}
+                              showChanges={false}
+                          />
+                      )
+                    : deeps.hint && (
+                          <HintBox title="등록한 힌트" hint={deeps.hint} />
+                      )}
                 <SolutionBox title="등록한 해설" html={deeps.explanation ?? ''} />
             </>
         );
-    } else if (expired) {
+    } else if (expired && (revealAllowed || hasHintText)) {
         boxes = (
             <>
-                {deeps.hint && <HintBox title="힌트" hint={deeps.hint} />}
-                <SolutionBox title="공식 해설" html={deeps.explanation} />
+                {hints
+                    ? hasHintText && (
+                          <HintListBox
+                              title="힌트 · 무료 공개"
+                              hints={hints}
+                              showChanges
+                          />
+                      )
+                    : deeps.hint && <HintBox title="힌트" hint={deeps.hint} />}
+                {revealAllowed && (
+                    <SolutionBox title="공식 해설" html={deeps.explanation} />
+                )}
             </>
         );
     }
@@ -519,19 +646,41 @@ function QuizDetail({
                                 onConflict={reloadAnswersQuietly}
                             />
                         </>
-                    ) : (
+                    ) : choosing ? null : (
                         <>
-                            {!expired && deeps.hint && <HintCard hint={deeps.hint} />}
-                            <AnswerCard
-                                studyId={studyId}
-                                deepsId={deepsId}
-                                quiz={quiz}
-                                expired={expired}
-                                my={my}
-                                result={myResult}
-                                onRetryMy={retryMy}
-                                onSubmitted={submitted}
-                            />
+                            {!expired && hints && hints.length > 0 && (
+                                <HintPurchaseCard
+                                    hints={hints}
+                                    openUrl={(hintId) =>
+                                        `${base}/hints/${encodeURIComponent(hintId)}/open`
+                                    }
+                                    onOpened={hintOpened}
+                                    onGone={() => void reloadDetail()}
+                                />
+                            )}
+                            {!expired && !hints && deeps.hint && (
+                                <HintCard hint={deeps.hint} />
+                            )}
+                            {viewOnly ? (
+                                <ViewOnlyCard
+                                    quiz={quiz}
+                                    autoFocus={focusAfterChoice === 'view'}
+                                />
+                            ) : (
+                                <AnswerCard
+                                    studyId={studyId}
+                                    deepsId={deepsId}
+                                    quiz={quiz}
+                                    expired={expired}
+                                    my={my}
+                                    result={myResult}
+                                    onRetryMy={retryMy}
+                                    onSubmitted={submitted}
+                                    lateSolving={lateSolving}
+                                    nickname={profile?.nickname}
+                                    autoFocusHeading={focusAfterChoice === 'write'}
+                                />
+                            )}
                             {!expired && (
                                 <p className="text-xs text-foreground-muted">
                                     마감 후 다른 멤버의 답변과 해설이 공개돼요.
@@ -541,7 +690,16 @@ function QuizDetail({
                     )}
                 </aside>
             </div>
-            {expired && (
+            {choosing && (
+                <LateChoiceDialog
+                    title={deeps.title}
+                    url={`${base}/late-choice`}
+                    onLeave={onBack}
+                    onChosen={chosen}
+                    onConflict={choiceConflict}
+                />
+            )}
+            {expired && revealAllowed && (
                 <MembersCard
                     studyId={studyId}
                     deepsId={deepsId}
