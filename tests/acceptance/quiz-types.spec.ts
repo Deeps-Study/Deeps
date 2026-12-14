@@ -39,6 +39,12 @@
 // - 숫자 글머리는 줄의 보이는 글이 보기 번호(1부터)로 시작하는 것, 결과 카드 보이는 글에 따로 선 A~E 글자가 없는 것으로 본다.
 // - 마감 전 안내(D)는 마감 뒤에는 보이지 않는 것으로 본다.
 // - 결과 배지의 아이콘 유무(E)는 글이 정확히 "오답"(또는 "자동 채점 · 오답")인 요소 안의 svg로 본다.
+//
+// 이슈 #175(3-3 화면 확인 반영, 팀장 결정 2026-12-13)로 바뀐 곳. 아래가 위보다 앞선다.
+// - 조건 1: "정답" 결과 배지에서도 ✓ 아이콘을 없앤다(17·18의 "정답 배지 ✓ 그대로"를 "아이콘 없음"으로). 목록 행 아이콘(20)은 그대로.
+// - 조건 4: 객관식·O/X 출제자 제출 현황은 보기 중심 새 모양(docs/figma/submissions-v2.txt). 옛 모양(답변마다 항목,
+//   [자동 채점 · 정답/오답])을 기대하던 19·22를 새 모양으로 바꿨다. 새 모양 자세한 검사는 quiz-grading.spec.ts "#175-4"와
+//   support/submissions.ts에 있다.
 import type { Locator, Page, Response } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { BROWSER_URL } from './support/env';
@@ -47,6 +53,7 @@ import { clickUntilVisible } from './support/home';
 import { member, openStudy, sectionOf, signIn, studyFakes, tab, type FakeQuiz } from './support/study';
 import { F, TYPE, listItemFields, quizTypeRaw } from './support/quiz-shape.mjs';
 import { pickDeadline } from './support/deadline';
+import { expectChoiceCard, expectCorrectMark, expectNotListShape, expectOxCard, expectSubmissionsHead, SUBMISSIONS_DESC } from './support/submissions';
 
 test.use({ actionTimeout: 5_000 });
 
@@ -1221,7 +1228,8 @@ test.describe('17. 풀이자 내 답변 카드', () => {
         await expect(text(myHeaderRow(page), CORRECT)).toHaveCount(1);
         await expect(text(myHeaderRow(page), INCORRECT)).toHaveCount(0);
         const badges = await iconsIn(myHeaderRow(page), /^정답$/);
-        expect(badges, '정답 배지 ✓는 그대로(조건 E)').toContain(true);
+        expect(badges.length, '정답 배지').toBeGreaterThan(0);
+        expect(badges, '정답 배지 ✓ 없음(#175 조건 1)').not.toContain(true);
         await expectMarks(lineOf(cardOf(page, MY_HEADING), CHOICES[3]), '4번(정답·내 선택)', { correct: true, mine: true });
     });
 
@@ -1302,11 +1310,11 @@ test.describe('18. 멤버 답변 카드: 결과 배지와 고른 보기·O/X', (
         await expectNumbered(lineOf(a, CHOICES[1]), 1);
         await expectNumbered(lineOf(b, CHOICES[3]), 3);
         await expectNoLetters(card, '멤버 답변 카드');
-        // 조건 E: 오답 배지 ✕ 없음, 정답 배지 ✓ 그대로
+        // 조건 E: 오답 배지 ✕ 없음. #175 조건 1: 정답 배지 ✓도 없음
         const wrong = await iconsIn(b, /^오답$/);
         expect(wrong.length, '오답 배지').toBeGreaterThan(0);
         expect(wrong, '오답 배지 ✕ 없음').not.toContain(true);
-        expect(await iconsIn(a, /^정답$/), '정답 배지 ✓').toContain(true);
+        expect(await iconsIn(a, /^정답$/), '정답 배지 ✓ 없음(#175 조건 1)').not.toContain(true);
     });
 
     test('O/X: 항목마다 배지와 고른 O/X', async ({ page }) => {
@@ -1334,58 +1342,66 @@ test.describe('18. 멤버 답변 카드: 결과 배지와 고른 보기·O/X', (
 });
 
 test.describe('19. 출제자 제출 현황과 관리 카드', () => {
-    test('마감 전: 객관식 답변마다 고른 보기, O/X는 O/X', async ({ page }) => {
+    // #175 조건 4: 객관식·O/X는 보기 중심 새 모양. 마감 전에는 정답 표시 없음.
+    test('마감 전: 객관식은 보기마다 고른 멤버(번호 글머리), O/X는 O·X 카드', async ({ page }) => {
         await open(page, {
             q: quiz({ mine: true, correct: [1] }),
             answers: [mcAnswer('a-1', 'user-3', '다른멤버가', [1]), mcAnswer('a-2', 'user-4', '다른멤버나', [0, 3])],
         });
         const card = cardOf(page, SUBMISSIONS_HEADING);
-        await expect(itemOf(card, '다른멤버가', CHOICES[1])).toBeVisible();
-        const b = itemOf(card, '다른멤버나', CHOICES[0]);
-        await expect(b).toContainText(CHOICES[3]);
-        // 조건 A: 제출 현황의 고른 보기 글머리도 번호
-        await expectNumbered(lineOf(b, CHOICES[0]), 0);
-        await expectNumbered(lineOf(b, CHOICES[3]), 3);
+        await expectSubmissionsHead(card, 2);
+        const first = await expectChoiceCard(card, CHOICES[0], ['다른멤버나'], ['다른멤버가']);
+        const second = await expectChoiceCard(card, CHOICES[1], ['다른멤버가'], ['다른멤버나']);
+        await expectChoiceCard(card, CHOICES[2], []);
+        await expectChoiceCard(card, CHOICES[3], ['다른멤버나'], ['다른멤버가']);
+        // 조건 A: 보기 글머리는 번호
+        await expectNumbered(first, 0);
+        await expectNumbered(second, 1);
         await expectNoLetters(card, '제출 현황');
+        await expectCorrectMark(second, '마감 전 정답 보기', false);
+        await expectNotListShape(card);
 
         await open(page, { q: quiz({ type: 'OX', mine: true }), answers: [oxAnswer('a-1', 'user-3', '다른멤버가', false)] });
-        const ox = cardOf(page, SUBMISSIONS_HEADING).getByText('다른멤버가', { exact: true }).first().locator('xpath=ancestor::li[1]');
-        expect(await visibleText(ox)).toMatch(/(^|\s)X(\s|$)/);
+        const ox = cardOf(page, SUBMISSIONS_HEADING);
+        await expectOxCard(ox, 'O', [], 1, ['다른멤버가']);
+        await expectOxCard(ox, 'X', ['다른멤버가'], 1);
     });
 
-    test('마감 뒤 객관식: [자동 채점 · 정답]/[자동 채점 · 오답](✕ 없음), "풀이 기간 종료"와 자동 채점 안내', async ({ page }) => {
+    test('마감 뒤 객관식: 정답 보기에만 녹색과 "정답"(아이콘 없음), "풀이 기간 종료"와 자동 채점 안내', async ({ page }) => {
         await open(page, {
             q: expired({ mine: true, correct: [1] }),
             answers: [mcAnswer('a-1', 'user-3', '다른멤버가', [1], 80), mcAnswer('a-2', 'user-4', '다른멤버나', [2], 70)],
         });
         const card = cardOf(page, SUBMISSIONS_HEADING);
-        await expect(itemOf(card, '다른멤버가', CHOICES[1])).toContainText(/자동 채점\s*·\s*정답/);
-        await expect(itemOf(card, '다른멤버나', CHOICES[2])).toContainText(/자동 채점\s*·\s*오답/);
-        const wrong = await iconsIn(itemOf(card, '다른멤버나', CHOICES[2]), /^자동 채점\s*·\s*오답$/);
-        expect(wrong.length, '자동 채점 · 오답 배지').toBeGreaterThan(0);
-        expect(wrong, '자동 채점 · 오답 배지에 ✕ 없음(조건 E)').not.toContain(true);
-        await expectNumbered(lineOf(itemOf(card, '다른멤버나', CHOICES[2]), CHOICES[2]), 2);
+        await expectCorrectMark(await expectChoiceCard(card, CHOICES[1], ['다른멤버가']), '정답 보기', true);
+        await expectCorrectMark(await expectChoiceCard(card, CHOICES[2], ['다른멤버나']), '오답 보기', false);
+        await expectNumbered(await expectChoiceCard(card, CHOICES[2], ['다른멤버나']), 2);
+        await expectNotListShape(card);
         const manage = cardOf(page, MANAGE_HEADING);
         await expect(text(manage, ENDED_BOX)).toHaveCount(1);
         await expect(text(manage, AUTO_GRADED_NOTE)).toHaveCount(1);
         await expect(text(manage, CREATOR_AUTO_NOTE), '마감 전 안내는 마감 뒤 없음').toHaveCount(0);
     });
 
-    test('마감 뒤 O/X도 자동 채점 표시와 안내', async ({ page }) => {
+    test('마감 뒤 O/X: 정답 카드에 녹색과 "정답", 자동 채점 안내', async ({ page }) => {
         await open(page, { q: expired({ type: 'OX', mine: true, ox: true }), answers: [oxAnswer('a-1', 'user-3', '다른멤버가', true, 80)] });
-        const item = cardOf(page, SUBMISSIONS_HEADING).getByText('다른멤버가', { exact: true }).first().locator('xpath=ancestor::*[contains(normalize-space(.), "자동 채점")][1]');
-        await expect(item).toContainText(/자동 채점\s*·\s*정답/);
+        const card = cardOf(page, SUBMISSIONS_HEADING);
+        await expectCorrectMark(await expectOxCard(card, 'O', ['다른멤버가'], 1), 'O(정답)', true);
+        await expectCorrectMark(await expectOxCard(card, 'X', [], 1), 'X', false);
         await expect(text(cardOf(page, MANAGE_HEADING), AUTO_GRADED_NOTE)).toHaveCount(1);
     });
 
     // 공개 시점이 마감 + 2초라, 마감 순간 다시 읽은 답변 목록에는 결과가 아직 없다(출제자도 공개 전 result null).
-    test('출제자가 보는 중에 마감되면(공개는 2초 뒤) 새로고침 없이 [자동 채점 · 정답]', async ({ page }) => {
+    test('출제자가 보는 중에 마감되면(공개는 2초 뒤) 새로고침 없이 정답 보기에 "정답"', async ({ page }) => {
         test.setTimeout(60_000);
         await open(page, { q: quiz({ mine: true, correct: [1], expiresIn: 12 * SEC }), answers: [mcAnswer('a-1', 'user-3', '다른멤버가', [1])] });
+        const card = cardOf(page, SUBMISSIONS_HEADING);
+        await expectCorrectMark(await expectChoiceCard(card, CHOICES[1], ['다른멤버가']), '마감 전', false);
         await page.evaluate(() => ((window as unknown as { __qaMark: number }).__qaMark = 1));
         await expect(text(page, CLOSED)).toHaveCount(1, { timeout: 25_000 });
         await expect(text(cardOf(page, MANAGE_HEADING), ENDED_BOX)).toHaveCount(1);
-        await expect(itemOf(cardOf(page, SUBMISSIONS_HEADING), '다른멤버가', CHOICES[1])).toContainText(/자동 채점\s*·\s*정답/, { timeout: 10_000 });
+        await expect(text(choiceCardOf(page, CHOICES[1], '다른멤버가'), CORRECT)).toHaveCount(1, { timeout: 10_000 });
+        await expectCorrectMark(choiceCardOf(page, CHOICES[1], '다른멤버가'), '마감 뒤', true);
         expect(await page.evaluate(() => (window as unknown as { __qaMark?: number }).__qaMark), '새로고침 없음').toBe(1);
     });
 
@@ -1401,6 +1417,10 @@ test.describe('19. 출제자 제출 현황과 관리 카드', () => {
         });
     }
 });
+
+/** 제출 현황 객관식 보기 카드(#175, support/submissions.ts choiceCard) */
+const choiceCardOf = (page: Page, choice: string, anchor: string) =>
+    cardOf(page, SUBMISSIONS_HEADING).getByText(choice, { exact: true }).filter({ visible: true }).first().locator(`xpath=ancestor::*[contains(normalize-space(.), "${anchor}")][1]`);
 
 // ─── 조건 C: 출제자 "등록한 정답" ───────────────────────────────
 /** 출제자 문제 영역의 "등록한 정답" 상자(제목 글에서 contains가 처음 함께 들어오는 조상) */
@@ -1696,7 +1716,8 @@ test.describe('22. 폭 320px에서 가로로 넘치지 않고, 출제 화면 920
         await expect(text(myHeaderRow(page), INCORRECT)).toHaveCount(1);
         expect(await pageOverflow(page), '풀이자 결과').toBeLessThanOrEqual(0);
         await open(page, { q: expired({ mine: true, correct: [1] }), answers: [mcAnswer('a-1', 'user-3', '다른멤버가', [1], 80)] });
-        await expect(cardOf(page, SUBMISSIONS_HEADING)).toContainText(/자동 채점/);
+        await expect(text(cardOf(page, SUBMISSIONS_HEADING), SUBMISSIONS_DESC), '새 모양(#175)').toHaveCount(1);
+        await expect(text(cardOf(page, SUBMISSIONS_HEADING), CORRECT)).toHaveCount(1);
         expect(await pageOverflow(page), '출제자 결과').toBeLessThanOrEqual(0);
     });
 

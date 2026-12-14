@@ -29,6 +29,21 @@
 //  21   백엔드에 채점 API가 없으면(404) 오류 문구만, 화면은 그대로
 //  22   320px·1024px에서 제출 현황 항목이 넘치지 않음
 //  23   전체 검사(npm run check)·CI로 확인(이 파일 밖)
+//  #175 3-3 화면 확인 반영(이슈 #175 조건 1~5, 팀장 결정 2026-12-13·docs/figma/submissions-v2.txt). 이 파일 끝 "#175-N" 묶음
+//   1   "정답" 결과 배지 ✓ 없음(위 11·16·17의 아이콘 기대를 바꿈, 목록 행 아이콘은 18 그대로)
+//   2   채점 버튼: 정답 ✓·오답 ✕ 아이콘 늘, 한쪽 눌리면 다른 쪽은 중립 회색, 안 눌림은 둘 다 연한 색(지금 그대로)
+//   3   "답안이 수정되었어요": 채점된 적 있는 답이 고쳐져 결과가 빈 항목, 출제자에게만(가짜 백엔드 regradeNeeded)
+//   4   객관식·O/X 제출 현황 보기 중심 새 모양(support/submissions.ts). 옛 모양 기대(11 객관식)를 바꿈
+//   5   전체 검사·CI(이 파일 밖)
+//   #175 QA 해석
+//   - 버튼 아이콘은 lucide 클래스로 본다(정답 lucide-check 계열, 오답 lucide-x 계열). 목록 테스트(18)와 같은 기준.
+//   - "진한 색으로 채움": 바탕 밝기(상대 휘도) 0.3 이하이고 정답은 녹색 쪽, 오답은 빨강 쪽. 글자는 밝음(휘도 0.7 이상).
+//   - "연한 색": 바탕 휘도 0.7 이상이고 정답은 녹색 쪽, 오답은 빨강 쪽(지금 그대로).
+//   - "색 없는 회색(중립)": 바탕·글자 모두 녹색 쪽(g > r+4, g ≥ b)도 빨강 쪽(r > g+8, r > b+8)도 아니다. 회색 계열 토큰(slate)은 중립으로 본다.
+//     읽을 수 있게 중립 버튼 글자 대비 4.5 이상도 본다.
+//   - "답안이 수정되었어요"가 "채점 대기 배지 옆": 같은 항목(li) 안에서 배지와 세로로 겹치는 줄에 있다(넓은 화면 기준).
+//   - 새 모양의 O/X 두 칸: 두 카드의 윗변이 같고(±2px) X 카드가 O 카드 오른쪽에 있다. 320px에서도 같다.
+//   - 긴 닉네임 말줄임: 닉네임 글 요소가 카드 안에 있고, 넘치면 text-overflow: ellipsis다.
 //  E    팀장 결정 12-13(docs/decisions.md): 겹친 요청(409 다시 읽기·공개 시점 다시 읽기가 그사이 한 채점을 덮지 않음),
 //       409 뒤 Skeleton 없이 바꿔 넣고 문구·포커스 유지, updatedAt 없는 옛 응답은 요청 없이 기본 문구, 404는 늘 기본 문구
 //
@@ -52,6 +67,16 @@ import { BROWSER_URL } from './support/env';
 import { patchFakes, readFakes, resetFakes, type FakeAnswer, type FakeState } from './support/fakes';
 import { member, openStudy, sectionOf, studyFakes, signIn, tab, type FakeQuiz } from './support/study';
 import { F, GRADE_MESSAGES, TYPE, gradePath, listItemFields, quizTypeRaw } from './support/quiz-shape.mjs';
+import {
+    NO_PICKERS,
+    expectChoiceCard,
+    expectCorrectMark,
+    expectNotListShape,
+    expectOxCard,
+    expectSubmissionsHead,
+    memberName,
+    submissionsCard,
+} from './support/submissions';
 
 // ─── 값 ───────────────────────────────────────────────────────
 const S = 'study-1';
@@ -106,9 +131,12 @@ interface QuizOptions {
     type?: QuizType;
     mine?: boolean;
     expiresIn?: number;
+    /** 객관식 정답 번호(0부터), O/X 정답(#175) */
+    correct?: number[];
+    ox?: boolean;
 }
 
-function quiz({ type = 'SUBJECTIVE', mine = false, expiresIn = 2 * HOUR }: QuizOptions = {}) {
+function quiz({ type = 'SUBJECTIVE', mine = false, expiresIn = 2 * HOUR, correct = [1], ox = true }: QuizOptions = {}) {
     const expiredAt = Date.now() + expiresIn;
     return {
         id: Q,
@@ -123,7 +151,7 @@ function quiz({ type = 'SUBJECTIVE', mine = false, expiresIn = 2 * HOUR }: QuizO
         hasAnswers: false,
         creator: { nickname: mine ? ME.nickname : CREATOR, profileImageUrl: '' },
         explanation: '<p>가짜 채점 해설</p>',
-        ...quizTypeRaw({ type, choices: CHOICES, correct: [1], ox: true, guide: '가짜 가이드', template: 'fake()' }),
+        ...quizTypeRaw({ type, choices: CHOICES, correct, ox, guide: '가짜 가이드', template: 'fake()' }),
     };
 }
 type Quiz = ReturnType<typeof quiz>;
@@ -639,13 +667,17 @@ test.describe('11. 출제자 배지는 마감 전에도 채점 결과, "자동 �
             await expectGraded(page, B_NICK, 'INCORRECT');
             await expectGraded(page, '다른멤버다', null);
             expect(await visibleText(cardOf(page, SUBMISSIONS_HEADING))).not.toContain('자동 채점');
-            expect(await badgeIcons(submissionItem(page, A_NICK), CORRECT), '정답 배지 ✓(3-2 모양)').toContain(true);
+            const icons = await badgeIcons(submissionItem(page, A_NICK), CORRECT);
+            expect(icons.length, '정답 배지').toBeGreaterThan(0);
+            expect(icons, '정답 배지 ✓ 없음(#175 조건 1)').not.toContain(true);
         });
     }
 
-    test('객관식 마감 뒤는 3-2 그대로 [자동 채점 · 정답]', async ({ page }) => {
+    test('객관식 마감 뒤는 보기 중심 새 모양의 정답 표시(#175 조건 4, 옛 [자동 채점 · 정답] 대신)', async ({ page }) => {
         await open(page, { q: expired({ type: 'MULTIPLE_CHOICE', mine: true }), answers: [mcAnswer('a-1', 'user-3', A_NICK, [1])] });
-        await expect(submissionItem(page, A_NICK)).toContainText(/자동 채점\s*·\s*정답/);
+        const card = submissionsCard(page);
+        await expectCorrectMark(await expectChoiceCard(card, CHOICES[1], [A_NICK]), '정답 보기', true);
+        await expectNotListShape(card);
     });
 });
 
@@ -808,7 +840,7 @@ test.describe('15. 마감 전 주관식·코드 내 답변 카드 안내', () =>
 
 test.describe('16·17. 공개 뒤 풀이자 내 답변·멤버 답변 배지', () => {
     const cases: [Result, string, boolean][] = [
-        ['CORRECT', CORRECT, true],
+        ['CORRECT', CORRECT, false], // #175 조건 1: 정답 배지 ✓ 없음
         ['INCORRECT', INCORRECT, false],
         [null, PENDING, false],
     ];
@@ -838,7 +870,7 @@ test.describe('16·17. 공개 뒤 풀이자 내 답변·멤버 답변 배지', (
             await expect.poll(() => badgesIn(memberItem(page, A_NICK, A_TEXT))).toEqual([CORRECT]);
             expect(await badgesIn(memberItem(page, B_NICK, B_TEXT))).toEqual([INCORRECT]);
             expect(await badgesIn(memberItem(page, '다른멤버다', '가짜 채점 답 다'))).toEqual([PENDING]);
-            expect(await badgeIcons(memberItem(page, A_NICK, A_TEXT), CORRECT), '정답 ✓').toContain(true);
+            expect(await badgeIcons(memberItem(page, A_NICK, A_TEXT), CORRECT), '정답 ✓ 없음(#175 조건 1)').not.toContain(true);
             expect(await badgeIcons(memberItem(page, B_NICK, B_TEXT), INCORRECT), '오답 ✕ 없음').not.toContain(true);
             expect(await visibleText(cardOf(page, MEMBERS_HEADING))).not.toContain('자동 채점');
             await expect(anyGradeButtons(page), '풀이자에게 채점 버튼 없음').toHaveCount(0);
@@ -1123,3 +1155,328 @@ test.describe('E. 팀장 결정(12-13): 겹친 요청, 409 뒤 조용한 다시 
         expect(await visibleText(submissionItem(page, A_NICK))).not.toContain('Cannot');
     });
 });
+
+// ═════════════════════════════════════════════════════════════
+// #175 3-3 화면 확인 반영
+// ═════════════════════════════════════════════════════════════
+/** 버튼 바탕·글자 색, 휘도, 아이콘 class */
+const buttonLook = (button: Locator) =>
+    button.first().evaluate((el) => {
+        const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).map(Number);
+        const lum = ([r, g, b]: number[]) => {
+            const f = (c: number) => {
+                c /= 255;
+                return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+            };
+            return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+        };
+        const st = getComputedStyle(el);
+        const bg = rgb(st.backgroundColor);
+        const fg = rgb(st.color);
+        const lb = lum(bg);
+        const lf = lum(fg);
+        return {
+            bg,
+            fg,
+            bgLum: lb,
+            fgLum: lf,
+            ratio: (Math.max(lb, lf) + 0.05) / (Math.min(lb, lf) + 0.05),
+            icons: [...el.querySelectorAll('svg')].map((v) => v.getAttribute('class') ?? ''),
+        };
+    });
+const greenish = ([r, g, b]: number[]) => g > r + 4 && g >= b;
+const reddish = ([r, g, b]: number[]) => r > g + 8 && r > b + 8;
+type Look = Awaited<ReturnType<typeof buttonLook>>;
+
+function expectIcons(look: Look, which: 'CORRECT' | 'INCORRECT', name: string) {
+    const want = which === 'CORRECT' ? CHECK_ICON : X_ICON;
+    const other = which === 'CORRECT' ? X_ICON : CHECK_ICON;
+    expect(look.icons.some((c) => want.test(c)), `${name} 아이콘 ${JSON.stringify(look.icons)}`).toBe(true);
+    expect(look.icons.some((c) => other.test(c)), `${name} 다른 아이콘 없음`).toBe(false);
+}
+function expectHue(look: Look, which: 'CORRECT' | 'INCORRECT', name: string, part: 'bg' | 'fg' = 'bg') {
+    const c = look[part];
+    if (which === 'CORRECT') expect(greenish(c), `${name} 녹색 ${JSON.stringify(c)}`).toBe(true);
+    else expect(reddish(c), `${name} 빨강 ${JSON.stringify(c)}`).toBe(true);
+}
+function expectFilled(look: Look, which: 'CORRECT' | 'INCORRECT', name: string) {
+    expectHue(look, which, `${name} 진한 바탕`);
+    expect(look.bgLum, `${name} 진한 바탕 휘도`).toBeLessThanOrEqual(0.3);
+    expect(look.fgLum, `${name} 밝은 글자`).toBeGreaterThanOrEqual(0.7);
+}
+function expectLight(look: Look, which: 'CORRECT' | 'INCORRECT', name: string) {
+    expectHue(look, which, `${name} 연한 바탕`);
+    expect(look.bgLum, `${name} 연한 바탕 휘도`).toBeGreaterThanOrEqual(0.7);
+}
+function expectNeutral(look: Look, name: string) {
+    for (const part of ['bg', 'fg'] as const) {
+        const c = look[part];
+        expect(greenish(c) || reddish(c), `${name} ${part} 중립 회색 ${JSON.stringify(c)}`).toBe(false);
+    }
+    expect(look.ratio, `${name} 글자 대비`).toBeGreaterThanOrEqual(4.5);
+}
+
+test.describe('#175-2. 채점 버튼 아이콘과 눌림·중립 색', () => {
+    test('안 눌림: 정답 ✓·오답 ✕, 둘 다 연한 색', async ({ page }) => {
+        await open(page, { q: quiz({ mine: true }), answers: [textAnswer('a-1', 'user-3', A_NICK, A_TEXT)] });
+        const item = submissionItem(page, A_NICK);
+        const ok = await buttonLook(gradeButton(item, A_NICK, CORRECT));
+        const no = await buttonLook(gradeButton(item, A_NICK, INCORRECT));
+        expectIcons(ok, 'CORRECT', '정답');
+        expectIcons(no, 'INCORRECT', '오답');
+        expectLight(ok, 'CORRECT', '정답');
+        expectLight(no, 'INCORRECT', '오답');
+    });
+
+    test('정답 눌림: 정답은 진한 녹색 채움, 오답은 중립 회색, 아이콘 그대로 → 오답으로 바꾸면 반대', async ({ page }) => {
+        await open(page, { q: quiz({ mine: true }), answers: [textAnswer('a-1', 'user-3', A_NICK, A_TEXT, 'CORRECT')] });
+        const item = submissionItem(page, A_NICK);
+        await expectGraded(page, A_NICK, 'CORRECT');
+        let ok = await buttonLook(gradeButton(item, A_NICK, CORRECT));
+        let no = await buttonLook(gradeButton(item, A_NICK, INCORRECT));
+        expectFilled(ok, 'CORRECT', '눌린 정답');
+        expectNeutral(no, '안 눌린 오답');
+        expectIcons(ok, 'CORRECT', '눌린 정답');
+        expectIcons(no, 'INCORRECT', '중립 오답');
+
+        await waitHydrated(gradeButton(item, A_NICK, INCORRECT));
+        await gradeButton(item, A_NICK, INCORRECT).click();
+        await expectGraded(page, A_NICK, 'INCORRECT');
+        await page.waitForTimeout(400); // 색 전환(transition) 끝
+        ok = await buttonLook(gradeButton(item, A_NICK, CORRECT));
+        no = await buttonLook(gradeButton(item, A_NICK, INCORRECT));
+        expectFilled(no, 'INCORRECT', '눌린 오답');
+        expectNeutral(ok, '안 눌린 정답');
+        expectIcons(ok, 'CORRECT', '중립 정답');
+        expectIcons(no, 'INCORRECT', '눌린 오답');
+    });
+
+    test('마감 뒤 오답으로 채점된 항목도 같은 규칙', async ({ page }) => {
+        await open(page, { q: expired({ type: 'CODE', mine: true }), answers: [textAnswer('a-1', 'user-3', A_NICK, A_TEXT, 'INCORRECT')] });
+        const item = submissionItem(page, A_NICK);
+        await expectGraded(page, A_NICK, 'INCORRECT');
+        expectFilled(await buttonLook(gradeButton(item, A_NICK, INCORRECT)), 'INCORRECT', '눌린 오답');
+        expectNeutral(await buttonLook(gradeButton(item, A_NICK, CORRECT)), '안 눌린 정답');
+    });
+});
+
+// ─── #175-3 ───
+const REGRADE_NOTE = '답안이 수정되었어요';
+/** 채점된 뒤 풀이자가 고쳐 결과가 지워진 답(gradedAt은 남음, 가짜 백엔드 regradeNeeded true) */
+const editedAfterGrade = (id: string, authorId: string, nickname: string, t: string, minutesAgo = 30): FakeAnswer => ({
+    ...textAnswer(id, authorId, nickname, t, null, minutesAgo),
+    gradedAt: new Date(Date.now() - (minutesAgo - 2) * MIN).toISOString(),
+});
+
+test.describe('#175-3. "답안이 수정되었어요"', () => {
+    for (const when of ['마감 전', '마감 뒤'] as const) {
+        test(`${when}: 고쳐진 항목에만 "채점 대기" 옆에, 채점한 적 없는 항목·채점된 항목에는 없음`, async ({ page }) => {
+            const q = when === '마감 전' ? quiz({ mine: true }) : expired({ mine: true });
+            await open(page, {
+                q,
+                answers: [
+                    editedAfterGrade('a-1', 'user-3', A_NICK, A_TEXT),
+                    textAnswer('a-2', 'user-4', B_NICK, B_TEXT),
+                    textAnswer('a-3', 'user-5', '다른멤버다', '가짜 채점 답 다', 'CORRECT'),
+                ],
+            });
+            const a = submissionItem(page, A_NICK);
+            await expectGraded(page, A_NICK, null);
+            const note = a.getByText(REGRADE_NOTE).filter({ visible: true });
+            await expect(note, '고쳐진 항목').toHaveCount(1);
+            const n = await note.first().boundingBox();
+            const badge = a.getByText(PENDING, { exact: true }).filter({ visible: true }).first();
+            const b = await badge.boundingBox();
+            expect(n && b && n.y < b.y + b.height && n.y + n.height > b.y, '"채점 대기" 배지와 같은 줄').toBe(true);
+            await expect(submissionItem(page, B_NICK).getByText(REGRADE_NOTE), '채점한 적 없음').toHaveCount(0);
+            await expect(submissionItem(page, '다른멤버다').getByText(REGRADE_NOTE), '채점된 항목').toHaveCount(0);
+        });
+    }
+
+    test('다시 채점하면 사라지고, 새로고침해도 없다', async ({ page }) => {
+        await open(page, { q: quiz({ mine: true }), answers: [editedAfterGrade('a-1', 'user-3', A_NICK, A_TEXT)] });
+        const a = submissionItem(page, A_NICK);
+        await expect(a.getByText(REGRADE_NOTE).filter({ visible: true })).toHaveCount(1);
+        await waitHydrated(gradeButton(a, A_NICK, INCORRECT));
+        await gradeButton(a, A_NICK, INCORRECT).click();
+        await expectGraded(page, A_NICK, 'INCORRECT');
+        await expect(a.getByText(REGRADE_NOTE), '다시 채점 뒤').toHaveCount(0);
+        await page.reload();
+        await expectGraded(page, A_NICK, 'INCORRECT', '새로고침 뒤');
+        await expect(submissionItem(page, A_NICK).getByText(REGRADE_NOTE)).toHaveCount(0);
+    });
+
+    test('채점 → 풀이자가 고침 → 409로 다시 읽으면 보인다', async ({ page }) => {
+        const a0 = textAnswer('a-1', 'user-3', A_NICK, A_TEXT);
+        await open(page, { q: quiz({ mine: true }), answers: [a0] });
+        const a = submissionItem(page, A_NICK);
+        await waitHydrated(gradeButton(a, A_NICK, CORRECT));
+        await gradeButton(a, A_NICK, CORRECT).click();
+        await expectGraded(page, A_NICK, 'CORRECT');
+        await expect(a.getByText(REGRADE_NOTE)).toHaveCount(0);
+        // 풀이자가 고침(가짜 백엔드 규칙: result·gradedBy 지움, gradedAt 남김)
+        const graded = await storedAnswer('a-1');
+        await patchFakes({
+            answers: { [Q]: [{ ...graded, content: '<p>가짜 고친 답</p>', updatedAt: new Date().toISOString(), result: null, gradedBy: null }] },
+        });
+        await gradeButton(a, A_NICK, INCORRECT).click();
+        await expect(page.getByText(GRADE_CONFLICT).filter({ visible: true }).first()).toBeVisible();
+        await expect(submissionItem(page, A_NICK)).toContainText('가짜 고친 답');
+        await expectGraded(page, A_NICK, null, '다시 읽은 뒤');
+        await expect(submissionItem(page, A_NICK).getByText(REGRADE_NOTE).filter({ visible: true })).toHaveCount(1);
+    });
+
+    test('풀이자(공개 뒤 멤버 답변)에게는 보이지 않는다', async ({ page }) => {
+        const read = collectAppResponses(page);
+        await open(page, {
+            q: expired(),
+            answers: [textAnswer('a-me', ME.id, ME.nickname, '가짜 내 답', 'CORRECT', 90), editedAfterGrade('a-1', 'user-3', A_NICK, A_TEXT, 80)],
+        });
+        await expect.poll(() => badgesIn(memberItem(page, A_NICK, A_TEXT))).toEqual([PENDING]);
+        await expect(page.getByText(REGRADE_NOTE)).toHaveCount(0);
+        await page.waitForTimeout(500);
+        for (const { url, body } of await read()) expect(body, `${url}에 regradeNeeded true`).not.toMatch(/regradeNeeded\\*"\s*:\s*true/);
+    });
+});
+
+// ─── #175-4 ───
+const C_NICK = '다른멤버다';
+const pageOverflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+/** 카드 안 아바타: img 또는 닉네임 첫 글자 글 */
+async function expectAvatars(box: Locator, members: string[], name: string) {
+    for (const m of members) {
+        // 닉네임 요소와 그 부모 안에 img 또는 닉네임 첫 글자만 든 요소
+        const has = await memberName(box, m)
+            .first()
+            .evaluate((el, first) =>
+                [el, el.parentElement].some(
+                    (host) => !!host && (host.querySelector('img') !== null || [...host.querySelectorAll('*')].some((c) => (c.textContent ?? '').trim() === first)),
+                ),
+            m[0]);
+        expect(has, `${name} ${m} 아바타`).toBe(true);
+    }
+}
+
+test.describe('#175-4. 객관식·O/X 제출 현황 보기 중심 새 모양', () => {
+    test('O/X 마감 전: 머리, O·X 카드 나란히(N명 · P%, 선택한 멤버), 정답 표시 없음', async ({ page }) => {
+        await open(page, {
+            q: quiz({ type: 'OX', mine: true, ox: false }),
+            answers: [oxAnswer('a-1', 'user-3', A_NICK, true), oxAnswer('a-2', 'user-4', B_NICK, false), oxAnswer('a-3', 'user-5', C_NICK, false)],
+        });
+        const card = submissionsCard(page);
+        await expectSubmissionsHead(card, 3);
+        const o = await expectOxCard(card, 'O', [A_NICK], 3, [B_NICK, C_NICK]);
+        const x = await expectOxCard(card, 'X', [B_NICK, C_NICK], 3, [A_NICK]);
+        await expectAvatars(o, [A_NICK], 'O');
+        await expectAvatars(x, [B_NICK, C_NICK], 'X');
+        const ob = await o.boundingBox();
+        const xb = await x.boundingBox();
+        expect(ob && xb && Math.abs(ob.y - xb.y) <= 2 && xb.x >= ob.x + ob.width - 1, `나란히 ${JSON.stringify([ob, xb])}`).toBe(true);
+        await expectCorrectMark(o, 'O', false);
+        await expectCorrectMark(x, 'X(정답이지만 마감 전)', false);
+        await expect(card.getByText(CORRECT, { exact: true }), '마감 전 "정답" 글 없음').toHaveCount(0);
+        await expectNotListShape(card);
+    });
+
+    test('O/X 마감 뒤: 정답 카드에만 녹색과 아이콘 없는 "정답"', async ({ page }) => {
+        await open(page, {
+            q: expired({ type: 'OX', mine: true, ox: false }),
+            answers: [oxAnswer('a-1', 'user-3', A_NICK, true), oxAnswer('a-2', 'user-4', B_NICK, false), oxAnswer('a-3', 'user-5', C_NICK, false)],
+        });
+        const card = submissionsCard(page);
+        await expectSubmissionsHead(card, 3);
+        await expectCorrectMark(await expectOxCard(card, 'X', [B_NICK, C_NICK], 3), 'X(정답)', true);
+        await expectCorrectMark(await expectOxCard(card, 'O', [A_NICK], 3), 'O', false);
+        await expectNotListShape(card);
+    });
+
+    test('객관식 복수 선택 마감 전: 보기마다 카드(번호·글·N명)와 고른 멤버, 없으면 빈 글, 정답 표시 없음', async ({ page }) => {
+        await open(page, {
+            q: quiz({ type: 'MULTIPLE_CHOICE', mine: true, correct: [0, 1] }),
+            answers: [mcAnswer('a-1', 'user-3', A_NICK, [0, 1]), mcAnswer('a-2', 'user-4', B_NICK, [1]), mcAnswer('a-3', 'user-5', C_NICK, [0])],
+        });
+        const card = submissionsCard(page);
+        await expectSubmissionsHead(card, 3);
+        const c0 = await expectChoiceCard(card, CHOICES[0], [A_NICK, C_NICK], [B_NICK]);
+        const c1 = await expectChoiceCard(card, CHOICES[1], [A_NICK, B_NICK], [C_NICK]);
+        const c2 = await expectChoiceCard(card, CHOICES[2], [], [A_NICK, B_NICK, C_NICK]);
+        await expectAvatars(c0, [A_NICK, C_NICK], '1번');
+        for (const [i, box] of [c0, c1, c2].entries()) {
+            expect(await visibleText(box), `${i + 1}번 글머리`).toMatch(new RegExp(`^${i + 1}(?!\\d)`));
+            await expectCorrectMark(box, `${i + 1}번(마감 전)`, false);
+        }
+        expect([await cardToneOf(c0), await cardToneOf(c1)], '마감 전 모든 보기 같은 색').toEqual([await cardToneOf(c2), await cardToneOf(c2)]);
+        await expect(card.getByText(NO_PICKERS, { exact: true }).filter({ visible: true })).toHaveCount(1);
+        await expectNotListShape(card);
+    });
+
+    test('객관식 복수 선택 마감 뒤: 정답 보기 둘에만 녹색과 "정답"', async ({ page }) => {
+        await open(page, {
+            q: expired({ type: 'MULTIPLE_CHOICE', mine: true, correct: [0, 1] }),
+            answers: [mcAnswer('a-1', 'user-3', A_NICK, [0, 1]), mcAnswer('a-2', 'user-4', B_NICK, [1]), mcAnswer('a-3', 'user-5', C_NICK, [2])],
+        });
+        const card = submissionsCard(page);
+        await expectCorrectMark(await expectChoiceCard(card, CHOICES[0], [A_NICK], [B_NICK, C_NICK]), '1번(정답)', true);
+        await expectCorrectMark(await expectChoiceCard(card, CHOICES[1], [A_NICK, B_NICK], [C_NICK]), '2번(정답)', true);
+        await expectCorrectMark(await expectChoiceCard(card, CHOICES[2], [C_NICK], [A_NICK, B_NICK]), '3번', false);
+    });
+
+    test('제출이 없으면 지금처럼 빈 상태, 채점 버튼·펼치기 없음', async ({ page }) => {
+        await open(page, { q: quiz({ type: 'OX', mine: true }), answers: [] });
+        const card = submissionsCard(page);
+        await expect(card).toBeVisible();
+        await expect(card.locator('[aria-expanded]')).toHaveCount(0);
+        await expect(anyGradeButtons(page)).toHaveCount(0);
+    });
+
+    const LONG = '가짜아주아주긴닉네임멤버열다섯자';
+    for (const width of [320, 1024]) {
+        test(`${width}px: O/X 두 칸 유지, 객관식 보기 카드, 긴 닉네임 말줄임, 넘치지 않음`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await open(page, {
+                q: expired({ type: 'OX', mine: true, ox: true }),
+                answers: [oxAnswer('a-1', 'user-3', LONG, true), oxAnswer('a-2', 'user-4', B_NICK, false)],
+            });
+            let card = submissionsCard(page);
+            const o = await expectOxCard(card, 'O', [LONG], 2);
+            const x = await expectOxCard(card, 'X', [B_NICK], 2);
+            const ob = await o.boundingBox();
+            const xb = await x.boundingBox();
+            expect(ob && xb && Math.abs(ob.y - xb.y) <= 2 && xb.x >= ob.x + ob.width - 1, `두 칸 ${JSON.stringify([ob, xb])}`).toBe(true);
+            expect(await pageOverflowX(page), 'O/X 문서 넘침').toBeLessThanOrEqual(0);
+            await expectInside(card, [o, x], LONG);
+
+            await open(page, {
+                q: expired({ type: 'MULTIPLE_CHOICE', mine: true, correct: [1] }),
+                answers: [mcAnswer('a-1', 'user-3', LONG, [1]), mcAnswer('a-2', 'user-4', B_NICK, [0])],
+            });
+            card = submissionsCard(page);
+            const c1 = await expectChoiceCard(card, CHOICES[1], [LONG]);
+            expect(await pageOverflowX(page), '객관식 문서 넘침').toBeLessThanOrEqual(0);
+            await expectInside(card, [c1], LONG);
+        });
+    }
+});
+
+const cardToneOf = (box: Locator) =>
+    box.first().evaluate((el) => {
+        const st = getComputedStyle(el);
+        return `${st.backgroundColor}|${st.borderTopColor}`;
+    });
+
+/** 카드들이 제출 현황 Card 안에 있고, 긴 닉네임 글이 카드 안에서 말줄임(넘치면 ellipsis) */
+async function expectInside(card: Locator, boxes: Locator[], longName: string) {
+    const c = await card.boundingBox();
+    for (const box of boxes) {
+        const b = await box.boundingBox();
+        expect(c && b && b.x >= c.x - 1 && b.x + b.width <= c.x + c.width + 1, `카드 안 ${JSON.stringify([b, c])}`).toBe(true);
+    }
+    const name = memberName(card, longName).first();
+    const info = await name.evaluate((el) => ({
+        overflowing: el.scrollWidth > el.clientWidth + 1,
+        ellipsis: getComputedStyle(el).textOverflow === 'ellipsis',
+    }));
+    const nb = await name.boundingBox();
+    expect(nb && c && nb.x + nb.width <= c.x + c.width + 1, '긴 닉네임이 Card 밖으로 나가지 않음').toBe(true);
+    if (info.overflowing) expect(info.ellipsis, '넘치는 닉네임은 말줄임').toBe(true);
+}
