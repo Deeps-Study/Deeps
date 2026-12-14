@@ -12,7 +12,9 @@
 // - 주관식·코드 결과 = 저장된 result, 없으면 PENDING. 객관식·O/X는 3-2 그대로(계산, gradedBy AUTO).
 // - 풀이자는 공개 전 결과 null. 출제자는 멤버 답변에서 주관식·코드 결과를 공개 전에도 받는다.
 // - 멤버 답변 항목에 result·gradedBy(AUTO|AUTHOR|null)·gradedAt(출제자 채점일 때만)·updatedAt.
-// - 주관식·코드 답변을 고치면 result·gradedBy·gradedAt을 지운다.
+// - 주관식·코드 답변을 고치면 result·gradedBy를 지운다. gradedAt은 남긴다(#175, deeps-server#48 댓글: 채점된 적 있음 표시).
+// - #175: 멤버 답변 항목에 regradeNeeded(boolean). 출제자 요청 + 주관식·코드 + 채점된 적 있음(gradedAt) + 지금 결과 없음이면 true,
+//   그 밖에는 false. 다시 채점하면 false.
 
 /** 필드 이름 */
 export const F = {
@@ -34,6 +36,8 @@ export const F = {
     gradedAt: 'gradedAt',
     updatedAt: 'updatedAt',
     answerUpdatedAt: 'answerUpdatedAt',
+    // #175
+    regradeNeeded: 'regradeNeeded',
 };
 
 /** 유형 값 */
@@ -243,6 +247,7 @@ export function memberAnswerFields(raw, answer, revealed, isCreator = false) {
         [F.gradedBy]: !visible ? null : isAuto(raw) ? GRADED_AUTO : authored ? GRADED_AUTHOR : null,
         [F.gradedAt]: visible && authored ? (answer[F.gradedAt] ?? null) : null,
         [F.updatedAt]: answerUpdatedAt(answer),
+        [F.regradeNeeded]: isCreator && !isAuto(raw) && !authored && Boolean(answer[F.gradedAt]),
     };
 }
 
@@ -271,7 +276,7 @@ export function gradeAnswer(raw, answer, { isCreator, userId, body }) {
 /** 답변 수정(PATCH me) 때: 주관식·코드면 채점을 지우고 수정 시각을 바꾼다 */
 export function afterAnswerEdit(raw, answer) {
     const next = { ...answer, [F.updatedAt]: new Date().toISOString() };
-    if (!isAuto(raw)) Object.assign(next, { [F.result]: null, [F.gradedBy]: null, [F.gradedAt]: null });
+    if (!isAuto(raw)) Object.assign(next, { [F.result]: null, [F.gradedBy]: null });
     return next;
 }
 
