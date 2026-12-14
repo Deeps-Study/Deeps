@@ -299,6 +299,8 @@ function QuizDetail({
                               result: next.result,
                               gradedBy: next.gradedBy,
                               gradedAt: next.gradedAt,
+                              // 다시 채점했으니 "답안이 수정되었어요"를 지운다(#175).
+                              regradeNeeded: false,
                           }
                         : a,
                 ) ?? null,
@@ -510,6 +512,7 @@ function QuizDetail({
                                 studyId={studyId}
                                 deepsId={deepsId}
                                 quiz={quiz}
+                                expired={expired}
                                 list={answers}
                                 onRetry={retryAnswers}
                                 onGraded={graded}
