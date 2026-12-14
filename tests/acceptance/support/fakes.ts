@@ -99,6 +99,24 @@ export interface FakeState {
     quests: FakeQuests | null;
     /** #176 코인 내역(순서 무관, 응답은 새것부터) */
     coinTransactions: FakeCoinTransaction[];
+    /**
+     * #178: 켜면 마감 후 풀기·힌트(deeps-server#52)를 흉내 낸다. 모양은 support/late-hint-shape.mjs.
+     * 끄면(기본) 옛 백엔드(hint 한 칸, 마감 모달 없음).
+     */
+    lateHints: boolean;
+    /** #178 문제별 힌트: versions 마지막이 최신 글 */
+    hints: Record<string, FakeHint[]>;
+    /** #178 힌트 id -> { 사용자 id: 산 판 번호(1부터) } */
+    hintPurchases: Record<string, Record<string, number>>;
+    /** #178 문제 id -> { 사용자 id: 'SOLVE' | 'VIEW_ANSWER' } */
+    lateChoices: Record<string, Record<string, 'SOLVE' | 'VIEW_ANSWER'>>;
+    /** #178 선택·구매 응답에서 balance를 뺀다 */
+    lateOmitBalance: boolean;
+}
+
+export interface FakeHint {
+    id: string;
+    versions: string[];
 }
 
 export interface FakeQuests {

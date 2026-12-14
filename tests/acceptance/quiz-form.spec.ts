@@ -215,7 +215,9 @@ const PNG = Buffer.from(
 const byLabel = (page: Page, name: string) => page.getByLabel(new RegExp(`^\\s*${name}\\s*\\*?\\s*$`));
 const titleInput = (page: Page) => byLabel(page, '문제 제목');
 const descEditor = (page: Page) => byLabel(page, '문제 내용');
-const hintInput = (page: Page) => byLabel(page, '힌트');
+// 이슈 #178(3-5): 힌트 칸이 여러 개(최대 3)가 되어 첫 칸 이름이 "힌트 1"이다(묶음 이름 "힌트 (최대 3개)").
+// 옛 백엔드 상세(hints 없음)로 연 수정 화면도 첫 칸이다. 힌트 묶음 검사는 late-hints.spec.ts.
+const hintInput = (page: Page) => page.getByLabel(/^\s*힌트( 1)?\s*\*?\s*$/);
 /** 이슈 #172: 마감 날짜 칸은 달력을 여는 칸(support/deadline.ts) */
 const deadlineInput = deadlineField;
 const solEditor = (page: Page) => byLabel(page, '해설');
@@ -470,7 +472,7 @@ test.describe('3. 라벨로 찾기와 placeholder', () => {
         await openCreate(page);
         await expect(titleInput(page)).toHaveAccessibleName('문제 제목');
         await expect(descEditor(page)).toHaveAccessibleName('문제 내용');
-        await expect(hintInput(page)).toHaveAccessibleName('힌트');
+        await expect(hintInput(page)).toHaveAccessibleName('힌트 1');
         // 이슈 #172: 달력 칸은 이름 "마감 날짜"(fieldset legend 또는 label)로 찾는다.
         await expect(deadlineInput(page)).toHaveCount(1);
         await expect(page.getByRole('group', { name: /^\s*마감 날짜/ }).or(page.getByLabel(/^\s*마감 날짜\s*\*?\s*$/)).first()).toBeVisible();
@@ -758,7 +760,8 @@ test.describe('12. 이미지 첨부', () => {
 });
 
 test.describe('13. 출제 요청 본문', () => {
-    test('POST 한 번, title(앞뒤 공백 뺌)·description·deadline·hint(앞뒤 공백 뺌)·solution만, durationSeconds 없음', async ({ page }) => {
+    // #178: 힌트는 hints(문자열 배열, 앞뒤 공백 뺌)로 보낸다. 옛 hint 필드는 보내지 않는다.
+    test('POST 한 번, title(앞뒤 공백 뺌)·description·deadline·hints(앞뒤 공백 뺌)·solution만, durationSeconds 없음', async ({ page }) => {
         await openCreate(page);
         const deadline = addDays(kstDate(), 4);
         const sent = countRequests(page, 'POST', `/api/studies/${S}/deeps`);
@@ -775,10 +778,10 @@ test.describe('13. 출제 요청 본문', () => {
         const posts = await backendCalls('POST', `/studies/${S}/deeps`);
         expect(posts).toHaveLength(1);
         const body = posts[0].body as Record<string, unknown>;
-        expect(withoutTypeKeys(body).sort()).toEqual(['deadline', 'description', 'hint', 'solution', 'title']);
+        expect(withoutTypeKeys(body).sort()).toEqual(['deadline', 'description', 'hints', 'solution', 'title']);
         expectSubjectiveTypeKeys(body);
         expect(body.title).toBe('가짜 공백 제목');
-        expect(body.hint).toBe('가짜 힌트 글');
+        expect(body.hints).toEqual(['가짜 힌트 글']);
         expect(body.deadline).toBe(deadline);
         expect(body.description).toMatch(/<p>.*가짜 본문 글.*<\/p>/);
         expect(body.solution).toMatch(/<p>.*가짜 해설 글.*<\/p>/);
@@ -1093,6 +1096,7 @@ test.describe('25. 문제로 돌아가기', () => {
 });
 
 test.describe('26. 수정 요청 본문', () => {
+    // #178 조건 32: 이 파일의 가짜 상세는 hints가 없는 옛 응답이라 수정 화면은 hint 한 칸으로 보낸다.
     test('PATCH 한 번, 본문 모양은 출제와 같고 마감 날짜를 건드리지 않으면 채워져 있던 날짜', async ({ page }) => {
         const sent = countRequests(page, 'PATCH', `/api/studies/${S}/deeps/${Q}`);
         await openEdit(page);
