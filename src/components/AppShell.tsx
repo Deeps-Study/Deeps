@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { UserProfileModel } from '@/types/user';
+import { formatCoins, loadQuests, useCoinBalance } from '@/utils/coinStore';
 import { Avatar } from './studyParts';
+import { CoinBadge, QuestSidebarNote } from './coinParts';
 import {
     readSidebarCollapsedCookie,
     writeSidebarCollapsedCookie,
@@ -182,17 +184,24 @@ function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
 
 // 헤더 프로필(#158 8단계 L1~L3): 40px 상자, 28px 첫 글자 Avatar(PM 화면 확인 뒤 원본 48·36에서 줄임), 굵은 닉네임.
 // 640px 미만은 아바타만 보이고(좌우 padding 6px로 가운데), 링크 이름(aria-label)에는 닉네임을 둔다.
+// #176: 닉네임 뒤에 보유 코인 배지(잔액을 모르면 없음). 좁으면 닉네임이 먼저 줄어든다(배지는 shrink-0).
 function ProfileLink({ profileImageUrl, nickname }: UserProfileModel) {
+    const balance = useCoinBalance();
     return (
         <Link
             href="/mypage"
-            aria-label={nickname}
+            aria-label={
+                balance === null
+                    ? nickname
+                    : `${nickname}, 보유 ${formatCoins(balance)} 코인`
+            }
             className="flex h-10 min-w-0 items-center gap-2 rounded-2xl border border-border bg-surface px-1.5 py-1.5 transition sm:pr-2.5 hover:border-primary-soft hover:shadow-sm"
         >
             <Avatar nickname={nickname} imageUrl={profileImageUrl} />
             <span className="hidden max-w-40 truncate text-sm font-bold sm:inline">
                 {nickname}
             </span>
+            {balance !== null && <CoinBadge balance={balance} />}
         </Link>
     );
 }
@@ -217,6 +226,11 @@ export default function AppShell({
     const drawerHomeLinkRef = useRef<HTMLAnchorElement>(null);
     const drawerRef = useRef<HTMLDivElement>(null);
     const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+
+    // 월간 퀘스트(#176): 레이아웃이 열릴 때마다 읽는다(카드·사이드바 안내가 같은 값을 쓴다).
+    useEffect(() => {
+        void loadQuests();
+    }, []);
 
     const closeDrawer = (returnFocus: boolean) => {
         setDrawerOpenedAt(null);
@@ -341,6 +355,8 @@ export default function AppShell({
                         <SidebarIcon />
                     </button>
                     <NavMenu collapsed={collapsed} />
+                    {/* 펼친 사이드바에만 퀘스트 안내(접힘·좁은 화면 서랍에는 없음) */}
+                    {!collapsed && <QuestSidebarNote />}
                 </aside>
 
                 <div className="flex min-w-0 flex-1 flex-col">{children}</div>

@@ -170,3 +170,22 @@ export const LightbulbIcon = (props: IconProps) => (
         <path d="M10 22h4" />
     </Svg>
 );
+
+// #176 코인 배지·사이드바 퀘스트 안내(lucide-coins)
+export const CoinsIcon = (props: IconProps) => (
+    <Svg {...props}>
+        <circle cx="8" cy="8" r="6" />
+        <path d="M18.09 10.37A6 6 0 1 1 10.34 18" />
+        <path d="M7 6h1v4" />
+        <path d="m16.71 13.88.7.71-2.82 2.82" />
+    </Svg>
+);
+
+// #176 월간 퀘스트 도움말(lucide-circle-help)
+export const CircleHelpIcon = (props: IconProps) => (
+    <Svg {...props}>
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+        <path d="M12 17h.01" />
+    </Svg>
+);
