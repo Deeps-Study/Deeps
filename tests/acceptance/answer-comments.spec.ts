@@ -1678,8 +1678,10 @@ async function rowLayout(row: Locator, badge: string): Promise<RowLayout> {
 }
 const midY = (b: Box) => b.y + b.h / 2;
 
+// 639px 글 열(약 464px)에서도 세 줄 이상이 되도록 길게(두 줄에 다 들어가면 "두 줄 뒤 잘림"을 볼 수 없다)
 const LONG_TITLE =
-    '아주 긴 지난 문제 제목은 좁은 화면에서 두 줄까지 보이고 그 뒤는 말줄임으로 끝나야 합니다 정말로 아주 길게 써서 넓은 글 열에서도 두 줄을 넘기게 만든 가짜 제목입니다';
+    '아주 긴 지난 문제 제목은 좁은 화면에서 두 줄까지 보이고 그 뒤는 말줄임으로 끝나야 합니다 정말로 아주 길게 써서 넓은 글 열에서도 두 줄을 넘기게 만든 가짜 제목입니다 ' +
+    '그래도 모자랄 수 있어 한 번 더 길게 이어 씁니다 이 글은 639px 바로 아래 폭에서도 세 줄 넘게 이어져야 하고 두 줄 뒤는 잘려서 보이지 않아야 하는 가짜 문제 제목입니다';
 const PL: FakeQuiz = { ...P2, id: 'p-9', title: LONG_TITLE };
 const ROW_CASES: [string, FakeQuiz, string][] = [
     ['지난 문제', P1, '제출함'],
