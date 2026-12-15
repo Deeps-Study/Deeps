@@ -18,6 +18,7 @@ import ExitStudyModal from './ExitStudyModal';
 import StudyRanking from './StudyRanking';
 import StudySettings, { type StudyInfoChanges } from './StudySettings';
 import StudyMembers from './StudyMembers';
+import { StudySolutions } from './StudySolutions';
 import {
     OngoingQuizzes,
     PastQuizzes,
@@ -35,7 +36,7 @@ interface StudyClientProps {
 }
 
 /** 탭 이름이 곧 주소의 tab 값이다. 개요는 쿼리가 없다. */
-type Tab = '개요' | '문제' | '설정';
+type Tab = '개요' | '문제' | '풀이' | '설정';
 
 const LEFT_TOAST = '스터디를 탈퇴했습니다.';
 
@@ -116,8 +117,15 @@ export default function StudyClient({
     const rawTab = searchParams.get('tab');
     // 설정 탭은 방장에게만. 방장이 아니면 ?tab=설정을 열어도 개요다.
     const tab: Tab =
-        rawTab === '문제' ? '문제' : rawTab === '설정' && isHost ? '설정' : '개요';
-    const tabs: Tab[] = isHost ? ['개요', '문제', '설정'] : ['개요', '문제'];
+        rawTab === '문제' || rawTab === '풀이'
+            ? rawTab
+            : rawTab === '설정' && isHost
+              ? '설정'
+              : '개요';
+    // #183: 풀이 탭은 모든 멤버에게
+    const tabs: Tab[] = isHost
+        ? ['개요', '문제', '풀이', '설정']
+        : ['개요', '문제', '풀이'];
 
     const candidates = isHost
         ? members.filter((m) => !m.isHost && m.id !== studyDetail.hostId)
@@ -276,7 +284,8 @@ export default function StudyClient({
                             scroll={false}
                             aria-current={selected ? 'page' : undefined}
                             className={cn(
-                                'relative flex shrink-0 items-center gap-1.5 px-5 py-3.5 text-sm font-extrabold',
+                                // 640px 미만은 좌우 16px: 폭 320px에서도 방장 탭 넷이 한 줄(#183)
+                                'relative flex shrink-0 items-center gap-1.5 px-4 py-3.5 text-sm font-extrabold sm:px-5',
                                 selected
                                     ? 'text-primary-strong after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary'
                                     : 'text-foreground-subtle hover:text-foreground-label',
@@ -321,6 +330,7 @@ export default function StudyClient({
                             />
                         </div>
                     )}
+                    {tab === '풀이' && <StudySolutions studyId={studyId} />}
                     {tab === '설정' && (
                         <div className="space-y-5">
                             <StudySettings

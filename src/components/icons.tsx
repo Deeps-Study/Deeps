@@ -163,6 +163,13 @@ export const ThumbsUpIcon = (props: IconProps) => (
     </Svg>
 );
 
+// #183 풀이 탭 "댓글 N개 보기"(lucide message-square)
+export const MessageSquareIcon = (props: IconProps) => (
+    <Svg {...props}>
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </Svg>
+);
+
 export const LightbulbIcon = (props: IconProps) => (
     <Svg {...props}>
         <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
