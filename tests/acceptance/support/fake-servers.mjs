@@ -144,6 +144,13 @@ const initialState = () => ({
     comments: {},
     // { [deepsId]: 출제자 userId }. 없으면 상세 isCreatedByMe면 나, 아니면 null
     deepsCreatorIds: {},
+    // 이슈 #182(백엔드 deeps-server#56) 스터디 읽기 멤버 확인. 백엔드 assertStudyMember와 같은 상태·문구.
+    // studyAccess: { [studyId]: 'nonMember' | 'missing' | 'archived' }. 없으면 멤버다.
+    // 표가 있으면 스터디 상세(GET /studies/:id)는 언제나 확인한다(백엔드가 이미 확인하던 곳).
+    // studyReadAuth를 켜면 문제 목록(GET /studies/:id/deeps)·멤버 목록(GET /studies/:id/members)도 확인한다.
+    // 끄면(기본) 두 목록은 확인 없이 응답한다(#56 전 옛 백엔드). 참여(POST /studies/:id/members)는 nonMember를 지운다.
+    studyReadAuth: false,
+    studyAccess: {},
 });
 let state = initialState();
 
@@ -213,6 +220,21 @@ const nest = (status, message) => ({
     status,
     body: { statusCode: status, message, error: status === 403 ? 'Forbidden' : status === 404 ? 'Not Found' : 'Bad Request' },
 });
+/** #182 백엔드 assertStudyMember 문구 */
+const STUDY_NOT_FOUND = '존재하지 않는 스터디입니다.';
+const STUDY_NOT_MEMBER = '스터디 멤버만 이용할 수 있습니다.';
+
+/** #182 스터디 읽기 멤버 확인. 거절이면 Nest 오류, 통과면 null */
+function studyReadDenial(call) {
+    const access = state.studyAccess ?? {};
+    const m = call.path.match(/^\/studies\/([^/]+)(\/deeps|\/members)?$/);
+    if (!m || call.method !== 'GET' || !(m[1] in access)) return null;
+    if (m[2] && !state.studyReadAuth) return null;
+    if (access[m[1]] === 'missing' || access[m[1]] === 'archived') return nest(404, STUDY_NOT_FOUND);
+    if (access[m[1]] === 'nonMember') return nest(403, STUDY_NOT_MEMBER);
+    return null;
+}
+
 const DEEPS_FIELDS = ['title', 'description', 'deadline', 'durationSeconds', 'hint', 'hints', 'solution', ...DEEPS_TYPE_KEYS];
 
 /** 생성·수정 본문 확인(DTO). 문제가 있으면 Nest 오류, 없으면 null */
@@ -842,6 +864,10 @@ async function business(call, res) {
     const mutation = `${call.method} ${call.path}`;
     const error = state.errors[mutation];
     if (error) return send(res, error.status, error.body ?? {});
+    const denial = studyReadDenial(call);
+    if (denial) return sendError(res, denial);
+    const join = call.path.match(/^\/studies\/([^/]+)\/members$/);
+    if (call.method === 'POST' && join && state.studyAccess?.[join[1]] === 'nonMember') delete state.studyAccess[join[1]];
     if (state.lateHints && !(mutation in state.mutations) && lateRoute(call, res)) return;
     if (state.answerComments && !(mutation in state.mutations) && (await commentsRoute(call, res))) return;
     if (state.answersBackend && !(mutation in state.mutations) && (await answersRoute(call, res))) return;
