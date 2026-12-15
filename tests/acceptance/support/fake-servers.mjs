@@ -41,7 +41,6 @@ import {
     checkCreateBody,
     commentView,
     listBody as commentListBody,
-    listCounts,
 } from './comment-shape.mjs';
 import { randomUUID } from 'node:crypto';
 
@@ -137,7 +136,7 @@ const initialState = () => ({
     // 켜면 선택·구매 응답에서 balance를 뺀다(조건 31: 잔액이 없으면 내 정보를 다시 읽음)
     lateOmitBalance: false,
     // 이슈 #180(3-6) 답변 댓글·답글(deeps-server#54). 모양은 support/comment-shape.mjs 한 곳에 있다.
-    // 켜면: 멤버 답변·내 답변 항목에 commentCount, 문제 목록 항목에 recommendCount·commentCount(항목에 이미 있으면 그 값),
+    // 켜면: 멤버 답변·내 답변 항목에 commentCount(문제 목록 수치는 PM 결정 2026-12-15로 뺐다),
     // 댓글 목록(GET …/comments)·작성(POST …/answers/:answerId/comments)·삭제(DELETE …/comments/:commentId)를 백엔드 규칙대로 흉내 낸다.
     // 끄면(기본) 수치 필드가 없는 옛 백엔드(조건 26). 댓글 경로는 따로 흉내 내지 않는다(기본 응답).
     answerComments: false,
@@ -574,16 +573,6 @@ async function commentsRoute(call, res) {
     return true;
 }
 
-/** #180: 문제 목록 항목에 추천·댓글 수(항목에 이미 있으면 그 값) */
-function withListCounts(path, body) {
-    if (!state.answerComments || !Array.isArray(body) || !/^\/studies\/[^/]+\/deeps$/.test(path)) return body;
-    return body.map((item) =>
-        item && typeof item === 'object'
-            ? { ...listCounts(answersOf(item.id), commentsOf(item.id)), ...item }
-            : item,
-    );
-}
-
 /** #176: 코인 흉내가 켜져 있으면 보상을 주고 { coinReward }를, 아니면 {}를 돌려준다 */
 function coinRewardFor(kind) {
     if (!state.coins) return {};
@@ -865,7 +854,7 @@ async function business(call, res) {
         return send(res, 200, transactionsPage(state.coinTransactions, q.get('cursor') || null, limit));
     }
     if (call.method === 'GET' && call.path in state.responses) {
-        return send(res, 200, withListCounts(call.path, state.responses[call.path]));
+        return send(res, 200, state.responses[call.path]);
     }
     const host = call.path.match(/^\/studies\/([^/]+)\/host$/);
     if (call.method === 'PATCH' && host && !(mutation in state.mutations)) {
