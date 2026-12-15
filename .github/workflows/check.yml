@@ -8,9 +8,10 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  check:
+  static:
+    name: static (lint, typecheck, vitest, check:acceptance)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,5 +23,39 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run check -- --static
+
+  acceptance:
+    name: acceptance (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run check
+      - run: npm run test:acceptance -- --shard=${{ matrix.shard }}/4
+
+  check:
+    if: ${{ always() }}
+    needs: [static, acceptance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 모든 검사 결과 확인
+        env:
+          STATIC: ${{ needs.static.result }}
+          ACCEPTANCE: ${{ needs.acceptance.result }}
+        run: |
+          echo "static=$STATIC acceptance=$ACCEPTANCE"
+          test "$STATIC" = success && test "$ACCEPTANCE" = success
