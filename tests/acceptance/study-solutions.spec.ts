@@ -503,12 +503,6 @@ const liveCount = (page: Page, t: string) =>
 /** 공백을 모두 뺀 글(글 노드 나뉨·CSS 간격과 관계없이 비교) */
 const squash = (t: string) => t.replace(/\s+/g, '');
 
-async function waitHydrated(locator: Locator) {
-    await expect
-        .poll(() => locator.first().evaluate((el) => Object.keys(el).some((k) => k.startsWith('__react'))), { message: '하이드레이션', timeout: 20_000 })
-        .toBe(true);
-}
-
 const pageOverflow = (page: Page) =>
     page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
 
@@ -1449,12 +1443,14 @@ test.describe('16. 처음 읽기 실패', () => {
         await expect(text(page, L_FAILED)).toHaveCount(0);
     });
 
-    test('처음 읽을 때 세션이 만료되면(401) 세션 만료 흐름', async ({ page }) => {
-        await open(page, {}, { search: '' });
-        await expect(tab(page, '풀이')).toBeVisible();
-        await waitHydrated(tab(page, '풀이'));
+    // 탭 이동은 서버 렌더를 거쳐(세션 없으면 /login) 클라이언트 목록 요청까지 가지 않는다. 처음 읽기를 실패시켜 둔 뒤
+    // 세션을 끊고 "다시 시도"로 목록 요청을 보내 그 요청이 401일 때의 흐름을 본다(팀장 결정 A, 2026-12-15).
+    test('처음 읽기 목록 요청이 401이면(다시 시도) 세션 만료 흐름', async ({ page }) => {
+        await open(page, { extra: { errors: { [LIST_KEY]: { status: 500, body: {} } } } });
+        await expect(text(page, L_FAILED)).toBeVisible({ timeout: 15_000 });
         await signedOut();
-        await tab(page, '풀이').click();
+        await patchFakes({ errors: { [LIST_KEY]: null } });
+        await pressOn(button(page, RETRY));
         await expect(page.getByText(SESSION_EXPIRED).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
     });
 });
