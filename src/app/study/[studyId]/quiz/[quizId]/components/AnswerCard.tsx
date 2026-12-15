@@ -65,6 +65,10 @@ export type MyAnswerState =
           result: AnswerResult | null;
           /** #178 마감 후 풀이 답변인지 */
           lateSolved?: boolean;
+          /** #180 내 답변 id(댓글 자리). 모르면 없다 */
+          answerId?: string;
+          /** #180 내 답변 댓글·답글 수. 옛 백엔드면 없다 */
+          commentCount?: number;
       } & AnswerValue);
 
 const SOLVING_NOTE = '마감 후 풀이 중이에요. 제출하면 해설과 멤버 답변이 공개돼요.';
@@ -97,7 +101,7 @@ export function AnswerCard({
     result: AnswerResult | null;
     onRetryMy: () => void;
     /** 제출(isNew)·수정에 성공하면 보낸 값으로 부른다. */
-    onSubmitted: (value: AnswerValue, isNew: boolean) => void;
+    onSubmitted: (value: AnswerValue, isNew: boolean, answerId?: string) => void;
     /** #178 "2코인으로 문제 풀기"를 고른 뒤 제출 전: 마감 뒤에도 답변 폼을 연다 */
     lateSolving?: boolean;
     /** 내 닉네임("마감 후 풀이" 꼬리표 줄) */
@@ -220,14 +224,20 @@ export function AnswerCard({
                 return;
             }
             // 처음 제출(자동 제출 포함)의 답변 보상(#176): 헤더 잔액·퀘스트를 바꾸고 보상 글을 보인다.
-            const reward = isNew
-                ? applyCoinReward('SOLVE', await res.json().catch(() => null))
+            const data: unknown = isNew
+                ? await res.json().catch(() => null)
                 : null;
+            const reward = isNew ? applyCoinReward('SOLVE', data) : null;
+            // #180 새 답변 id(내 답변 댓글 자리). 수정이면 지금 id를 그대로 쓴다.
+            const answerId =
+                data && typeof (data as { answerId?: unknown }).answerId === 'string'
+                    ? (data as { answerId: string }).answerId
+                    : undefined;
             if (lateSolving) {
                 setLateSubmitted(true);
                 focusHeadingRef.current = true;
             }
-            onSubmitted(value, isNew);
+            onSubmitted(value, isNew, answerId);
             setRevising(false);
             if (reward) triggerToast(reward.message, { long: reward.long });
             else triggerToast(isNew ? SUBMITTED_TOAST : UPDATED_TOAST);

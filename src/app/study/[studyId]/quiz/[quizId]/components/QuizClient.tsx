@@ -25,6 +25,7 @@ import type {
     LateChoice,
 } from '@/types/deeps';
 import type {
+    AnswerCommentModel,
     GradeResult,
     MyAnswerModel,
     OtherAnswerModel,
@@ -39,12 +40,18 @@ import {
     type MyAnswerState,
 } from './AnswerCard';
 import { applyGradeMarks, type GradeMarks } from './answerGrades';
+import {
+    parseCommentList,
+    removeComment,
+    type CommentsState,
+} from './AnswerComments';
 import { HintListBox, HintPurchaseCard } from './hintParts';
 import { LateChoiceDialog, ViewOnlyCard } from './lateParts';
 import {
     MembersCard,
     SubmissionsCard,
     type AnswerList,
+    type MembersComments,
     type MyAnswerItem,
 } from './MemberAnswers';
 import {
@@ -208,6 +215,8 @@ function QuizDetail({
         failed: false,
     });
     const answersSeq = useRef(0);
+    // #180 답변 목록을 받은 횟수(받을 때마다 댓글도 다시 읽는다)
+    const [answersLoads, setAnswersLoads] = useState(0);
     // 채점 성공 뒤 늦게 온 옛 목록 응답이 결과를 덮지 않게 기억한다(answerGrades.ts).
     const gradeMarks = useRef<GradeMarks>(new Map());
 
@@ -231,6 +240,7 @@ function QuizDetail({
             ),
             failed: false,
         });
+        setAnswersLoads((n) => n + 1);
     }, []);
 
     const loadAnswers = useCallback(async () => {
@@ -401,6 +411,13 @@ function QuizDetail({
                         ? data.recommendCount
                         : undefined,
                     lateSolved,
+                    answerId:
+                        typeof data.answerId === 'string'
+                            ? data.answerId
+                            : undefined,
+                    commentCount: Number.isFinite(data.commentCount)
+                        ? data.commentCount
+                        : undefined,
                 });
             } catch {
                 if (!stale) setMy({ status: 'failed' });
@@ -423,12 +440,24 @@ function QuizDetail({
         expiredRef.current = expired;
     }, [expired]);
 
-    const submitted = (value: AnswerValue, isNew: boolean) => {
+    const submitted = (
+        value: AnswerValue,
+        isNew: boolean,
+        answerId?: string,
+    ) => {
         const lateSolved = lateChoiceOf(deeps) === 'SOLVE';
         setMy((prev) => ({
             status: 'ready',
             ...value,
             result: null,
+            answerId:
+                answerId ??
+                (prev.status === 'ready' ? prev.answerId : undefined),
+            commentCount: isNew
+                ? undefined
+                : prev.status === 'ready'
+                  ? prev.commentCount
+                  : undefined,
             recommendCount: isNew
                 ? 0
                 : prev.status === 'ready'
@@ -466,6 +495,8 @@ function QuizDetail({
                   ox: my.ox,
                   result: myResult,
                   lateSolved: my.lateSolved,
+                  answerId: my.answerId,
+                  commentCount: my.commentCount,
               }
             : null;
 
@@ -530,6 +561,87 @@ function QuizDetail({
             ),
         }));
     };
+
+    // ─── #180 멤버 답변 댓글 ─────────────────────────────────────
+    // 새 백엔드(답변 항목에 commentCount)이고 멤버 답변을 볼 수 있을 때만 읽는다. 문제 하나에 요청 한 번.
+    const [comments, setComments] = useState<CommentsState>({
+        status: 'loading',
+    });
+    const commentsSeq = useRef(0);
+    const commentsForRef = useRef(0);
+    const commentsOn =
+        expired &&
+        revealAllowed &&
+        answers.items !== null &&
+        !answers.failed &&
+        (answers.items.some((a) => Number.isFinite(a.commentCount)) ||
+            (my.status === 'ready' && Number.isFinite(my.commentCount)));
+
+    /** 댓글 목록 읽기. 'retry'면 못 읽음 줄을 남긴 채 버튼만 "불러오는 중…", 'quiet'면 못 읽어도 지금 목록을 둔다 */
+    const loadComments = useCallback(
+        async (
+            mode: 'auto' | 'retry' | 'quiet',
+        ): Promise<AnswerCommentModel[] | null> => {
+            const seq = ++commentsSeq.current;
+            if (mode === 'retry')
+                setComments({ status: 'failed', retrying: true });
+            const fail = () => {
+                if (seq === commentsSeq.current && mode !== 'quiet')
+                    setComments({ status: 'failed', retrying: false });
+                return null;
+            };
+            try {
+                const res = await fetch(`${base}/comments`);
+                if (seq !== commentsSeq.current) return null;
+                if (res.status === 401) {
+                    triggerSessionExpired();
+                    return fail();
+                }
+                if (!res.ok) return fail();
+                const items = parseCommentList(
+                    await res.json().catch(() => null),
+                );
+                if (seq !== commentsSeq.current) return null;
+                if (!items) return fail();
+                setComments({ status: 'ready', items });
+                return items;
+            } catch {
+                return fail();
+            }
+        },
+        [base],
+    );
+
+    useEffect(() => {
+        if (!commentsOn || commentsForRef.current === answersLoads) return;
+        commentsForRef.current = answersLoads;
+        void loadComments('auto');
+    }, [commentsOn, answersLoads, loadComments]);
+
+    const membersComments: MembersComments | null = commentsOn
+        ? {
+              state: comments,
+              base,
+              me: {
+                  nickname: profile?.nickname ?? '',
+                  image: profile?.profileImageUrl,
+              },
+              onRetry: async () => (await loadComments('retry')) !== null,
+              reload: () => loadComments('quiet'),
+              onAdded: (comment) =>
+                  setComments((prev) =>
+                      prev.status === 'ready'
+                          ? { ...prev, items: [...prev.items, comment] }
+                          : prev,
+                  ),
+              onDeleted: (id) =>
+                  setComments((prev) =>
+                      prev.status === 'ready'
+                          ? { ...prev, items: removeComment(prev.items, id) }
+                          : prev,
+                  ),
+          }
+        : null;
 
     if (editingQuiz) {
         return (
@@ -708,6 +820,7 @@ function QuizDetail({
                     mine={mine}
                     onRetry={retryAnswers}
                     onRecommend={recommend}
+                    comments={membersComments}
                 />
             )}
         </div>
