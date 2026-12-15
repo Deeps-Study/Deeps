@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { businessCalls, readFakes, resetFakes } from './support/fakes';
+import { businessCalls, readFakes, resetFakes, type FakeMyAnswer } from './support/fakes';
 import { discoverRoutes } from './support/routes';
 
 interface Row {
@@ -94,6 +94,8 @@ const matrix: Row[] = [
         body: { content: 'c' },
     },
     { route: `DELETE ${D}/comments/[commentId]`, backend: 'DELETE /studies/s1/deeps/d1/comments/c1' },
+    // 이슈 #183(3-7) 스터디 풀이 탭: 내가 이 스터디에 낸 답변 목록. BFF 경로는 완료 조건 17(백엔드 deeps-server#57과 같은 꼴).
+    { route: `GET ${S}/answers/me`, backend: 'GET /studies/s1/answers/me' },
     { route: 'GET /api/users/me', backend: 'GET /users/me' },
     // 이슈 #158 7단계: 학습 잔디(최근 12주 활동 수)
     { route: 'GET /api/users/me/activity', backend: 'GET /users/me/activity' },
@@ -158,6 +160,8 @@ const validSession = {
     accessTokens: ['access-valid'],
     // #176: 퀘스트·내역 경로는 코인 흉내를 켜야 200으로 답한다(끄면 그 API가 없는 옛 백엔드처럼 404).
     coins: true,
+    // #183: 내 답변 목록도 켜야 200(끄면 그 API가 없는 옛 백엔드처럼 404)
+    myAnswersList: true,
 };
 
 test.describe('라우트 목록', () => {
@@ -236,6 +240,7 @@ for (const row of matrix) {
                 accessTokens: ['access-new'],
                 // #176: 퀘스트·내역 경로는 코인 흉내를 켜야 200(validSession과 같음)
                 coins: true,
+                myAnswersList: true,
             });
             const res = await call(request, row, 'refresh-old');
             expect(res.ok()).toBe(true);
@@ -303,6 +308,68 @@ test.describe('#182 스터디 읽기 멤버 확인: 문제 목록·멤버 목록
             });
             expect(res.status()).toBe(200);
             expect(await res.json()).toEqual(LISTS[list]);
+        });
+    }
+});
+
+// 이슈 #183 완료 조건 17: 내 답변 목록 BFF는 cursor·limit을 백엔드에 그대로 넘기고, 백엔드 상태·message를 그대로 전달한다.
+test.describe('#183 내 답변 목록 BFF: 쿼리·상태·message 전달', () => {
+    const fakes = (extra: object = {}) => ({
+        ...validSession,
+        myAnswersList: true,
+        myAnswers: {
+            s1: [
+                {
+                    answerId: '00000000-0000-4000-8000-000000000001',
+                    deepsId: 'd1',
+                    title: 'fake 문제',
+                    type: 'OX',
+                    submittedAt: '2030-03-01T00:00:00.000Z',
+                    revealed: true,
+                    result: 'CORRECT',
+                    recommendCount: 2,
+                    commentCount: 1,
+                    content: 'O',
+                    lateSolved: false,
+                } satisfies FakeMyAnswer,
+            ],
+        },
+        ...extra,
+    });
+    const get = (request: APIRequestContext, query: string) =>
+        request.get(`/api/studies/s1/answers/me${query}`, {
+            maxRedirects: 0,
+            headers: { Cookie: 'refresh_token=refresh-valid' },
+        });
+
+    test('cursor·limit을 그대로 넘기고 응답 본문을 그대로 돌려준다', async ({ request }) => {
+        await resetFakes(fakes());
+        const cursor = Buffer.from('1900000000000:00000000-0000-4000-8000-000000000009', 'utf8').toString('base64url');
+        const res = await get(request, `?cursor=${cursor}&limit=7`);
+        expect(res.status()).toBe(200);
+        const calls = businessCalls(await readFakes());
+        expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /studies/s1/answers/me']);
+        const q = new URLSearchParams(calls[0].search);
+        expect(q.get('cursor')).toBe(cursor);
+        expect(q.get('limit')).toBe('7');
+        const body = await res.json();
+        expect(body.nextCursor).toBeNull();
+        expect(body.items).toHaveLength(1);
+        expect(body.items[0]).toMatchObject({ title: 'fake 문제', content: 'O', commentCount: 1 });
+    });
+
+    for (const [name, query, extra, status, message] of [
+        ['limit 400', '?limit=99', {}, 400, 'limit은 1부터 50까지의 정수여야 합니다.'],
+        ['cursor 400', '?cursor=zz', {}, 400, 'cursor 형식이 올바르지 않습니다.'],
+        ['멤버 아님 403', '', { studyAccess: { s1: 'nonMember' } }, 403, '스터디 멤버만 이용할 수 있습니다.'],
+        ['없는 스터디 404', '', { studyAccess: { s1: 'missing' } }, 404, '존재하지 않는 스터디입니다.'],
+    ] as const) {
+        test(`${name}: 상태와 message를 그대로 전달`, async ({ request }) => {
+            await resetFakes(fakes(extra));
+            const res = await get(request, query);
+            expect(res.status()).toBe(status);
+            expect(await res.text()).toContain(message);
+            expect(await res.text()).not.toContain('fake 문제');
         });
     }
 });
