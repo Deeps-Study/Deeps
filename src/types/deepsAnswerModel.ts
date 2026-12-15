@@ -17,6 +17,8 @@ export interface MyAnswerModel extends AnswerChoiceFields {
     content: string;
     /** 내 답변이 받은 추천 수(백엔드 #39부터). 없으면 화면에 수를 숨긴다. */
     recommendCount?: number;
+    /** #180 지우지 않은 댓글·답글 수(공개 전 0). 옛 백엔드면 없다 */
+    commentCount?: number;
 }
 
 export interface OtherAnswerModel extends AnswerChoiceFields {
@@ -33,6 +35,23 @@ export interface OtherAnswerModel extends AnswerChoiceFields {
     updatedAt?: string | null;
     /** 채점된 뒤 풀이자가 답을 고쳐 채점이 지워졌는지(#175). 출제자에게만 true가 온다 */
     regradeNeeded?: boolean;
+    /** #180 지우지 않은 댓글·답글 수(공개 전 0). 옛 백엔드면 없다(댓글 영역을 그리지 않음) */
+    commentCount?: number;
+}
+
+/** #180 답변 댓글·답글(GET …/comments items, POST 응답). 지운 자리는 author·content null */
+export interface AnswerCommentModel {
+    id: string;
+    answerId: string;
+    /** 답글이면 부모 댓글 id */
+    parentId: string | null;
+    author: { nickname: string; image: string } | null;
+    /** 작성자가 이 문제 출제자인지 */
+    byDeepsCreator: boolean;
+    isMine: boolean;
+    deleted: boolean;
+    content: string | null;
+    createdAt: string;
 }
 
 /** 출제자 채점 응답(#173) */

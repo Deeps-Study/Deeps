@@ -73,6 +73,36 @@ function RowIcon({ state }: { state: RowState }) {
     );
 }
 
+/**
+ * 행 메타 "출제자 {닉네임}". 지난 문제 행은 백엔드가 수치를 주면 "· 추천 N · 댓글 N"을 붙인다(#180).
+ * 덩어리 사이에서만 줄을 바꾸고 닉네임만 말줄임한다. "·"는 보조기기에서 숨기고 쉼표로 읽힌다.
+ */
+function QuizMeta({ quiz, past }: { quiz: DeepsItemResponse; past: boolean }) {
+    const who = `출제자 ${quiz.creator?.nickname ?? '탈퇴한 사용자'}`;
+    const { recommendCount, commentCount } = quiz;
+    const counts =
+        past &&
+        Number.isFinite(recommendCount) &&
+        Number.isFinite(commentCount);
+    if (!counts) {
+        return <p className="mt-1 text-xs text-foreground-muted">{who}</p>;
+    }
+    const chunk = (text: string) => (
+        <span className="whitespace-nowrap">
+            <span aria-hidden="true">· </span>
+            <span className="sr-only">, </span>
+            {text}
+        </span>
+    );
+    return (
+        <p className="mt-1 flex min-w-0 flex-wrap gap-x-1 text-xs text-foreground-muted">
+            <span className="min-w-0 truncate">{who}</span>
+            {chunk(`추천 ${recommendCount}`)}
+            {chunk(`댓글 ${commentCount}`)}
+        </p>
+    );
+}
+
 function QuizRow({
     studyId,
     quiz,
@@ -104,9 +134,7 @@ function QuizRow({
                             className="shrink-0"
                         />
                     </div>
-                    <p className="mt-1 text-xs text-foreground-subtle">
-                        {`출제자 ${quiz.creator?.nickname ?? '탈퇴한 사용자'}`}
-                    </p>
+                    <QuizMeta quiz={quiz} past={past} />
                 </div>
                 {when}
                 {badge}

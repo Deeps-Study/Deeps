@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import cn from 'classnames';
 import {
     CheckIcon,
@@ -27,6 +27,14 @@ import {
     failureMessage,
 } from './quizParts';
 import { LateTag } from './lateParts';
+import {
+    AnswerComments,
+    COMMENTS_LOADING,
+    CommentsLoadFailed,
+    CommentsSkeleton,
+    type CommentsActions,
+    type CommentsState,
+} from './AnswerComments';
 import {
     CodeBox,
     PickedChoices,
@@ -70,6 +78,18 @@ export interface MyAnswerItem {
     result: AnswerResult | null;
     /** #178 마감 후 풀이 답변 */
     lateSolved?: boolean;
+    /** #180 내 답변 id(댓글 자리). 모르면 댓글 영역이 없다 */
+    answerId?: string;
+    /** #180 댓글·답글 수(읽는 중 자리 수) */
+    commentCount?: number;
+}
+
+/** #180 멤버 답변 댓글(새 백엔드일 때만). 옛 백엔드면 MembersCard에 null을 준다 */
+export interface MembersComments
+    extends Omit<CommentsActions, 'announce'> {
+    state: CommentsState;
+    /** 못 읽은 목록을 다시 읽는다(성공하면 true) */
+    onRetry: () => Promise<boolean>;
 }
 
 const itemClass = 'rounded-2xl border border-surface-muted p-4';
@@ -216,6 +236,7 @@ export function MembersCard({
     mine,
     onRetry,
     onRecommend,
+    comments = null,
 }: {
     studyId: string;
     deepsId: string;
@@ -224,9 +245,56 @@ export function MembersCard({
     mine: MyAnswerItem | null;
     onRetry: () => void;
     onRecommend: (next: RecommendResult) => void;
+    /** #180 댓글(새 백엔드). null이면 지금 화면 그대로 */
+    comments?: MembersComments | null;
 }) {
     const headingId = useId();
+    const headingRef = useRef<HTMLHeadingElement>(null);
     const { items, failed } = list;
+    // #180 화면 읽기 알림 줄: 같은 글도 다시 읽히게 바꿀 때마다 새 노드로 넣는다.
+    const [notice, setNotice] = useState({ text: '', seq: 0 });
+    const announce = useCallback(
+        (text: string) => setNotice((prev) => ({ text, seq: prev.seq + 1 })),
+        [],
+    );
+    const commentsState = comments?.state ?? null;
+    const actions: CommentsActions | null = comments
+        ? {
+              base: comments.base,
+              me: comments.me,
+              onAdded: comments.onAdded,
+              onDeleted: comments.onDeleted,
+              reload: comments.reload,
+              announce,
+          }
+        : null;
+
+    const retryComments = async () => {
+        if (!comments) return;
+        if (await comments.onRetry()) headingRef.current?.focus();
+    };
+
+    /** 답변 하나의 댓글 자리 */
+    const commentArea = (
+        answerId: string | undefined,
+        label: string,
+        commentCount: number | undefined,
+    ) => {
+        if (!actions || !commentsState || !answerId) return null;
+        if (commentsState.status === 'loading')
+            return <CommentsSkeleton hasComments={(commentCount ?? 0) > 0} />;
+        if (commentsState.status === 'failed') return null;
+        return (
+            <AnswerComments
+                answerId={answerId}
+                label={label}
+                comments={commentsState.items.filter(
+                    (c) => c.answerId === answerId,
+                )}
+                actions={actions}
+            />
+        );
+    };
     const mineCount =
         mine && Number.isFinite(mine.recommendCount)
             ? mine.recommendCount
@@ -268,6 +336,11 @@ export function MembersCard({
                             )}
                         </div>
                         <MemberAnswerBody quiz={quiz} answer={mine} />
+                        {commentArea(
+                            mine.answerId,
+                            '내 답변에 댓글',
+                            mine.commentCount,
+                        )}
                     </li>
                 )}
                 {items.map((answer) => {
@@ -302,6 +375,11 @@ export function MembersCard({
                                 ox: picked.ox,
                             }}
                         />
+                        {commentArea(
+                            answer.answerId,
+                            `${answer.author.nickname} 답변에 댓글`,
+                            answer.commentCount,
+                        )}
                     </li>
                     );
                 })}
@@ -317,15 +395,41 @@ export function MembersCard({
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2
                     id={headingId}
-                    className="text-lg font-black text-foreground-body"
+                    ref={headingRef}
+                    tabIndex={comments ? -1 : undefined}
+                    className="text-lg font-black text-foreground-body outline-none"
                 >
-                    멤버 답변
+                    {comments ? '멤버 답변과 댓글' : '멤버 답변'}
                 </h2>
                 <p className="text-xs text-foreground-subtle">
-                    답변별 추천을 확인하세요.
+                    {comments
+                        ? '답변별 추천과 토론을 확인하세요.'
+                        : '답변별 추천을 확인하세요.'}
                 </p>
             </div>
-            <div className="mt-4">{body}</div>
+            {comments && (
+                <>
+                    <p role="status" className="sr-only">
+                        {commentsState?.status === 'loading'
+                            ? COMMENTS_LOADING
+                            : ''}
+                    </p>
+                    <p aria-live="polite" className="sr-only">
+                        <span key={notice.seq}>{notice.text}</span>
+                    </p>
+                </>
+            )}
+            <div className="mt-4">
+                {commentsState?.status === 'failed' &&
+                    items !== null &&
+                    !failed && (
+                        <CommentsLoadFailed
+                            retrying={commentsState.retrying}
+                            onRetry={() => void retryComments()}
+                        />
+                    )}
+                {body}
+            </div>
         </section>
     );
 }

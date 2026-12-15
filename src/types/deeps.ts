@@ -74,4 +74,8 @@ export interface DeepsItemResponse {
     type?: DeepsType;
     /** #170 내 결과. 공개 전·미제출·내가 낸 문제면 null */
     myResult?: AnswerResult | null;
+    /** #180 모든 답변이 받은 추천 합(옛 백엔드면 없다) */
+    recommendCount?: number;
+    /** #180 모든 답변의 지우지 않은 댓글·답글 합(옛 백엔드면 없다) */
+    commentCount?: number;
 }
