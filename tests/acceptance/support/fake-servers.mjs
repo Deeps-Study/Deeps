@@ -43,6 +43,14 @@ import {
     listBody as commentListBody,
 } from './comment-shape.mjs';
 import { MY_ANSWERS_MSG, MY_ANSWERS_RE, myAnswersPage, parseQuery as parseMyAnswersQuery } from './my-answers-shape.mjs';
+import {
+    LEARNING_DEEPS_RE,
+    LEARNING_MSG,
+    LEARNING_PATH,
+    isNestUuid,
+    learningPage,
+    parseQuery as parseLearningQuery,
+} from './my-learning-shape.mjs';
 import { randomUUID } from 'node:crypto';
 
 const backendUrl = assertLoopback('BACKEND_URL');
@@ -158,6 +166,14 @@ const initialState = () => ({
     myAnswersList: false,
     // { [studyId]: 응답 항목[] } (순서 무관)
     myAnswers: {},
+    // 이슈 #188(3-8) 내 학습: 내가 답한 문제·낸 문제 목록과 문제 하나(deeps-server#60). 모양은 support/my-learning-shape.mjs.
+    // 켜면 GET /users/me/learning(kind·limit·cursor 확인, 정렬·커서)과 GET /users/me/learning/deeps/:id(UUID 확인, 없으면 404)를 흉내 낸다.
+    // 끄면(기본) 그 API가 없는 옛 백엔드처럼 Nest 기본 404. errors·delays가 있으면 그쪽이 먼저다(경로 키는 쿼리 없이).
+    myLearning: false,
+    // { answered: 항목[], created: 항목[] } (순서 무관)
+    learning: { answered: [], created: [] },
+    // { [deepsId]: 문제 하나 응답 }
+    learningDeeps: {},
 });
 let state = initialState();
 
@@ -615,6 +631,22 @@ function myAnswersRoute(studyId, call, res) {
     return send(res, 200, myAnswersPage(items, query.cursor, query.limit));
 }
 
+// ─── #188 내 학습(my-learning-shape.mjs) ──────────────────────────
+function learningRoute(call, res) {
+    if (!state.myLearning) return send(res, 404, { statusCode: 404, message: `Cannot GET ${call.path}`, error: 'Not Found' });
+    if (call.path === LEARNING_PATH) {
+        const query = parseLearningQuery(call.search);
+        if (query.error) return sendError(res, nest(400, query.error));
+        const items = Array.isArray(state.learning?.[query.kind]) ? state.learning[query.kind] : [];
+        return send(res, 200, learningPage(items, query.cursor, query.limit));
+    }
+    const deepsId = call.path.match(LEARNING_DEEPS_RE)[1];
+    if (!isNestUuid(deepsId)) return sendError(res, nest(400, LEARNING_MSG.uuid));
+    const detail = state.learningDeeps?.[deepsId];
+    if (!detail) return sendError(res, nest(404, LEARNING_MSG.notFound));
+    return send(res, 200, detail);
+}
+
 /** #176: 코인 흉내가 켜져 있으면 보상을 주고 { coinReward }를, 아니면 {}를 돌려준다 */
 function coinRewardFor(kind) {
     if (!state.coins) return {};
@@ -891,6 +923,7 @@ async function business(call, res) {
     if (state.lateHints && !(mutation in state.mutations) && lateRoute(call, res)) return;
     const mine = call.method === 'GET' ? call.path.match(MY_ANSWERS_RE) : null;
     if (mine) return myAnswersRoute(mine[1], call, res);
+    if (call.method === 'GET' && (call.path === LEARNING_PATH || LEARNING_DEEPS_RE.test(call.path))) return learningRoute(call, res);
     if (state.answerComments && !(mutation in state.mutations) && (await commentsRoute(call, res))) return;
     if (state.answersBackend && !(mutation in state.mutations) && (await answersRoute(call, res))) return;
     // #176 퀘스트·코인 내역(coin-shape.mjs)

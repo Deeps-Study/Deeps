@@ -418,12 +418,26 @@ test.describe('4. 카드 배치와 내용', () => {
     });
 
     // #168: 학습 리포트는 범위 안이 됐다. 기본 가짜 리포트는 대상 0개라 배너가 없다(home-finish.spec.ts 11절).
+    // #188(3-8): 사이드바·서랍 메뉴에 "내 학습"이 생겼다. 홈 본문(주 메뉴 밖)에는 여전히 자리표시가 없다.
     test('범위 밖 기능(코인·퀘스트·현상금·탐색·내 학습·둘러보기)의 자리표시가 없고, 리포트 대상 0개면 학습 리포트도 없다', async ({ page }) => {
         await openHome(page);
         const text = await page.locator('body').innerText();
-        for (const word of ['코인', '퀘스트', '현상금', '탐색', '내 학습', '학습 리포트', '둘러보기', '배지']) {
+        for (const word of ['코인', '퀘스트', '현상금', '탐색', '학습 리포트', '둘러보기', '배지']) {
             expect(text, word).not.toContain(word);
         }
+        // "내 학습"은 메뉴("홈"이 든 nav) 밖에서만 본다
+        const outsideMenu = await page.evaluate(() => {
+            const navs = Array.from(document.querySelectorAll('nav')).filter((n) =>
+                Array.from(n.querySelectorAll('a')).some((a) => (a.textContent ?? '').trim() === '홈' || a.getAttribute('aria-label') === '홈'),
+            ) as HTMLElement[];
+            const saved = navs.map((n) => n.style.display);
+            navs.forEach((n) => (n.style.display = 'none'));
+            const t = document.body.innerText;
+            navs.forEach((n, i) => (n.style.display = saved[i]));
+            return { t, navs: navs.length };
+        });
+        expect(outsideMenu.navs, '주 메뉴를 찾음(검사 전제)').toBeGreaterThan(0);
+        expect(outsideMenu.t, '메뉴 밖 "내 학습"').not.toContain('내 학습');
     });
 });
 
