@@ -648,6 +648,23 @@ test.describe('3. 마감 후 선택 모달·2코인 고르고 제출 전에는 �
         expect(await page.evaluate(() => (window as unknown as { __qaMark?: number }).__qaMark), '새로고침 없음').toBe(1);
         expect((await backendCalls('GET', LIST_PATH)).length).toBeGreaterThanOrEqual(1);
     });
+
+    // 회귀(QA 반려 R1): 다른 답변이 없으면 내 답변의 commentCount만으로 댓글 영역을 켜야 한다
+    test('다른 답변이 없는 문제를 2코인으로 풀어 혼자 제출해도 새로고침 없이 "멤버 답변과 댓글"·내 답변 입력칸', async ({ page }) => {
+        await open(page, { viewer: 'none', q: quiz({ type: 'OX' }), answers: [] });
+        const late = page.getByRole('dialog', { name: LATE_TITLE, exact: true });
+        await expect(late).toBeVisible({ timeout: 10_000 });
+        const solve = button(late, SOLVE);
+        await waitHydrated(solve);
+        await solve.click();
+        await expect(heading(page, WRITE_HEADING)).toBeVisible({ timeout: 10_000 });
+        await page.evaluate(() => ((window as unknown as { __qaMark: number }).__qaMark = 1));
+        await page.getByRole('button', { name: 'O', exact: true }).or(page.getByRole('radio', { name: 'O', exact: true })).click();
+        await page.getByRole('button', { name: ANSWER_SUBMIT, exact: true }).click();
+        await expect(heading(page, HEADING_NEW)).toBeVisible({ timeout: 15_000 });
+        await expect(textbox(page, boxName('mine'))).toBeVisible({ timeout: 10_000 });
+        expect(await page.evaluate(() => (window as unknown as { __qaMark?: number }).__qaMark), '새로고침 없음').toBe(1);
+    });
 });
 
 test.describe('4. 마감 전에 연 화면이 공개 시점을 지나면 멤버 답변과 함께 댓글도 읽는다', () => {
@@ -664,6 +681,22 @@ test.describe('4. 마감 전에 연 화면이 공개 시점을 지나면 멤버 
         await expect(heading(page, HEADING_NEW)).toBeVisible({ timeout: 30_000 });
         await expect(card(page).getByText('가짜 공개 시점 뒤 댓글', { exact: true })).toBeVisible({ timeout: 15_000 });
         await expect(textbox(card(page), boxName(A))).toBeVisible();
+        expect(await page.evaluate(() => (window as unknown as { __qaMark?: number }).__qaMark), '새로고침 없음').toBe(1);
+    });
+
+    // 회귀(QA 반려 R2): 마감 전에 혼자 제출하고 연 채 공개 시점을 넘긴다
+    test('다른 답변 없이 마감 전에 혼자 제출하고 연 채 공개 시점을 넘기면 새로고침 없이 "멤버 답변과 댓글"·내 답변 입력칸', async ({ page }) => {
+        test.setTimeout(60_000);
+        await open(page, { viewer: 'none', q: quiz({ type: 'OX', expiresIn: 10 * SEC }), answers: [] });
+        const submit = page.getByRole('button', { name: ANSWER_SUBMIT, exact: true });
+        await waitHydrated(submit);
+        await page.evaluate(() => ((window as unknown as { __qaMark: number }).__qaMark = 1));
+        await page.getByRole('button', { name: 'O', exact: true }).or(page.getByRole('radio', { name: 'O', exact: true })).click();
+        await submit.click();
+        await expect.poll(async () => (await backendCalls('POST', `/studies/${S}/deeps/${Q}/answers`)).length, '마감 전 제출').toBe(1);
+        await expect(anyCommentBox(page), '공개 전에는 댓글 없음').toHaveCount(0);
+        await expect(heading(page, HEADING_NEW)).toBeVisible({ timeout: 30_000 });
+        await expect(textbox(page, boxName('mine'))).toBeVisible({ timeout: 10_000 });
         expect(await page.evaluate(() => (window as unknown as { __qaMark?: number }).__qaMark), '새로고침 없음').toBe(1);
     });
 });
