@@ -86,6 +86,14 @@ const matrix: Row[] = [
     // 이슈 #178(3-5) 마감 후 선택·힌트 구매. BFF 경로는 백엔드(deeps-server#52)와 같은 꼴로 본다.
     { route: `POST ${D}/late-choice`, backend: 'POST /studies/s1/deeps/d1/late-choice', body: { choice: 'SOLVE' } },
     { route: `POST ${D}/hints/[hintId]/open`, backend: 'POST /studies/s1/deeps/d1/hints/h1/open' },
+    // 이슈 #180(3-6) 답변 댓글 목록·작성·삭제. BFF 경로는 이슈 완료 조건 27(백엔드 deeps-server#54와 같은 꼴).
+    { route: `GET ${D}/comments`, backend: 'GET /studies/s1/deeps/d1/comments' },
+    {
+        route: `POST ${D}/answers/[answerId]/comments`,
+        backend: 'POST /studies/s1/deeps/d1/answers/a1/comments',
+        body: { content: 'c' },
+    },
+    { route: `DELETE ${D}/comments/[commentId]`, backend: 'DELETE /studies/s1/deeps/d1/comments/c1' },
     { route: 'GET /api/users/me', backend: 'GET /users/me' },
     // 이슈 #158 7단계: 학습 잔디(최근 12주 활동 수)
     { route: 'GET /api/users/me/activity', backend: 'GET /users/me/activity' },
@@ -124,6 +132,7 @@ function call(request: APIRequestContext, row: Row, refreshToken?: string) {
         .replace('[deepsId]', 'd1')
         .replace('[answerId]', 'a1')
         .replace('[hintId]', 'h1')
+        .replace('[commentId]', 'c1')
         .replace('[userId]', 'u2');
     return request.fetch(url, {
         method,

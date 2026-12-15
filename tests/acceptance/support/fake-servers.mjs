@@ -32,6 +32,18 @@ import {
     legacyHint,
     updateHints,
 } from './late-hint-shape.mjs';
+import {
+    COMMENT_CREATE_RE,
+    COMMENT_DELETE_RE,
+    COMMENT_LIST_RE,
+    COMMENT_MSG,
+    answerCommentCount,
+    checkCreateBody,
+    commentView,
+    listBody as commentListBody,
+    listCounts,
+} from './comment-shape.mjs';
+import { randomUUID } from 'node:crypto';
 
 const backendUrl = assertLoopback('BACKEND_URL');
 const redisUrl = assertLoopback('UPSTASH_REDIS_REST_URL');
@@ -124,6 +136,15 @@ const initialState = () => ({
     lateChoices: {},
     // 켜면 선택·구매 응답에서 balance를 뺀다(조건 31: 잔액이 없으면 내 정보를 다시 읽음)
     lateOmitBalance: false,
+    // 이슈 #180(3-6) 답변 댓글·답글(deeps-server#54). 모양은 support/comment-shape.mjs 한 곳에 있다.
+    // 켜면: 멤버 답변·내 답변 항목에 commentCount, 문제 목록 항목에 recommendCount·commentCount(항목에 이미 있으면 그 값),
+    // 댓글 목록(GET …/comments)·작성(POST …/answers/:answerId/comments)·삭제(DELETE …/comments/:commentId)를 백엔드 규칙대로 흉내 낸다.
+    // 끄면(기본) 수치 필드가 없는 옛 백엔드(조건 26). 댓글 경로는 따로 흉내 내지 않는다(기본 응답).
+    answerComments: false,
+    // { [deepsId]: [{ id, answerId, authorId, author, parentId, content, deletedAt, createdAt }] }
+    comments: {},
+    // { [deepsId]: 출제자 userId }. 없으면 상세 isCreatedByMe면 나, 아니면 null
+    deepsCreatorIds: {},
 });
 let state = initialState();
 
@@ -466,6 +487,103 @@ function lateRoute(call, res) {
     return true;
 }
 
+// ─── #180 답변 댓글(comment-shape.mjs) ──────────────────────────
+const commentsOf = (deepsId) => (Array.isArray(state.comments?.[deepsId]) ? state.comments[deepsId] : []);
+const commentCountField = (deepsId, answer, revealed) =>
+    state.answerComments ? { commentCount: answerCommentCount(commentsOf(deepsId), answer.answerId, revealed) } : {};
+function creatorIdOf(deepsId, detail) {
+    if (state.deepsCreatorIds && deepsId in state.deepsCreatorIds) return state.deepsCreatorIds[deepsId];
+    return detail.isCreatedByMe ? me() : null;
+}
+
+/** GET …/comments, POST …/answers/:answerId/comments, DELETE …/comments/:commentId. 맡으면 true */
+async function commentsRoute(call, res) {
+    const listM = call.method === 'GET' ? call.path.match(COMMENT_LIST_RE) : null;
+    const createM = call.method === 'POST' ? call.path.match(COMMENT_CREATE_RE) : null;
+    const deleteM = call.method === 'DELETE' ? call.path.match(COMMENT_DELETE_RE) : null;
+    if (!listM && !createM && !deleteM) return false;
+    const fail = (status, message) => {
+        sendError(res, nest(status, message));
+        return true;
+    };
+    // DTO 검사가 먼저다(ValidationPipe)
+    if (createM) {
+        const invalid = checkCreateBody(call.body);
+        if (invalid) return fail(400, invalid);
+    }
+    const [, studyId, deepsId] = listM ?? createM ?? deleteM;
+    const detail = state.responses[`/studies/${studyId}/deeps/${deepsId}`];
+    if (!detail || typeof detail !== 'object') return fail(404, COMMENT_MSG.noDeeps);
+    const userId = me();
+    const isCreator = Boolean(detail.isCreatedByMe);
+    const revealed = () => Date.now() >= revealAt(detail.expiredAt);
+    const allowed = () =>
+        lateEntitled({ isCreator, answered: answersOf(deepsId).some((a) => a.authorId === userId), choice: choiceOf(deepsId) });
+    const creatorId = creatorIdOf(deepsId, detail);
+
+    if (listM) {
+        // 30초보다 많이 남았으면 바로 403, 이내면 공개 시점까지 기다린다(waitUntilRevealed)
+        if (revealAt(detail.expiredAt) - Date.now() > REVEAL_WAIT_MS) return fail(403, COMMENT_MSG.readBeforeReveal);
+        await waitIfClose(detail.expiredAt);
+        if (!allowed()) return fail(403, COMMENT_MSG.needChoice);
+        send(res, 200, commentListBody(commentsOf(deepsId), creatorId, userId));
+        return true;
+    }
+
+    if (createM) {
+        const answerId = createM[3];
+        if (!answersOf(deepsId).some((a) => a.answerId === answerId)) return fail(404, COMMENT_MSG.answerNotFound);
+        const content = call.body.content.trim();
+        if (!revealed()) return fail(403, COMMENT_MSG.writeBeforeReveal);
+        if (!allowed()) return fail(403, COMMENT_MSG.needChoice);
+        const parentId = call.body.parentId ?? null;
+        if (parentId !== null) {
+            const parent = commentsOf(deepsId).find((c) => c.id === parentId);
+            if (!parent || parent.answerId !== answerId || parent.deletedAt) return fail(404, COMMENT_MSG.parentNotFound);
+            if (parent.parentId !== null) return fail(400, COMMENT_MSG.replyToReply);
+        }
+        const row = {
+            id: randomUUID(),
+            answerId,
+            authorId: userId,
+            author: { nickname: state.user?.nickname ?? 'tester', image: state.user?.image ?? '' },
+            parentId,
+            content,
+            deletedAt: null,
+            createdAt: new Date().toISOString(),
+        };
+        state.comments = { ...state.comments, [deepsId]: [...commentsOf(deepsId), row] };
+        send(res, 201, commentView(row, creatorId, userId));
+        return true;
+    }
+
+    const commentId = deleteM[3];
+    if (!revealed()) return fail(403, COMMENT_MSG.writeBeforeReveal);
+    if (!allowed()) return fail(403, COMMENT_MSG.needChoice);
+    const target = commentsOf(deepsId).find((c) => c.id === commentId);
+    if (!target) return fail(404, COMMENT_MSG.commentNotFound);
+    if (target.authorId !== userId) return fail(403, COMMENT_MSG.notMine);
+    if (!target.deletedAt) {
+        const deletedAt = new Date().toISOString();
+        state.comments = {
+            ...state.comments,
+            [deepsId]: commentsOf(deepsId).map((c) => (c.id === commentId ? { ...c, deletedAt, content: '' } : c)),
+        };
+    }
+    sendEmpty(res, 204);
+    return true;
+}
+
+/** #180: 문제 목록 항목에 추천·댓글 수(항목에 이미 있으면 그 값) */
+function withListCounts(path, body) {
+    if (!state.answerComments || !Array.isArray(body) || !/^\/studies\/[^/]+\/deeps$/.test(path)) return body;
+    return body.map((item) =>
+        item && typeof item === 'object'
+            ? { ...listCounts(answersOf(item.id), commentsOf(item.id)), ...item }
+            : item,
+    );
+}
+
 /** #176: 코인 흉내가 켜져 있으면 보상을 주고 { coinReward }를, 아니면 {}를 돌려준다 */
 function coinRewardFor(kind) {
     if (!state.coins) return {};
@@ -550,6 +668,7 @@ async function answersRoute(call, res) {
                     recommended: (a.likedBy ?? []).includes(userId),
                     ...(state.quizTypes ? memberAnswerFields(raw, a, revealed(), Boolean(detail.isCreatedByMe)) : {}),
                     ...lateSolvedField(deepsId, a),
+                    ...commentCountField(deepsId, a, revealed()),
                 }));
             send(res, 200, others);
             return true;
@@ -609,6 +728,7 @@ async function answersRoute(call, res) {
             if (state.myRecommendCount) body.recommendCount = (mine.likedBy ?? []).length;
             if (state.quizTypes) Object.assign(body, myAnswerFields(raw, mine, revealed()));
             Object.assign(body, lateSolvedField(deepsId, mine));
+            Object.assign(body, commentCountField(deepsId, mine, revealed()));
             send(res, 200, body);
             return true;
         }
@@ -734,6 +854,7 @@ async function business(call, res) {
     const error = state.errors[mutation];
     if (error) return send(res, error.status, error.body ?? {});
     if (state.lateHints && !(mutation in state.mutations) && lateRoute(call, res)) return;
+    if (state.answerComments && !(mutation in state.mutations) && (await commentsRoute(call, res))) return;
     if (state.answersBackend && !(mutation in state.mutations) && (await answersRoute(call, res))) return;
     // #176 퀘스트·코인 내역(coin-shape.mjs)
     if (call.method === 'GET' && (call.path === COIN_PATHS.quests || call.path === COIN_PATHS.transactions)) {
@@ -744,7 +865,7 @@ async function business(call, res) {
         return send(res, 200, transactionsPage(state.coinTransactions, q.get('cursor') || null, limit));
     }
     if (call.method === 'GET' && call.path in state.responses) {
-        return send(res, 200, state.responses[call.path]);
+        return send(res, 200, withListCounts(call.path, state.responses[call.path]));
     }
     const host = call.path.match(/^\/studies\/([^/]+)\/host$/);
     if (call.method === 'PATCH' && host && !(mutation in state.mutations)) {
