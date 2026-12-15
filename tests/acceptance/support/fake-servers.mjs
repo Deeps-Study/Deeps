@@ -42,6 +42,7 @@ import {
     commentView,
     listBody as commentListBody,
 } from './comment-shape.mjs';
+import { MY_ANSWERS_MSG, MY_ANSWERS_RE, myAnswersPage, parseQuery as parseMyAnswersQuery } from './my-answers-shape.mjs';
 import { randomUUID } from 'node:crypto';
 
 const backendUrl = assertLoopback('BACKEND_URL');
@@ -151,6 +152,12 @@ const initialState = () => ({
     // 끄면(기본) 두 목록은 확인 없이 응답한다(#56 전 옛 백엔드). 참여(POST /studies/:id/members)는 nonMember를 지운다.
     studyReadAuth: false,
     studyAccess: {},
+    // 이슈 #183(3-7) 스터디 풀이 탭: 내가 이 스터디에 낸 답변 목록(deeps-server#57). 모양은 support/my-answers-shape.mjs.
+    // 켜면 GET /studies/:id/answers/me를 쿼리 확인·멤버 확인(studyAccess)·정렬·커서대로 흉내 낸다.
+    // 끄면(기본) 그 API가 없는 옛 백엔드처럼 Nest 기본 404. errors·delays가 있으면 그쪽이 먼저다(경로 키는 쿼리 없이).
+    myAnswersList: false,
+    // { [studyId]: 응답 항목[] } (순서 무관)
+    myAnswers: {},
 });
 let state = initialState();
 
@@ -595,6 +602,19 @@ async function commentsRoute(call, res) {
     return true;
 }
 
+// ─── #183 스터디 내 답변 목록(my-answers-shape.mjs) ───────────────
+function myAnswersRoute(studyId, call, res) {
+    if (!state.myAnswersList) return send(res, 404, { statusCode: 404, message: `Cannot GET ${call.path}`, error: 'Not Found' });
+    // 쿼리 확인(parseMyAnswersQuery)이 멤버 확인보다 먼저다(백엔드 listMyStudyAnswers 순서)
+    const query = parseMyAnswersQuery(call.search);
+    if (query.error) return sendError(res, nest(400, query.error));
+    const access = state.studyAccess?.[studyId];
+    if (access === 'missing' || access === 'archived') return sendError(res, nest(404, MY_ANSWERS_MSG.noStudy));
+    if (access === 'nonMember') return sendError(res, nest(403, MY_ANSWERS_MSG.notMember));
+    const items = Array.isArray(state.myAnswers?.[studyId]) ? state.myAnswers[studyId] : [];
+    return send(res, 200, myAnswersPage(items, query.cursor, query.limit));
+}
+
 /** #176: 코인 흉내가 켜져 있으면 보상을 주고 { coinReward }를, 아니면 {}를 돌려준다 */
 function coinRewardFor(kind) {
     if (!state.coins) return {};
@@ -869,6 +889,8 @@ async function business(call, res) {
     const join = call.path.match(/^\/studies\/([^/]+)\/members$/);
     if (call.method === 'POST' && join && state.studyAccess?.[join[1]] === 'nonMember') delete state.studyAccess[join[1]];
     if (state.lateHints && !(mutation in state.mutations) && lateRoute(call, res)) return;
+    const mine = call.method === 'GET' ? call.path.match(MY_ANSWERS_RE) : null;
+    if (mine) return myAnswersRoute(mine[1], call, res);
     if (state.answerComments && !(mutation in state.mutations) && (await commentsRoute(call, res))) return;
     if (state.answersBackend && !(mutation in state.mutations) && (await answersRoute(call, res))) return;
     // #176 퀘스트·코인 내역(coin-shape.mjs)

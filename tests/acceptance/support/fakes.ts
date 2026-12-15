@@ -129,6 +129,29 @@ export interface FakeState {
     studyReadAuth: boolean;
     /** #182 스터디 id -> 거절 사유. 없으면 멤버. missing·archived는 404, nonMember는 403(백엔드 assertStudyMember 문구) */
     studyAccess: Record<string, 'nonMember' | 'missing' | 'archived'>;
+    /**
+     * #183(deeps-server#57): 켜면 GET /studies/:id/answers/me(내가 이 스터디에 낸 답변 목록)를 흉내 낸다.
+     * 끄면(기본) 그 API가 없는 옛 백엔드처럼 404. 모양은 support/my-answers-shape.mjs.
+     */
+    myAnswersList: boolean;
+    /** #183 스터디 id -> 응답 항목(순서 무관, 정렬·커서는 가짜가 한다) */
+    myAnswers: Record<string, FakeMyAnswer[]>;
+}
+
+/** #183 내 답변 목록 응답 항목. 옛 응답 흉내로 type·result를 뺄 수 있다 */
+export interface FakeMyAnswer {
+    /** UUID(커서 검사) */
+    answerId: string;
+    deepsId: string;
+    title: string;
+    type?: 'SUBJECTIVE' | 'CODE' | 'MULTIPLE_CHOICE' | 'OX' | null;
+    submittedAt: string | null;
+    revealed: boolean;
+    result?: 'CORRECT' | 'INCORRECT' | 'PENDING' | null;
+    recommendCount: number;
+    commentCount: number;
+    content: string;
+    lateSolved: boolean;
 }
 
 export interface FakeComment {

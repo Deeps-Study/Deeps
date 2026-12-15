@@ -841,7 +841,7 @@ test.describe('17. 없애는 것은 자리표시도 없다(개요·문제 탭, �
                 expect(text, word).not.toContain(word);
             }
             expect(text).not.toMatch(/코인|퀘스트|현상금/);
-            await expect(tab(page, '풀이'), '풀이 탭 없음').toHaveCount(0);
+            // #183(3-7)부터 풀이 탭이 있다(study-solutions.spec.ts 1절). 여기서는 더 보지 않는다.
             await expect(page.getByRole('button', { name: /프로필 보기/ })).toHaveCount(0);
         });
     }
