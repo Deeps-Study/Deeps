@@ -577,6 +577,44 @@ function QuizDetail({
         (answers.items.some((a) => Number.isFinite(a.commentCount)) ||
             (my.status === 'ready' && Number.isFinite(my.commentCount)));
 
+    // 이 화면에서 새로 제출한 답변은 commentCount를 모른다(제출 응답에 없음). 다른 답변이 없어 목록으로도
+    // 판단할 수 없으면 공개 뒤 내 답변을 한 번만 다시 읽어 판단한다. 옛 백엔드면 그대로 없어서 지금 화면 그대로.
+    const myCountCheckedRef = useRef(false);
+    const myCountUnknown =
+        !isCreator &&
+        expired &&
+        revealAllowed &&
+        answers.items !== null &&
+        answers.items.length === 0 &&
+        !answers.failed &&
+        my.status === 'ready' &&
+        my.commentCount === undefined;
+    useEffect(() => {
+        if (!myCountUnknown || myCountCheckedRef.current) return;
+        myCountCheckedRef.current = true;
+        const load = async () => {
+            try {
+                const res = await fetch(`${base}/answers/me`);
+                if (res.status === 401) {
+                    triggerSessionExpired();
+                    return;
+                }
+                if (!res.ok || !aliveRef.current) return;
+                const data: MyAnswerModel = await res.json();
+                const count = data.commentCount;
+                if (!aliveRef.current || !Number.isFinite(count)) return;
+                setMy((prev) =>
+                    prev.status === 'ready' && prev.commentCount === undefined
+                        ? { ...prev, commentCount: count }
+                        : prev,
+                );
+            } catch {
+                // 읽지 못하면 댓글 영역 없이 둔다.
+            }
+        };
+        void load();
+    }, [myCountUnknown, base]);
+
     /** 댓글 목록 읽기. 'retry'면 못 읽음 줄을 남긴 채 버튼만 "불러오는 중…", 'quiet'면 못 읽어도 지금 목록을 둔다 */
     const loadComments = useCallback(
         async (
