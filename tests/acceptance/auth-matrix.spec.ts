@@ -259,6 +259,54 @@ for (const row of matrix) {
     });
 }
 
+// 이슈 #182 완료 조건 4(백엔드 deeps-server#56): 문제 목록·멤버 목록 읽기의 공용 멤버 확인.
+// 위 표의 "백엔드 403·404를 그대로 전달"(forcedStatus)에 더해, 백엔드 assertStudyMember와 같은 문구·경우로
+// 상태가 그대로 오고 목록이 섞여 오지 않는지, 멤버에게는 응답이 그대로인지 본다.
+test.describe('#182 스터디 읽기 멤버 확인: 문제 목록·멤버 목록 BFF', () => {
+    const LISTS = {
+        deeps: [{ id: 'd1', title: 'fake 문제', creator: { nickname: 'fake', profileImageUrl: '' }, isSubmitted: false }],
+        members: [{ id: 'u1', nickname: 'fake', profileImageUrl: '', isHost: true, totalLikesReceived: 3, activityLogs: [] }],
+    };
+    const fakes = (access?: 'nonMember' | 'missing' | 'archived') => ({
+        ...validSession,
+        studyReadAuth: true,
+        studyAccess: (access ? { s1: access } : {}) as Record<string, 'nonMember' | 'missing' | 'archived'>,
+        responses: { '/studies/s1/deeps': LISTS.deeps, '/studies/s1/members': LISTS.members },
+    });
+
+    for (const list of ['deeps', 'members'] as const) {
+        for (const [access, status] of [
+            ['nonMember', 403],
+            ['missing', 404],
+            ['archived', 404],
+        ] as const) {
+            test(`GET /api/studies/[studyId]/${list}: ${access} → ${status}, 목록 없음`, async ({ request }) => {
+                await resetFakes(fakes(access));
+                const res = await request.get(`/api/studies/s1/${list}`, {
+                    maxRedirects: 0,
+                    headers: { Cookie: 'refresh_token=refresh-valid' },
+                });
+                expect(res.status()).toBe(status);
+                expect(await res.text()).not.toContain('fake 문제');
+                expect(await res.text()).not.toContain('totalLikesReceived');
+                expect(businessCalls(await readFakes()).map((c) => `${c.method} ${c.path}`)).toEqual([
+                    `GET /studies/s1/${list}`,
+                ]);
+            });
+        }
+
+        test(`GET /api/studies/[studyId]/${list}: 멤버 → 200, 백엔드 응답 그대로`, async ({ request }) => {
+            await resetFakes(fakes());
+            const res = await request.get(`/api/studies/s1/${list}`, {
+                maxRedirects: 0,
+                headers: { Cookie: 'refresh_token=refresh-valid' },
+            });
+            expect(res.status()).toBe(200);
+            expect(await res.json()).toEqual(LISTS[list]);
+        });
+    }
+});
+
 test('로그아웃: 백엔드에 알리고 세션과 쿠키를 지운다', async ({ request }) => {
     await resetFakes(validSession);
     const res = await request.post('/api/auth/logout', {

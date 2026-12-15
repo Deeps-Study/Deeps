@@ -122,6 +122,13 @@ export interface FakeState {
     comments: Record<string, FakeComment[]>;
     /** #180 문제 id -> 출제자 id(byDeepsCreator 계산) */
     deepsCreatorIds: Record<string, string | null>;
+    /**
+     * #182(deeps-server#56): 켜면 문제 목록·멤버 목록 읽기도 studyAccess로 멤버 확인을 한다.
+     * 끄면(기본) 두 목록은 확인 없이 응답하는 옛 백엔드. 스터디 상세는 studyAccess가 있으면 언제나 확인한다.
+     */
+    studyReadAuth: boolean;
+    /** #182 스터디 id -> 거절 사유. 없으면 멤버. missing·archived는 404, nonMember는 403(백엔드 assertStudyMember 문구) */
+    studyAccess: Record<string, 'nonMember' | 'missing' | 'archived'>;
 }
 
 export interface FakeComment {
