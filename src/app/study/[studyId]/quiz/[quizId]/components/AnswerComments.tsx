@@ -228,6 +228,69 @@ function CommentBox({
     );
 }
 
+// ─── 댓글 목록(댓글·지운 자리·답글 묶음) ───────────────────────
+
+/**
+ * 댓글 목록. 문제 화면 댓글 영역과 풀이 탭 읽기 전용 펼침(#183)이 함께 쓴다(모양을 한곳에서 관리).
+ * actions·after가 없으면 읽기 전용이다(누를 것 없음). 댓글이 없으면 아무것도 그리지 않는다.
+ */
+export function CommentList({
+    comments,
+    label,
+    actions,
+    after,
+}: {
+    /** 답변 하나의 댓글·답글(오래된 순) */
+    comments: AnswerCommentModel[];
+    /** 목록 이름("댓글" / "내 답변 댓글") */
+    label: string;
+    /** 댓글 상자 글 아래 버튼 줄("답글"·"삭제"). null이면 줄이 없다 */
+    actions?: (comment: AnswerCommentModel, reply: boolean) => React.ReactNode;
+    /** 그 댓글의 답글 묶음 끝에 붙일 것(답글 입력칸). 있으면 답글이 없어도 묶음이 생긴다 */
+    after?: (comment: AnswerCommentModel) => React.ReactNode;
+}) {
+    const tops = comments.filter((c) => c.parentId === null);
+    if (tops.length === 0) return null;
+    const repliesOf = (id: string) => comments.filter((c) => c.parentId === id);
+    return (
+        <ul aria-label={label} className="space-y-2">
+            {tops.map((c) => {
+                const replies = repliesOf(c.id);
+                const extra = after?.(c) ?? null;
+                return (
+                    <li key={c.id}>
+                        {c.deleted ? (
+                            <p className="rounded-xl border border-dashed border-border bg-surface px-3 py-2.5 text-xs leading-5 text-foreground-muted">
+                                삭제된 댓글이에요.
+                            </p>
+                        ) : (
+                            <CommentBox comment={c}>
+                                {actions?.(c, false) ?? null}
+                            </CommentBox>
+                        )}
+                        {(replies.length > 0 || extra) && (
+                            <div className="mt-2 ml-2 space-y-2 border-l-2 border-border pl-3 sm:ml-3.5 sm:pl-4">
+                                {replies.length > 0 && (
+                                    <ul aria-label="답글" className="space-y-2">
+                                        {replies.map((r) => (
+                                            <li key={r.id}>
+                                                <CommentBox comment={r}>
+                                                    {actions?.(r, true) ?? null}
+                                                </CommentBox>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                {extra}
+                            </div>
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
+    );
+}
+
 // ─── 입력 ─────────────────────────────────────────────────────
 
 function CommentField({
@@ -507,8 +570,6 @@ export function AnswerComments({
     }, [replyId]);
 
     const url = `${base}/answers/${encodeURIComponent(answerId)}/comments`;
-    const tops = comments.filter((c) => c.parentId === null);
-    const repliesOf = (id: string) => comments.filter((c) => c.parentId === id);
     const toggleId = (id: string) => `${prefix}-reply-${id}`;
     const formId = `${prefix}-reply-form`;
 
@@ -648,56 +709,33 @@ export function AnswerComments({
 
     return (
         <div className="mt-3 space-y-2">
-            {tops.length > 0 && (
-                <ul aria-label="댓글" className="space-y-2">
-                    {tops.map((c) => {
-                        const replies = repliesOf(c.id);
-                        const open = replyId === c.id;
-                        return (
-                            <li key={c.id}>
-                                {c.deleted ? (
-                                    <p className="rounded-xl border border-dashed border-border bg-surface px-3 py-2.5 text-xs leading-5 text-foreground-muted">
-                                        삭제된 댓글이에요.
-                                    </p>
-                                ) : (
-                                    <CommentBox comment={c}>
-                                        <button
-                                            type="button"
-                                            id={toggleId(c.id)}
-                                            aria-label={`${c.author?.nickname ?? ''} 댓글에 답글`}
-                                            aria-expanded={open}
-                                            aria-controls={open ? formId : undefined}
-                                            onClick={() => toggleReply(c)}
-                                            className={textButtonClass}
-                                        >
-                                            답글
-                                        </button>
-                                        {c.isMine && deleteButton(c, false)}
-                                    </CommentBox>
-                                )}
-                                {(replies.length > 0 || open) && (
-                                    <div className="mt-2 ml-2 space-y-2 border-l-2 border-border pl-3 sm:ml-3.5 sm:pl-4">
-                                        {replies.length > 0 && (
-                                            <ul aria-label="답글" className="space-y-2">
-                                                {replies.map((r) => (
-                                                    <li key={r.id}>
-                                                        <CommentBox comment={r}>
-                                                            {r.isMine
-                                                                ? deleteButton(r, true)
-                                                                : null}
-                                                        </CommentBox>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        )}
-                                        {open && replyForm(c)}
-                                    </div>
-                                )}
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
+            <CommentList
+                comments={comments}
+                label="댓글"
+                actions={(c, reply) =>
+                    reply ? (
+                        c.isMine ? (
+                            deleteButton(c, true)
+                        ) : null
+                    ) : (
+                        <>
+                            <button
+                                type="button"
+                                id={toggleId(c.id)}
+                                aria-label={`${c.author?.nickname ?? ''} 댓글에 답글`}
+                                aria-expanded={replyId === c.id}
+                                aria-controls={replyId === c.id ? formId : undefined}
+                                onClick={() => toggleReply(c)}
+                                className={textButtonClass}
+                            >
+                                답글
+                            </button>
+                            {c.isMine && deleteButton(c, false)}
+                        </>
+                    )
+                }
+                after={(c) => (replyId === c.id ? replyForm(c) : null)}
+            />
             <div className="flex items-start gap-2">
                 <Avatar nickname={me.nickname} imageUrl={me.image} />
                 <div className="min-w-0 flex-1">
