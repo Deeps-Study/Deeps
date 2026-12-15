@@ -112,6 +112,30 @@ export interface FakeState {
     lateChoices: Record<string, Record<string, 'SOLVE' | 'VIEW_ANSWER'>>;
     /** #178 선택·구매 응답에서 balance를 뺀다 */
     lateOmitBalance: boolean;
+    /**
+     * #180: 켜면 답변 댓글·답글(deeps-server#54)을 흉내 낸다. 모양은 support/comment-shape.mjs.
+     * 멤버 답변·내 답변 commentCount, 문제 목록 recommendCount·commentCount(항목에 있으면 그 값), 댓글 목록·작성·삭제.
+     * 끄면(기본) 수치 필드가 없는 옛 백엔드.
+     */
+    answerComments: boolean;
+    /** #180 문제 id -> 댓글 행(지운 행 포함) */
+    comments: Record<string, FakeComment[]>;
+    /** #180 문제 id -> 출제자 id(byDeepsCreator 계산) */
+    deepsCreatorIds: Record<string, string | null>;
+}
+
+export interface FakeComment {
+    /** UUID */
+    id: string;
+    answerId: string;
+    authorId: string;
+    author: { nickname: string; image: string };
+    /** 답글이면 부모 댓글 id */
+    parentId: string | null;
+    content: string;
+    /** 지운 시각(지운 행은 content '') */
+    deletedAt: string | null;
+    createdAt: string;
 }
 
 export interface FakeHint {
