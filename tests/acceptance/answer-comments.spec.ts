@@ -1,10 +1,11 @@
-// 이슈 #180(개편 3차 3-6): 멤버 답변 댓글·답글(한 단계)·내 댓글 삭제, 지난 문제 행 추천/댓글 수 인수 테스트(구현 전에 완료 조건만 보고 씀)
+// 이슈 #180(개편 3차 3-6): 멤버 답변 댓글·답글(한 단계)·내 댓글 삭제 인수 테스트(구현 전에 완료 조건만 보고 씀).
+// PM 피드백 2026-12-15: 지난 문제 행 "추천 N · 댓글 N"과 목록 응답의 두 필드를 뺐고(23~25), 640px 미만 문제 목록 행을 2열로 바꾼다(설계 14절, 14-9 모두 A).
 //
 // 근거: 이슈 #180 완료 조건 1~32, docs/stage3-6-design.md, docs/decisions.md 2026-12-14(3-6 질문 1~4 팀장 결정 A: 640px 미만 댓글 글은
 // 아바타 아래까지, "답글"·"삭제"는 글 아래 한 줄, 지난 문제 메타 줄 전체 foreground-muted, "· 답변 작성자" 없음, 요청 중 입력칸 readOnly·버튼 aria-disabled),
 // 백엔드 API 모양 deeps-server#54(PR #55). 요청·응답 모양은 support/comment-shape.mjs 한 곳에 있다.
 //
-// 가짜 백엔드: answerComments를 켜면 멤버 답변·내 답변 commentCount, 문제 목록 recommendCount·commentCount, 댓글 목록·작성·삭제(공개 시점·열람 자격 규칙,
+// 가짜 백엔드: answerComments를 켜면 멤버 답변·내 답변 commentCount, 댓글 목록·작성·삭제(공개 시점·열람 자격 규칙,
 // 목록은 공개 30초 이내면 공개까지 대기). 끄면 옛 백엔드(조건 26). 시간: 앱 서버·가짜 백엔드·브라우저 모두 실제 시계, 공개 시점 = 마감 + 2초.
 // 실행 시간을 줄이려고 폭은 1280px을 기본으로 하고, 폭 조건(7·18·25·28)만 다른 폭을 본다. 마감이 지나는 시험은 4 하나다.
 // 조건 32(전체 검사·CI)는 이 파일 밖이다.
@@ -19,11 +20,13 @@
 // 6. 화면 읽기 알림은 Card 안 aria-live="polite" 요소의 글이다. "다시 읽힘"은 같은 글이라도 알릴 때마다 그 요소에 DOM 변화가 생기는 것이다.
 // 7. 회색 블록(11)은 aria-hidden 안에서 글 없이 배경색이 있고 폭 80px·높이 8px 이상인 가장 안쪽 요소다.
 // 8. 답글 들여쓰기(18)는 답글 상자 왼쪽 끝 − 그 댓글 상자 왼쪽 끝이다(약 22px·32px, ±4px). 세로줄은 그 사이의 실선 왼쪽 테두리다.
-// 9. 메타 줄바꿈(25)은 글자마다 Range 위치를 읽어 "출제자 닉네임"·"추천 N"·"댓글 N" 덩어리 글자가 각각 한 줄에 있는 것으로 본다.
-//    화면 읽기 글은 aria-hidden을 뺀(sr-only 포함) 글을 이어 붙여 공백을 줄이고 쉼표 앞 공백을 뺀 것이다.
+// 9. 메타(25)는 "출제자 {닉네임}" 한 줄(높이 20px 이하)이고, 화면 읽기 글은 aria-hidden을 뺀(sr-only 포함) 글을 이어 붙여 공백을 줄인 것이다.
 // 10. "버튼 줄 자체가 없다"(20)는 남의 답글 상자 안에 버튼이 없고, 상자 아래 끝이 글 아래 끝에서 20px 안인 것이다.
 // 11. 모달 [삭제]의 빨강은 배경색 R이 G·B보다 크고 140 이상인 것이다. 바깥 클릭은 화면 왼쪽 위(5,5) 클릭이다.
 // 12. 401은 세션을 지운 뒤 요청해 "로그인 세션이 만료되었어요" 글이 보이는 것으로 본다(3-5와 같음).
+// 13. 수치 표시 제거(23)는 응답에 옛 recommendCount·commentCount가 남아 있어도 행에 보이지 않는 것까지 본다(배포 순서가 섞여도 같은 화면).
+// 14. 좁은 화면 행(14절)의 위치는 행(링크) 왼쪽 위 기준이다. 640px 이상은 3244fba에서 잰 열 위치·세로 위치·높이(±1px)와 같아야 한다.
+//     글자 폭에 묶인 값(제목 폭 등)은 OS마다 달라 보지 않는다.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { BROWSER_URL } from './support/env';
@@ -1505,10 +1508,11 @@ test.describe('21·22. 삭제 요청', () => {
 });
 
 // ═════════════════════════════════════════════════════════════
-// 지난 문제 행 수치(23~25)
+// 지난 문제 행(23~25). PM 결정 2026-12-15: "추천 N · 댓글 N" 표시와 목록 응답의 두 필드를 뺐다. 메타 색 대비는 그대로.
 // ═════════════════════════════════════════════════════════════
 const ago = (min: number) => new Date(Date.now() - min * MIN).toISOString();
-function listItem(q: FakeQuiz, counts?: { rec: number; com: number }) {
+/** 문제 목록 항목. leftover는 응답에 옛 수치 필드가 남은 경우만 흉내 낸다(해석 13) */
+function listItem(q: FakeQuiz, leftover?: { rec: number; com: number }) {
     return {
         id: q.id,
         title: q.title,
@@ -1518,92 +1522,70 @@ function listItem(q: FakeQuiz, counts?: { rec: number; com: number }) {
         isSubmitted: q.isSubmitted,
         isCreator: q.isCreator,
         submittedCount: 1,
-        ...(counts ? { recommendCount: counts.rec, commentCount: counts.com } : {}),
+        ...quizTypeRaw({ type: 'SUBJECTIVE' }),
+        ...(leftover ? { recommendCount: leftover.rec, commentCount: leftover.com } : {}),
     };
 }
 const P1: FakeQuiz = { id: 'p-1', title: '가짜 지난 문제 일', creator: CREATOR.nickname, expiredAt: ago(1), isSubmitted: true, isCreator: false };
 const P2: FakeQuiz = { id: 'p-2', title: '가짜 지난 문제 이', creator: '가짜출제자둘', expiredAt: ago(2), isSubmitted: false, isCreator: false };
 const P3: FakeQuiz = { id: 'p-3', title: '가짜 지난 문제 삼', creator: ME.nickname, expiredAt: ago(3), isSubmitted: false, isCreator: true };
 const O1: FakeQuiz = { id: 'o-1', title: '가짜 진행 중 문제', creator: '가짜출제자셋', expiredAt: new Date(Date.now() + 2 * DAY).toISOString(), isSubmitted: false, isCreator: false };
-/** 메타 줄: "추천" 글에서 위로 "출제자"가 함께 든 첫 요소(진행 중은 "출제자 " 글) */
-const metaOf = (row: Locator, nickname: string, counts = true) => {
-    const who = row.getByText(new RegExp(`출제자\\s*${nickname}`)).first();
-    return counts ? who.locator('xpath=ancestor-or-self::*[contains(normalize-space(.), "추천")][1]') : who;
-};
+/** 메타 줄: "출제자 {닉네임}" 글 요소 */
+const metaOf = (row: Locator, nickname: string) => row.getByText(new RegExp(`출제자\\s*${nickname}`)).first();
+const COUNT_RE = /추천\s*\d|댓글\s*\d/;
 
-test.describe('23·24. 지난 문제 행 "출제자 … · 추천 N · 댓글 N", 진행 중 행은 수치 없음, 메타 색', () => {
-    test('제출함·미풀이(0)·내가 낸 문제, 응답 값 그대로, 아이콘 없음, 대비 4.5 이상', async ({ page }) => {
-        await openRows(page, [listItem(P1, { rec: 12, com: 4 }), listItem(P2, { rec: 0, com: 0 }), listItem(P3, { rec: 3, com: 7 }), listItem(O1, { rec: 5, com: 6 })]);
+test.describe('23·24. 지난 문제 행에 "추천 N · 댓글 N"이 없고 메타는 "출제자 {닉네임}", 메타 색 대비', () => {
+    test('제출함·미풀이·내가 낸 문제·진행 중: 수치 없음, 아이콘 없음, 대비 4.5 이상', async ({ page }) => {
+        await openRows(page, [listItem(P1), listItem(P2), listItem(P3), listItem(O1)]);
         const past = sectionOf(page, '지난 문제', P1.title);
         await expect(past).toBeVisible({ timeout: 15_000 });
-        for (const [q, rec, com] of [
-            [P1, 12, 4],
-            [P2, 0, 0],
-            [P3, 3, 7],
-        ] as const) {
+        for (const q of [P1, P2, P3]) {
             const row = quizRow(past, q);
             await expect(row, q.title).toBeVisible();
-            expect(await visualText(row), q.title).toContain(`출제자 ${q.creator} · 추천 ${rec} · 댓글 ${com}`);
+            const t = await visualText(row);
+            expect(t, `${q.title} 수치 없음`).not.toMatch(COUNT_RE);
+            expect(t, q.title).not.toMatch(/추천|댓글/);
             const meta = metaOf(row, q.creator);
+            expect(await visualText(meta), `${q.title} 메타 글`).toBe(`출제자 ${q.creator}`);
             await expect(meta.locator('svg, img'), `${q.title} 아이콘 없음`).toHaveCount(0);
             expect(sameColor(await colorOf(meta), hex('#94a3b8')), `${q.title} 메타는 예전 subtle보다 진함`).toBe(false);
             await expectContrast(meta, `${q.title} 메타`);
         }
         const ongoing = sectionOf(page, '진행 중인 문제', O1.title);
         const orow = quizRow(ongoing, O1);
-        const otext = await visualText(orow);
-        expect(otext, '진행 중 행 수치 없음').not.toMatch(/추천\s*\d|댓글\s*\d/);
-        const ometa = metaOf(orow, O1.creator, false);
+        expect(await visualText(orow), '진행 중 행 수치 없음').not.toMatch(COUNT_RE);
+        const ometa = metaOf(orow, O1.creator);
         expect(sameColor(await colorOf(ometa), hex('#94a3b8')), '진행 중 메타도 진함').toBe(false);
         await expectContrast(ometa, '진행 중 메타');
     });
+
+    test('응답에 옛 recommendCount·commentCount가 남아 있어도 보이지 않는다(해석 13)', async ({ page }) => {
+        await openRows(page, [listItem(P1, { rec: 12, com: 4 }), listItem(P2, { rec: 0, com: 0 }), listItem(O1, { rec: 5, com: 6 })]);
+        const past = sectionOf(page, '지난 문제', P1.title);
+        await expect(past).toBeVisible({ timeout: 15_000 });
+        for (const q of [P1, P2]) {
+            const row = quizRow(past, q);
+            expect(await visualText(row), q.title).not.toMatch(COUNT_RE);
+            expect(await row.evaluate((el) => el.textContent ?? ''), `${q.title} 화면 읽기 글에도 없음`).not.toMatch(/추천|댓글/);
+        }
+    });
 });
 
-test.describe('25. 메타 줄바꿈·말줄임·320px·화면 읽기', () => {
-    test('덩어리 사이에서만 줄바꿈, 긴 닉네임만 말줄임, 넘침 없음, "·" 숨기고 쉼표로 읽힘', async ({ page }) => {
-        const long = { ...P1, creator: '아주아주긴닉네임을가진개발하는민지님입니다' };
-        await openRows(page, [listItem(long, { rec: 12, com: 4 }), listItem(P2, { rec: 0, com: 0 })], 320);
+test.describe('25. 메타 말줄임·320px·화면 읽기', () => {
+    test('긴 닉네임은 한 줄 말줄임, 넘침 없음, 화면 읽기 글은 "출제자 {닉네임}"', async ({ page }) => {
+        const long = { ...P1, creator: '아주아주긴닉네임을가진개발하는민지님입니다만더길게' };
+        await openRows(page, [listItem(long), listItem(P2)], 320);
         const past = sectionOf(page, '지난 문제', long.title);
         await expect(past).toBeVisible({ timeout: 15_000 });
         expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
-        for (const [q, rec, com] of [
-            [long, 12, 4],
-            [P2, 0, 0],
-        ] as const) {
+        for (const q of [long, P2]) {
             const row = quizRow(past, q);
             const meta = metaOf(row, q.creator.slice(0, 4));
             await expectInside(meta, 320, `${q.title} 메타`);
             const rb = await rect(row);
             const mb = await rect(meta);
             expect(mb.x + mb.width, '행 안').toBeLessThanOrEqual(rb.x + rb.width + 0.5);
-            const chars = await meta.evaluate((root) => {
-                const out: { ch: string; top: number }[] = [];
-                const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-                for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-                    const t = n.textContent ?? '';
-                    for (let i = 0; i < t.length; i += 1) {
-                        if (/\s/.test(t[i])) continue;
-                        const r = document.createRange();
-                        r.setStart(n, i);
-                        r.setEnd(n, i + 1);
-                        const rect = r.getBoundingClientRect();
-                        if (rect.width === 0 && rect.height === 0) continue;
-                        out.push({ ch: t[i], top: Math.round(rect.top) });
-                    }
-                }
-                return out;
-            });
-            const joined = chars.map((c) => c.ch).join('');
-            for (const chunk of [`추천${rec}`, `댓글${com}`]) {
-                const at = joined.indexOf(chunk);
-                expect(at, `${chunk} 있음 (${joined})`).toBeGreaterThanOrEqual(0);
-                const tops = new Set(chars.slice(at, at + chunk.length).map((c) => c.top));
-                expect(tops.size, `${q.title} ${chunk}가 한 줄`).toBe(1);
-            }
-            const head = joined.indexOf('출제자');
-            const recAt = joined.indexOf(`추천${rec}`);
-            const nickTops = new Set(chars.slice(head, joined.lastIndexOf('·', recAt) >= 0 ? joined.lastIndexOf('·', recAt) : recAt).map((c) => c.top));
-            expect(nickTops.size, `${q.title} 출제자 덩어리가 한 줄`).toBe(1);
+            expect(mb.height, `${q.title} 메타 한 줄`).toBeLessThanOrEqual(20);
             const spoken = await meta.evaluate((root) => {
                 const parts: string[] = [];
                 const walk = (e: Node) => {
@@ -1611,30 +1593,189 @@ test.describe('25. 메타 줄바꿈·말줄임·320px·화면 읽기', () => {
                     else if (e.nodeType === Node.ELEMENT_NODE && (e as Element).getAttribute('aria-hidden') !== 'true') e.childNodes.forEach(walk);
                 };
                 walk(root);
-                return parts.join('').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim();
+                return parts.join('').replace(/\s+/g, ' ').trim();
             });
-            expect(spoken, '화면 읽기 글').toBe(`출제자 ${q.creator}, 추천 ${rec}, 댓글 ${com}`);
-            const dotsHidden = await meta.evaluate((root) => {
-                const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-                for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-                    if ((n.textContent ?? '').includes('·') && !n.parentElement?.closest('[aria-hidden="true"]')) return false;
-                }
-                return true;
-            });
-            expect(dotsHidden, '"·"는 보조기기에서 숨김').toBe(true);
+            expect(spoken, '화면 읽기 글').toBe(`출제자 ${q.creator}`);
         }
         const meta = metaOf(quizRow(past, long), long.creator.slice(0, 4));
-        const truncated = await meta.evaluate((root, nick) => {
-            const el = Array.from(root.querySelectorAll('*')).find((e) => (e.textContent ?? '').includes(nick.slice(0, 6)) && e.children.length === 0) ?? root;
-            for (let e: Element | null = el; e && root.contains(e); e = e.parentElement) {
+        const truncated = await meta.evaluate((root) => {
+            for (let e: Element | null = root; e; e = e.parentElement) {
                 const s = getComputedStyle(e);
-                if (s.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth) return { ok: true, hasRec: (e.textContent ?? '').includes('추천') };
+                if (s.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth) return true;
+                if (e.tagName === 'A') break;
             }
-            return { ok: false, hasRec: false };
-        }, long.creator);
-        expect(truncated.ok, '긴 닉네임 말줄임').toBe(true);
-        expect(truncated.hasRec, '말줄임은 닉네임 덩어리만').toBe(false);
+            return false;
+        });
+        expect(truncated, '긴 닉네임 말줄임').toBe(true);
     });
+});
+
+// ─── 좁은 화면 문제 목록 행(설계 14절) ─────────────────────────────
+type Box = { x: number; y: number; w: number; h: number };
+type RowLayout = {
+    row: Box;
+    icon: Box | null;
+    title: Box & { lineHeight: number; clipped: boolean };
+    chip: Box | null;
+    meta: Box;
+    when: Box;
+    badge: Box;
+    chevron: Box | null;
+    overflow: number;
+};
+/**
+ * 행(Link) 안 덩어리의 위치(행 왼쪽 위 기준). 아이콘: aria-hidden이고 34~38px 정사각형인 첫 요소. 제목: h3, 유형 칩: h3 다음 형제.
+ * 메타: 글이 "출제자"로 시작하는 가장 안쪽 요소. 시간 덩어리: time의 부모. 배지: 배지 글에서 위로 배경색이 있는 첫 요소.
+ * 화살표: 행 바로 아래 svg 중 보이는 것.
+ */
+async function rowLayout(row: Locator, badge: string): Promise<RowLayout> {
+    return row.evaluate((el, badge) => {
+        const base = el.getBoundingClientRect();
+        const box = (e: Element | null): Box | null => {
+            if (!e) return null;
+            const r = e.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) return null;
+            return { x: r.x - base.x, y: r.y - base.y, w: r.width, h: r.height };
+        };
+        const all = Array.from(el.querySelectorAll('*'));
+        const icon =
+            all.find((e) => {
+                if (e.getAttribute('aria-hidden') !== 'true') return false;
+                const r = e.getBoundingClientRect();
+                return r.width >= 34 && r.width <= 38 && Math.abs(r.width - r.height) < 1;
+            }) ?? null;
+        const h3 = el.querySelector('h3');
+        if (!h3) throw new Error('제목 h3 없음');
+        const metas = all.filter((e) => (e.textContent ?? '').trim().startsWith('출제자'));
+        const meta = metas.find((e) => !Array.from(e.children).some((c) => metas.includes(c)));
+        const time = el.querySelector('time');
+        const badgeText = all.filter((e) => (e.textContent ?? '').trim() === badge).pop() ?? null;
+        let badgeBox: Element | null = badgeText;
+        while (badgeBox && badgeBox !== el) {
+            const bg = getComputedStyle(badgeBox).backgroundColor;
+            if (bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') break;
+            badgeBox = badgeBox.parentElement;
+        }
+        const chevron = Array.from(el.querySelectorAll(':scope > svg')).find((s) => getComputedStyle(s).display !== 'none') ?? null;
+        const need = (b: Box | null, what: string): Box => {
+            if (!b) throw new Error(`${what} 없음`);
+            return b;
+        };
+        const t = need(box(h3), '제목');
+        const lh = parseFloat(getComputedStyle(h3).lineHeight);
+        return {
+            row: { x: 0, y: 0, w: base.width, h: base.height },
+            icon: box(icon),
+            title: { ...t, lineHeight: lh, clipped: h3.scrollHeight > h3.clientHeight + 1 || h3.scrollWidth > h3.clientWidth + 1 },
+            chip: box(h3.nextElementSibling),
+            meta: need(box(meta ?? null), '메타'),
+            when: need(box(time?.parentElement ?? null), '시간'),
+            badge: need(box(badgeBox && badgeBox !== el ? badgeBox : badgeText), '배지'),
+            chevron: box(chevron),
+            overflow: el.scrollWidth - el.clientWidth,
+        };
+    }, badge);
+}
+const midY = (b: Box) => b.y + b.h / 2;
+
+const LONG_TITLE =
+    '아주 긴 지난 문제 제목은 좁은 화면에서 두 줄까지 보이고 그 뒤는 말줄임으로 끝나야 합니다 정말로 아주 길게 써서 넓은 글 열에서도 두 줄을 넘기게 만든 가짜 제목입니다';
+const PL: FakeQuiz = { ...P2, id: 'p-9', title: LONG_TITLE };
+const ROW_CASES: [string, FakeQuiz, string][] = [
+    ['지난 문제', P1, '제출함'],
+    ['지난 문제', PL, '미풀이'],
+    ['진행 중인 문제', O1, '미제출'],
+];
+async function openLayoutRows(page: Page, width: number) {
+    await openRows(page, [listItem(P1), listItem(PL), listItem(O1)], width);
+    await expect(sectionOf(page, '지난 문제', P1.title)).toBeVisible({ timeout: 15_000 });
+    await expect(sectionOf(page, '진행 중인 문제', O1.title)).toBeVisible({ timeout: 15_000 });
+}
+const near = (actual: number, expected: number, name: string, tol = 1) =>
+    expect(Math.abs(actual - expected), `${name}: ${actual} (기대 ${expected}±${tol})`).toBeLessThanOrEqual(tol);
+
+test.describe('14절(PM 피드백 2026-12-15). 640px 미만 문제 목록 행은 2열: 왼쪽 아이콘 | 제목+유형 / 출제자 / 시간+배지', () => {
+    for (const width of [320, 639]) {
+        test(`${width}px: 아이콘이 글 열 왼쪽 위, 세 줄, 시간·배지 한 줄, 제목 두 줄까지, 넘침 없음, 행 높이 130px 이하`, async ({ page }) => {
+            await openLayoutRows(page, width);
+            expect(await pageOverflow(page), '페이지 가로 넘침 없음').toBeLessThanOrEqual(0);
+            for (const [section, q, badge] of ROW_CASES) {
+                const row = quizRow(sectionOf(page, section, q.title), q);
+                const L = await rowLayout(row, badge);
+                const name = `${width}px ${q === PL ? '긴 제목' : q.title}`;
+                const icon = L.icon;
+                if (!icon) throw new Error(`${name} 아이콘 없음`);
+                const left = icon.x + icon.w;
+                // 2열: 아이콘 오른쪽에 글 열(간격 8~16px), 제목·메타·시간이 같은 왼쪽 선
+                expect(L.title.x - left, `${name} 아이콘과 제목 사이 ${L.title.x - left}`).toBeGreaterThanOrEqual(8);
+                expect(L.title.x - left, `${name} 아이콘과 제목 사이 ${L.title.x - left}`).toBeLessThanOrEqual(16);
+                near(L.meta.x, L.title.x, `${name} 메타 왼쪽 = 제목 왼쪽`);
+                near(L.when.x, L.title.x, `${name} 시간 왼쪽 = 제목 왼쪽`);
+                // 아이콘은 위에 붙고 제목 줄과 같은 높이에서 시작한다
+                expect(L.title.y - icon.y, `${name} 제목 위 - 아이콘 위 ${L.title.y - icon.y}`).toBeGreaterThanOrEqual(-1);
+                expect(L.title.y - icon.y, `${name} 제목 위 - 아이콘 위 ${L.title.y - icon.y}`).toBeLessThanOrEqual(8);
+                // 세 줄 순서: 제목 → 출제자 → 시간+배지
+                expect(L.meta.y, `${name} 메타는 제목 아래`).toBeGreaterThanOrEqual(L.title.y + L.title.h - 1);
+                expect(L.when.y, `${name} 시간은 메타 아래`).toBeGreaterThanOrEqual(L.meta.y + L.meta.h - 1);
+                // 시간과 배지는 한 줄
+                expect(Math.abs(midY(L.when) - midY(L.badge)), `${name} 시간·배지 세로 가운데 차이`).toBeLessThanOrEqual(3);
+                expect(L.badge.x, `${name} 배지는 시간 오른쪽`).toBeGreaterThanOrEqual(L.when.x + L.when.w - 0.5);
+                // 넘침 없음, 화살표 숨김
+                for (const [part, b] of [['제목', L.title], ['메타', L.meta], ['시간', L.when], ['배지', L.badge], ['유형', L.chip]] as const) {
+                    if (!b) continue;
+                    expect(b.x + b.w, `${name} ${part} 오른쪽이 행 안`).toBeLessThanOrEqual(L.row.w + 0.5);
+                }
+                expect(L.overflow, `${name} 행 안 가로 넘침`).toBeLessThanOrEqual(0);
+                expect(L.chevron, `${name} 화살표 숨김`).toBeNull();
+                if (q === PL) {
+                    // 긴 제목: 두 줄까지, 그 뒤는 잘림. 유형 칩은 첫 줄에
+                    expect(L.title.h, `${name} 제목 두 줄 높이`).toBeGreaterThan(L.title.lineHeight * 2 - 1);
+                    expect(L.title.h, `${name} 제목 두 줄 높이`).toBeLessThanOrEqual(L.title.lineHeight * 2 + 1);
+                    expect(L.title.clipped, `${name} 두 줄 뒤 잘림`).toBe(true);
+                    if (!L.chip) throw new Error(`${name} 유형 칩 없음`);
+                    const chipMid = midY(L.chip);
+                    expect(chipMid, `${name} 유형 칩이 제목 첫 줄`).toBeGreaterThanOrEqual(L.title.y);
+                    expect(chipMid, `${name} 유형 칩이 제목 첫 줄`).toBeLessThanOrEqual(L.title.y + L.title.lineHeight + 3);
+                    expect(L.row.h, `${name} 행 높이(두 줄 제목) ${L.row.h}`).toBeLessThanOrEqual(150);
+                } else {
+                    expect(L.title.h, `${name} 짧은 제목 한 줄`).toBeLessThanOrEqual(L.title.lineHeight + 1);
+                    expect(L.row.h, `${name} 행 높이 ${L.row.h}(지금 약 195)`).toBeLessThanOrEqual(130);
+                }
+            }
+        });
+    }
+
+    // 640px 이상은 지금과 같다: #180 구현(3244fba)에서 잰 값. 글자 폭에 묶이지 않는 열 위치·세로 위치·높이만 본다.
+    for (const width of [640, 1024, 1280]) {
+        test(`${width}px: 한 줄 5열 배치가 지금과 같다(아이콘·제목·메타·시간 110px·배지 76px·화살표, 행 높이 84.5px)`, async ({ page }) => {
+            await openLayoutRows(page, width);
+            expect(await pageOverflow(page), '페이지 가로 넘침 없음').toBeLessThanOrEqual(0);
+            for (const [section, q, badge] of ROW_CASES) {
+                const row = quizRow(sectionOf(page, section, q.title), q);
+                const L = await rowLayout(row, badge);
+                const name = `${width}px ${q === PL ? '긴 제목' : q.title}`;
+                const W = L.row.w;
+                near(L.row.h, 84.5, `${name} 행 높이`);
+                if (!L.icon) throw new Error(`${name} 아이콘 없음`);
+                near(L.icon.x, 20, `${name} 아이콘 x`);
+                near(L.icon.y, 24.25, `${name} 아이콘 y`);
+                near(L.title.x, 68, `${name} 제목 x`);
+                near(L.title.y, 22.25, `${name} 제목 y`);
+                near(L.title.h, L.title.lineHeight, `${name} 제목 한 줄`);
+                near(L.meta.x, 68, `${name} 메타 x`);
+                near(L.meta.y, 48.5, `${name} 메타 y`);
+                near(L.when.x, W - 246, `${name} 시간 x`);
+                near(L.when.y, 34.25, `${name} 시간 y`);
+                near(L.when.w, 110, `${name} 시간 폭`);
+                near(L.badge.x, W - 124, `${name} 배지 x`);
+                near(L.badge.y, 30.75, `${name} 배지 y`);
+                near(L.badge.w, 76, `${name} 배지 폭`);
+                if (!L.chevron) throw new Error(`${name} 화살표 없음`);
+                near(L.chevron.x, W - 36, `${name} 화살표 x`);
+                if (q === PL) expect(L.title.clipped, `${name} 긴 제목 한 줄 말줄임`).toBe(true);
+            }
+        });
+    }
 });
 
 // ═════════════════════════════════════════════════════════════

@@ -114,7 +114,7 @@ export interface FakeState {
     lateOmitBalance: boolean;
     /**
      * #180: 켜면 답변 댓글·답글(deeps-server#54)을 흉내 낸다. 모양은 support/comment-shape.mjs.
-     * 멤버 답변·내 답변 commentCount, 문제 목록 recommendCount·commentCount(항목에 있으면 그 값), 댓글 목록·작성·삭제.
+     * 멤버 답변·내 답변 commentCount, 댓글 목록·작성·삭제(문제 목록 수치는 PM 결정 2026-12-15로 뺐다).
      * 끄면(기본) 수치 필드가 없는 옛 백엔드.
      */
     answerComments: boolean;

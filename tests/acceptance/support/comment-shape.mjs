@@ -73,12 +73,6 @@ export const listBody = (rows, creatorId, viewerId) => ({
 export const answerCommentCount = (rows, answerId, revealed) =>
     revealed ? rows.filter((r) => r.answerId === answerId && !r.deletedAt).length : 0;
 
-/** 문제 목록 항목 수치: 모든 답변이 받은 추천 합, 지우지 않은 댓글·답글 합 */
-export const listCounts = (answers, rows) => ({
-    recommendCount: answers.reduce((n, a) => n + (a.likedBy ?? []).length, 0),
-    commentCount: rows.filter((r) => !r.deletedAt).length,
-});
-
 /** 작성 본문 검사(DTO). 틀리면 Nest 400 message, 맞으면 null */
 export function checkCreateBody(body) {
     if (!body || typeof body !== 'object') return 'fake: 본문이 없습니다.';
