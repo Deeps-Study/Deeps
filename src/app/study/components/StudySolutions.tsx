@@ -385,7 +385,7 @@ function SolutionCard({
                         aria-controls={ids.panel}
                         aria-disabled={loading || undefined}
                         onClick={toggle}
-                        className="-mx-1.5 mt-3 inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-bold text-foreground-muted hover:cursor-pointer hover:text-primary-strong aria-disabled:cursor-default aria-disabled:hover:text-foreground-muted"
+                        className="-mx-1.5 mt-3 inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-bold text-foreground-muted hover:cursor-pointer hover:text-primary-strong aria-disabled:cursor-default aria-disabled:hover:text-foreground-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                     >
                         <MessageSquareIcon className="size-3.5" />
                         {open ? '댓글 접기' : `댓글 ${item.commentCount}개 보기`}
