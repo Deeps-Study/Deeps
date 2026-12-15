@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { businessCalls, readFakes, resetFakes, type FakeMyAnswer } from './support/fakes';
+import { businessCalls, readFakes, resetFakes, type FakeLearningItem, type FakeMyAnswer } from './support/fakes';
+import { LEARNING_MSG, learningDetail } from './support/my-learning-shape.mjs';
 import { discoverRoutes } from './support/routes';
 
 interface Row {
@@ -16,6 +17,8 @@ interface Row {
 }
 
 const S = '/api/studies/[studyId]';
+/** #188 내 학습 문제 하나: 백엔드가 UUID만 받으므로(ParseUUIDPipe) 표의 주소에 UUID를 쓴다 */
+const LD = '00000000-0000-4000-8000-000000000188';
 const D = `${S}/deeps/[deepsId]`;
 
 const matrix: Row[] = [
@@ -96,6 +99,13 @@ const matrix: Row[] = [
     { route: `DELETE ${D}/comments/[commentId]`, backend: 'DELETE /studies/s1/deeps/d1/comments/c1' },
     // 이슈 #183(3-7) 스터디 풀이 탭: 내가 이 스터디에 낸 답변 목록. BFF 경로는 완료 조건 17(백엔드 deeps-server#57과 같은 꼴).
     { route: `GET ${S}/answers/me`, backend: 'GET /studies/s1/answers/me' },
+    // 이슈 #188(3-8) 내 학습 목록·문제 하나. BFF 경로는 완료 조건 18(백엔드 deeps-server#60과 같은 꼴).
+    { route: 'GET /api/users/me/learning', backend: 'GET /users/me/learning' },
+    {
+        route: 'GET /api/users/me/learning/deeps/[deepsId]',
+        url: `/api/users/me/learning/deeps/${LD}`,
+        backend: `GET /users/me/learning/deeps/${LD}`,
+    },
     { route: 'GET /api/users/me', backend: 'GET /users/me' },
     // 이슈 #158 7단계: 학습 잔디(최근 12주 활동 수)
     { route: 'GET /api/users/me/activity', backend: 'GET /users/me/activity' },
@@ -155,9 +165,31 @@ function call(request: APIRequestContext, row: Row, refreshToken?: string) {
     });
 }
 
+/** #188 표의 문제 하나 응답(내가 낸 문제) */
+const LEARNING_DEEPS = {
+    [LD]: learningDetail({
+        deepsId: LD,
+        studyId: 's1',
+        studyTitle: 'fake 스터디',
+        studyStatus: 'ENDED',
+        isMember: false,
+        title: 'fake 내 학습 문제',
+        description: '<p>fake</p>',
+        type: 'OX',
+        ox: true,
+        createdAt: '2030-03-01T00:00:00.000Z',
+        expiredAt: '2030-03-04T00:00:00.000Z',
+        revealed: true,
+        explanation: '<p>fake 해설</p>',
+    }),
+};
+
 const validSession = {
     redis: { 'token:refresh-valid': 'access-valid' },
     accessTokens: ['access-valid'],
+    // #188: 내 학습 경로도 켜야 200(끄면 그 API가 없는 옛 백엔드처럼 404)
+    myLearning: true,
+    learningDeeps: LEARNING_DEEPS,
     // #176: 퀘스트·내역 경로는 코인 흉내를 켜야 200으로 답한다(끄면 그 API가 없는 옛 백엔드처럼 404).
     coins: true,
     // #183: 내 답변 목록도 켜야 200(끄면 그 API가 없는 옛 백엔드처럼 404)
@@ -241,6 +273,8 @@ for (const row of matrix) {
                 // #176: 퀘스트·내역 경로는 코인 흉내를 켜야 200(validSession과 같음)
                 coins: true,
                 myAnswersList: true,
+                myLearning: true,
+                learningDeeps: LEARNING_DEEPS,
             });
             const res = await call(request, row, 'refresh-old');
             expect(res.ok()).toBe(true);
@@ -370,6 +404,73 @@ test.describe('#183 내 답변 목록 BFF: 쿼리·상태·message 전달', () =
             expect(res.status()).toBe(status);
             expect(await res.text()).toContain(message);
             expect(await res.text()).not.toContain('fake 문제');
+        });
+    }
+});
+
+// 이슈 #188 완료 조건 18: 내 학습 BFF 둘은 kind·cursor·limit을 백엔드에 그대로 넘기고, 백엔드 상태·message를 그대로 전달한다.
+// 백엔드에 API가 없으면(옛 백엔드 404) 그 404도 그대로다(조건 19의 화면 처리는 my-learning.spec.ts).
+test.describe('#188 내 학습 BFF: 쿼리·상태·message 전달', () => {
+    const ITEM: FakeLearningItem = {
+        deepsId: '00000000-0000-4000-8000-000000000001',
+        studyId: 's1',
+        studyTitle: 'fake 스터디',
+        studyStatus: 'IN_PROGRESS',
+        isMember: true,
+        title: 'fake 낸 문제',
+        type: 'OX',
+        at: '2030-03-01T00:00:00.000Z',
+        expiredAt: '2030-03-04T00:00:00.000Z',
+        revealed: true,
+        result: null,
+        content: null,
+        lateSolved: false,
+    };
+    const fakes = (extra: object = {}) => ({
+        ...validSession,
+        learning: { answered: [], created: [ITEM] },
+        ...extra,
+    });
+    const get = (request: APIRequestContext, url: string) =>
+        request.get(url, { maxRedirects: 0, headers: { Cookie: 'refresh_token=refresh-valid' } });
+
+    test('목록: kind·cursor·limit을 그대로 넘기고 응답 본문을 그대로 돌려준다', async ({ request }) => {
+        await resetFakes(fakes());
+        const cursor = Buffer.from('1900000000000:00000000-0000-4000-8000-000000000009', 'utf8').toString('base64url');
+        const res = await get(request, `/api/users/me/learning?kind=created&cursor=${cursor}&limit=7`);
+        expect(res.status()).toBe(200);
+        const calls = businessCalls(await readFakes());
+        expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /users/me/learning']);
+        const q = new URLSearchParams(calls[0].search);
+        expect(q.get('kind')).toBe('created');
+        expect(q.get('cursor')).toBe(cursor);
+        expect(q.get('limit')).toBe('7');
+        expect(await res.json()).toEqual({ items: [ITEM], nextCursor: null });
+    });
+
+    test('문제 하나: 응답 본문을 그대로 돌려준다', async ({ request }) => {
+        await resetFakes(fakes());
+        const res = await get(request, `/api/users/me/learning/deeps/${LD}`);
+        expect(res.status()).toBe(200);
+        expect(await res.json()).toEqual(LEARNING_DEEPS[LD]);
+        expect(businessCalls(await readFakes()).map((c) => `${c.method} ${c.path}`)).toEqual([`GET /users/me/learning/deeps/${LD}`]);
+    });
+
+    for (const [name, url, extra, status, message] of [
+        ['kind 400', '/api/users/me/learning?kind=nope', {}, 400, LEARNING_MSG.kind],
+        ['limit 400', '/api/users/me/learning?limit=99', {}, 400, LEARNING_MSG.limit],
+        ['cursor 400', '/api/users/me/learning?cursor=zz', {}, 400, LEARNING_MSG.cursor],
+        ['deepsId UUID 아님 400', '/api/users/me/learning/deeps/not-a-uuid', {}, 400, LEARNING_MSG.uuid],
+        ['남의·없는 문제 404', '/api/users/me/learning/deeps/00000000-0000-4000-8000-000000000999', {}, 404, LEARNING_MSG.notFound],
+        ['목록 API 없음 404', '/api/users/me/learning', { myLearning: false }, 404, 'Cannot GET /users/me/learning'],
+        ['문제 하나 API 없음 404', `/api/users/me/learning/deeps/${LD}`, { myLearning: false }, 404, `Cannot GET /users/me/learning/deeps/${LD}`],
+    ] as const) {
+        test(`${name}: 상태와 message를 그대로 전달`, async ({ request }) => {
+            await resetFakes(fakes(extra));
+            const res = await get(request, url);
+            expect(res.status()).toBe(status);
+            expect(await res.text()).toContain(message);
+            expect(await res.text()).not.toContain('fake 낸 문제');
         });
     }
 });

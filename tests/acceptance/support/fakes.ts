@@ -136,6 +136,33 @@ export interface FakeState {
     myAnswersList: boolean;
     /** #183 스터디 id -> 응답 항목(순서 무관, 정렬·커서는 가짜가 한다) */
     myAnswers: Record<string, FakeMyAnswer[]>;
+    /**
+     * #188(deeps-server#60): 켜면 GET /users/me/learning(내 학습 목록)과 GET /users/me/learning/deeps/:id(문제 하나)를 흉내 낸다.
+     * 끄면(기본) 그 API가 없는 옛 백엔드처럼 404. 모양은 support/my-learning-shape.mjs.
+     */
+    myLearning: boolean;
+    /** #188 탭(kind)별 응답 항목(순서 무관, 정렬·커서는 가짜가 한다) */
+    learning: { answered: FakeLearningItem[]; created: FakeLearningItem[] };
+    /** #188 deepsId -> 문제 하나 응답(그대로). 없으면 404 */
+    learningDeeps: Record<string, unknown>;
+}
+
+/** #188 내 학습 목록 응답 항목. 옛 응답 흉내로 isMember·studyStatus·type·result를 뺄 수 있다 */
+export interface FakeLearningItem {
+    /** UUID(커서 검사, 문제 하나 경로) */
+    deepsId: string;
+    studyId: string;
+    studyTitle: string;
+    studyStatus?: 'BEFORE_START' | 'IN_PROGRESS' | 'ENDED';
+    isMember?: boolean;
+    title: string;
+    type?: 'SUBJECTIVE' | 'CODE' | 'MULTIPLE_CHOICE' | 'OX' | null;
+    at: string | null;
+    expiredAt: string;
+    revealed: boolean;
+    result?: 'CORRECT' | 'INCORRECT' | 'PENDING' | null;
+    content: string | null;
+    lateSolved: boolean;
 }
 
 /** #183 내 답변 목록 응답 항목. 옛 응답 흉내로 type·result를 뺄 수 있다 */
