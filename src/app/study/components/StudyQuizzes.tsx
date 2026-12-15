@@ -73,32 +73,11 @@ function RowIcon({ state }: { state: RowState }) {
     );
 }
 
-/**
- * 행 메타 "출제자 {닉네임}". 지난 문제 행은 백엔드가 수치를 주면 "· 추천 N · 댓글 N"을 붙인다(#180).
- * 덩어리 사이에서만 줄을 바꾸고 닉네임만 말줄임한다. "·"는 보조기기에서 숨기고 쉼표로 읽힌다.
- */
-function QuizMeta({ quiz, past }: { quiz: DeepsItemResponse; past: boolean }) {
-    const who = `출제자 ${quiz.creator?.nickname ?? '탈퇴한 사용자'}`;
-    const { recommendCount, commentCount } = quiz;
-    const counts =
-        past &&
-        Number.isFinite(recommendCount) &&
-        Number.isFinite(commentCount);
-    if (!counts) {
-        return <p className="mt-1 text-xs text-foreground-muted">{who}</p>;
-    }
-    const chunk = (text: string) => (
-        <span className="whitespace-nowrap">
-            <span aria-hidden="true">· </span>
-            <span className="sr-only">, </span>
-            {text}
-        </span>
-    );
+/** 행 메타 "출제자 {닉네임}". 긴 닉네임은 한 줄 말줄임 */
+function QuizMeta({ quiz }: { quiz: DeepsItemResponse }) {
     return (
-        <p className="mt-1 flex min-w-0 flex-wrap gap-x-1 text-xs text-foreground-muted">
-            <span className="min-w-0 truncate">{who}</span>
-            {chunk(`추천 ${recommendCount}`)}
-            {chunk(`댓글 ${commentCount}`)}
+        <p className="mt-1 truncate text-xs text-foreground-muted">
+            출제자 {quiz.creator?.nickname ?? '탈퇴한 사용자'}
         </p>
     );
 }
@@ -121,12 +100,12 @@ function QuizRow({
         <li>
             <Link
                 href={`/study/${studyId}/quiz/${quiz.id}`}
-                className="group grid gap-3 p-5 transition hover:bg-primary-subtle/30 sm:grid-cols-[36px_minmax(0,1fr)_110px_76px_16px] sm:items-center"
+                className="group grid grid-cols-[36px_minmax(0,1fr)] gap-x-3 gap-y-2 p-5 transition hover:bg-primary-subtle/30 sm:grid-cols-[36px_minmax(0,1fr)_110px_76px_16px] sm:items-center sm:gap-3"
             >
                 <RowIcon state={rowState(quiz, past)} />
                 <div className="min-w-0">
-                    <div className="flex min-w-0 items-center gap-2">
-                        <h3 className="truncate text-sm font-extrabold text-foreground group-hover:text-primary-strong">
+                    <div className="flex min-w-0 items-start gap-2 sm:items-center">
+                        <h3 className="line-clamp-2 text-sm font-extrabold text-foreground group-hover:text-primary-strong sm:line-clamp-1">
                             {quiz.title}
                         </h3>
                         <TypeTag
@@ -134,10 +113,13 @@ function QuizRow({
                             className="shrink-0"
                         />
                     </div>
-                    <QuizMeta quiz={quiz} past={past} />
+                    <QuizMeta quiz={quiz} />
                 </div>
-                {when}
-                {badge}
+                {/* 640px 미만은 시간·배지를 한 줄로 묶고, 이상은 sm:contents로 풀려 grid 셋째·넷째 열이 된다 */}
+                <div className="col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 sm:contents">
+                    {when}
+                    {badge}
+                </div>
                 <ChevronRightIcon className="hidden size-4 text-border-strong sm:block" />
             </Link>
         </li>
