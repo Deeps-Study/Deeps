@@ -5,6 +5,7 @@ import { NodeViewWrapper } from '@tiptap/react';
 import type { NodeViewRendererProps } from '@tiptap/core';
 import Icon from '@/ui/Icon/Icon';
 import {
+    alertDeepsImageUploadFailure,
     uploadDeepsImage,
     DEEPS_IMAGE_UPLOAD_GUIDE,
 } from '@/utils/uploadDeepsImage';
@@ -54,11 +55,8 @@ export function ImageUploadView({
                     attrs: { src: url, width, height },
                 })
                 .run();
-        } catch {
-            triggerAlertModal({
-                title: '이미지 업로드에 실패했어요',
-                message: DEEPS_IMAGE_UPLOAD_GUIDE,
-            });
+        } catch (error) {
+            alertDeepsImageUploadFailure(error);
         } finally {
             setIsUploading(false);
         }

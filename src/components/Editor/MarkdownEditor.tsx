@@ -24,10 +24,9 @@ import { EditorToolbar } from './EditorToolbar';
 import { ImageUploadExtension } from './ImageUploadExtension';
 import { hastToHtml, type HastNode } from './hastToHtml';
 import {
+    alertDeepsImageUploadFailure,
     uploadDeepsImage,
-    DEEPS_IMAGE_UPLOAD_GUIDE,
 } from '@/utils/uploadDeepsImage';
-import { triggerAlertModal } from '@/utils/alertModalStore';
 import { sanitizeHtml } from '@/utils/editor';
 
 interface MarkdownEditorProps {
@@ -152,12 +151,7 @@ function MarkdownEditor({
                             bitmap.close();
                             view.dispatch(view.state.tr.insert(dropPos, node));
                         })
-                        .catch(() => {
-                            triggerAlertModal({
-                                title: '이미지 업로드에 실패했어요',
-                                message: DEEPS_IMAGE_UPLOAD_GUIDE,
-                            });
-                        });
+                        .catch(alertDeepsImageUploadFailure);
                     return true;
                 },
             },
