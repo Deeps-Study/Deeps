@@ -1,8 +1,20 @@
 import { IMAGE_MAX_BYTES } from '@/constants/image';
+import { triggerAlertModal } from './alertModalStore';
 import { triggerSessionExpired } from './sessionExpiredStore';
 
 export const DEEPS_IMAGE_UPLOAD_GUIDE =
     '최대 4MB, JPG·PNG·WEBP만 업로드할 수 있어요.\n용량과 형식을 확인해 주세요.';
+
+class SessionExpiredError extends Error {}
+
+/** 올리기 실패 안내. 401은 세션 만료 안내가 이미 떠 있어 덮지 않는다. */
+export function alertDeepsImageUploadFailure(error: unknown) {
+    if (error instanceof SessionExpiredError) return;
+    triggerAlertModal({
+        title: '이미지 업로드에 실패했어요',
+        message: DEEPS_IMAGE_UPLOAD_GUIDE,
+    });
+}
 
 export async function uploadDeepsImage(
     studyId: string,
@@ -21,7 +33,7 @@ export async function uploadDeepsImage(
 
     if (res.status === 401) {
         triggerSessionExpired();
-        throw new Error('Unauthorized');
+        throw new SessionExpiredError('Unauthorized');
     }
 
     if (!res.ok) {
