@@ -141,43 +141,107 @@ function CloseIcon() {
     );
 }
 
+// #188(3-8) "내 학습" 메뉴 아이콘: 펼친 책(lucide book-open 모양을 손으로 옮김, 홈 아이콘과 같은 틀)
+function BookOpenIcon() {
+    return (
+        <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="size-5 shrink-0"
+        >
+            <path d="M12 7v14" />
+            <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+        </svg>
+    );
+}
+
 interface NavMenuProps {
     collapsed: boolean;
     onNavigate?: () => void;
     homeLinkRef?: React.Ref<HTMLAnchorElement>;
 }
 
+interface NavItemProps {
+    href: string;
+    label: string;
+    icon: React.ReactNode;
+    active: boolean;
+    collapsed: boolean;
+    onNavigate?: () => void;
+    linkRef?: React.Ref<HTMLAnchorElement>;
+}
+
+/** 메뉴 링크 하나. 모든 메뉴가 같은 모양·크기·접힘 말풍선을 쓴다 */
+function NavItem({
+    href,
+    label,
+    icon,
+    active,
+    collapsed,
+    onNavigate,
+    linkRef,
+}: NavItemProps) {
+    return (
+        <Link
+            ref={linkRef}
+            href={href}
+            onClick={onNavigate}
+            aria-current={active ? 'page' : undefined}
+            className={`group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold ${
+                collapsed ? 'w-11' : 'w-full'
+            } ${
+                active
+                    ? 'bg-primary-subtle text-primary-strong'
+                    : 'text-foreground-muted hover:bg-canvas hover:text-foreground'
+            }`}
+        >
+            {icon}
+            {/* 접힘: 이름은 숨기고 호버·키보드 포커스에서 옆에 보인다(접근 가능한 이름은 유지) */}
+            <span
+                className={
+                    collapsed
+                        ? 'pointer-events-none absolute left-full top-1/2 z-40 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md bg-inverse px-2.5 py-1.5 text-xs font-medium text-surface opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+                        : 'whitespace-nowrap'
+                }
+            >
+                {label}
+            </span>
+        </Link>
+    );
+}
+
 function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
     const pathname = usePathname();
     const isHome = pathname === '/';
+    const isLearning =
+        pathname === '/my-learning' || pathname.startsWith('/my-learning/');
 
     return (
-        <nav aria-label="주 메뉴">
-            <Link
-                ref={homeLinkRef}
+        <nav aria-label="주 메뉴" className="flex flex-col gap-1">
+            <NavItem
                 href="/"
-                onClick={onNavigate}
-                aria-current={isHome ? 'page' : undefined}
-                className={`group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold ${
-                    collapsed ? 'w-11' : 'w-full'
-                } ${
-                    isHome
-                        ? 'bg-primary-subtle text-primary-strong'
-                        : 'text-foreground-muted hover:bg-canvas hover:text-foreground'
-                }`}
-            >
-                <HomeIcon />
-                {/* 접힘: 이름은 숨기고 호버·키보드 포커스에서 옆에 보인다(접근 가능한 이름은 유지) */}
-                <span
-                    className={
-                        collapsed
-                            ? 'pointer-events-none absolute left-full top-1/2 z-40 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md bg-inverse px-2.5 py-1.5 text-xs font-medium text-surface opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
-                            : 'whitespace-nowrap'
-                    }
-                >
-                    홈
-                </span>
-            </Link>
+                label="홈"
+                icon={<HomeIcon />}
+                active={isHome}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+                linkRef={homeLinkRef}
+            />
+            <NavItem
+                href="/my-learning"
+                label="내 학습"
+                icon={<BookOpenIcon />}
+                active={isLearning}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+            />
         </nav>
     );
 }

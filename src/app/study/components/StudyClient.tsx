@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import cn from 'classnames';
 import type { StudyResponse, StudyMemberResponse } from '@/types/study';
 import type { DeepsItemResponse } from '@/types/deeps';
 import { MonthlyQuestCard } from '@/components/coinParts';
 import { LockIcon } from '@/components/icons';
+import { tabLinkClass } from '@/components/studyParts';
 import { useNow } from '@/hooks/useNow';
 import { triggerAlertModal } from '@/utils/alertModalStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
@@ -283,13 +283,7 @@ export default function StudyClient({
                             href={tabHref(name)}
                             scroll={false}
                             aria-current={selected ? 'page' : undefined}
-                            className={cn(
-                                // 640px 미만은 좌우 16px: 폭 320px에서도 방장 탭 넷이 한 줄(#183)
-                                'relative flex shrink-0 items-center gap-1.5 px-4 py-3.5 text-sm font-extrabold sm:px-5',
-                                selected
-                                    ? 'text-primary-strong after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary'
-                                    : 'text-foreground-subtle hover:text-foreground-label',
-                            )}
+                            className={tabLinkClass(selected)}
                         >
                             {name}
                             {name === '설정' && <LockIcon className="size-3.5" />}

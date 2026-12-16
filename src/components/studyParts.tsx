@@ -23,7 +23,8 @@ export const tagClass =
 type StatusTone = 'neutral' | 'success' | 'danger' | 'waiting';
 
 const toneClass: Record<StatusTone, string> = {
-    neutral: 'bg-surface-muted text-foreground-muted',
+    // #188 결정 8: 글 대비 4.5 이상(foreground-muted는 약 4.3)
+    neutral: 'bg-surface-muted text-foreground-secondary',
     success: 'bg-primary-subtle text-primary-strong',
     danger: 'bg-error-subtle text-error-hover',
     waiting: 'bg-hint-subtle text-hint-strong',
@@ -178,6 +179,20 @@ export function AllTags({ tags }: { tags: string[] }) {
                 </li>
             ))}
         </ul>
+    );
+}
+
+/**
+ * 화면 안 탭 링크(스터디 탭·내 학습 탭, 원본 .tab). 선택은 녹색 글 + 밑줄, 선택 안 됨은 foreground-muted(#188 결정 4: 대비 4.5).
+ * 640px 미만은 좌우 16px: 폭 320px에서도 방장 탭 넷이 한 줄(#183).
+ * 포커스 윤곽선은 안쪽으로 그려 overflow-x-auto인 탭 줄에 잘리지 않게 한다.
+ */
+export function tabLinkClass(selected: boolean) {
+    return cn(
+        'relative flex shrink-0 items-center gap-1.5 rounded-t-lg px-4 py-3.5 text-sm font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:px-5',
+        selected
+            ? 'text-primary-strong after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary'
+            : 'text-foreground-muted hover:text-foreground-label',
     );
 }
 
