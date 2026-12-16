@@ -25,10 +25,27 @@ export interface ExplorePage {
 
 const MAX_QUERY = 50;
 
-/** 앞 50자까지만 남긴다. 백엔드처럼 코드 포인트로 세고(이모지가 깨지지 않음) 맨 앞 #은 빼고 센다. */
+/** 맨 앞 #은 빼고 센다 */
+const maxLength = (value: string) =>
+    value.startsWith('#') ? MAX_QUERY + 1 : MAX_QUERY;
+
+/** 앞 50자까지만 남긴다. 백엔드처럼 코드 포인트로 센다(이모지가 깨지지 않음). */
 export function clampQuery(value: string): string {
-    const max = value.startsWith('#') ? MAX_QUERY + 1 : MAX_QUERY;
-    return Array.from(value).slice(0, max).join('');
+    return Array.from(value).slice(0, maxLength(value)).join('');
+}
+
+/**
+ * 입력칸이 50자를 넘었으면 maxLength처럼 방금 넣은 글(커서 바로 앞)에서 넘친 만큼만 뺀다.
+ * 커서 뒤의 글은 그대로 두고, 커서 자리도 함께 돌려준다.
+ */
+export function limitTyped(value: string, caret: number): { value: string; caret: number } {
+    const head = Array.from(value.slice(0, caret));
+    const tail = value.slice(caret);
+    const room = maxLength(value) - Array.from(tail).length;
+    if (head.length <= room) return { value, caret };
+    const kept = head.slice(0, Math.max(0, room)).join('');
+    // 커서 앞이 모두 빠지면 맨 앞 글자가 바뀌어 한도도 달라지므로 다시 맞춘다
+    return { value: kept ? kept + tail : clampQuery(tail), caret: kept.length };
 }
 
 /** 찾을 검색어: 제어 문자와 앞뒤 공백을 빼고 한글을 완성형으로 맞춘 앞 50자. 빈 글이면 전체 목록이다. */
