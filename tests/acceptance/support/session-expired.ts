@@ -3,9 +3,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
 /**
  * 모달(Dialog)이 열린 채 401이 왔을 때의 세션 만료 안내(이슈 #190):
  * role="alertdialog"에 이름(제목)·설명(안내 글), 열린 모달보다 위에 보이고 "확인"에 포커스가 머물며, 누르면 /login으로 간다.
- * opened: 열려 있던 모달. 안내가 뜬 뒤 닫혔어도 되고 남아 있어도 된다(남아 있으면 그 버튼이 안내에 덮여 있어야 한다).
+ * opened: 열려 있던 모달(없으면 생략). 안내가 뜬 뒤 닫혔어도 되고 남아 있어도 된다(남아 있으면 그 버튼이 안내에 덮여 있어야 한다).
  */
-export async function expectSessionExpiredOnTop(page: Page, opened: Locator) {
+export async function expectSessionExpiredOnTop(page: Page, opened?: Locator) {
     const alert = page.getByRole('alertdialog', { name: '로그인 세션이 만료되었어요', exact: true });
     await expect(alert).toBeVisible({ timeout: 10_000 });
     await expect(alert).toHaveCount(1);
@@ -16,6 +16,7 @@ export async function expectSessionExpiredOnTop(page: Page, opened: Locator) {
     await expect(confirm, '"확인" 포커스').toBeFocused();
     // 늦게 돌아오는 포커스(모달이 닫히며 연 버튼으로)가 빼앗지 않는다
     await page.waitForTimeout(500);
+    await expect(alert, '안내가 다른 안내로 바뀌지 않음(0.5초 뒤)').toBeVisible({ timeout: 100 });
     await expect(confirm, '"확인" 포커스(0.5초 뒤)').toBeFocused({ timeout: 100 });
     for (const key of ['Tab', 'Shift+Tab', 'Tab']) {
         await page.keyboard.press(key);
@@ -31,7 +32,7 @@ export async function expectSessionExpiredOnTop(page: Page, opened: Locator) {
         });
     expect(await reachable(alert), '안내가 맨 위').toBe(true);
     expect(await reachable(confirm), '"확인"이 맨 위').toBe(true);
-    for (const button of await opened.getByRole('button').all()) {
+    for (const button of (await opened?.getByRole('button').all()) ?? []) {
         expect(await reachable(button), '열려 있던 모달의 버튼은 안내에 덮임').toBe(false);
     }
 

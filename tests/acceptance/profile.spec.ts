@@ -1623,6 +1623,63 @@ test.describe('23. 문제 이미지 올리기도 4MB', () => {
     const DEEPS_IMAGE = `/studies/${S}/deeps/images`;
     const stored = `https://${IMAGE_HOST}/quiz/1.webp`;
     const visibleText = (page: Page) => page.locator('body').evaluate((el) => (el as HTMLElement).innerText);
+    /** 편집기 도구 줄로 파일을 고른다 */
+    const attach = async (page: Page, editor: Locator, file: PickFile) => {
+        // 실패한 뒤에는 편집기 안에 올리기 칸이 남을 수 있다. 있으면 그 칸(마지막), 없으면 도구 줄 버튼을 누른다
+        const tool = editor.locator('xpath=ancestor::*[.//button][1]').getByRole('button', { name: /이미지/ }).last();
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tool.click()]);
+        await chooser.setFiles(file);
+    };
+    /** size 바이트 PNG를 편집기 본문에 끌어다 놓는다 */
+    const drop = (editor: Locator, size: number) =>
+        editor.evaluate(
+            (el, { png, size }) => {
+                const bytes = new Uint8Array(size);
+                bytes.set(Uint8Array.from(atob(png), (c) => c.charCodeAt(0)));
+                const dataTransfer = new DataTransfer();
+                dataTransfer.items.add(new File([bytes], 'drop.png', { type: 'image/png' }));
+                const r = el.getBoundingClientRect();
+                const at = { clientX: r.x + 20, clientY: r.y + 20, bubbles: true, cancelable: true, dataTransfer };
+                const target = document.elementFromPoint(at.clientX, at.clientY) ?? el;
+                target.dispatchEvent(new DragEvent('dragover', at));
+                target.dispatchEvent(new DragEvent('drop', at));
+            },
+            { png: PNG64.toString('base64'), size },
+        );
+
+    for (const how of ['파일 선택', '끌어다 놓기']) {
+        const openEditor = async (page: Page) => {
+            await serveImages(page);
+            await openAt(page, `${STUDY}/create-quiz`, '문제 출제하기');
+            const editor = page.locator('[contenteditable="true"]').first();
+            await expect(editor).toBeVisible();
+            await editor.click();
+            return editor;
+        };
+        const send = (page: Page, editor: Locator) => (how === '파일 선택' ? attach(page, editor, imageFile()) : drop(editor, 1000));
+
+        test(`출제 편집기 ${how}: 401이면 세션 만료 안내가 업로드 실패 안내로 바뀌지 않고, "확인"을 누르면 /login`, async ({ page }) => {
+            const editor = await openEditor(page);
+            await dropSession();
+            await send(page, editor);
+            await expectSessionExpiredOnTop(page);
+        });
+
+        test(`출제 편집기 ${how}: 500이면 업로드 실패 안내, 확인하면 그 화면 그대로`, async ({ page }) => {
+            const editor = await openEditor(page);
+            await patchFakes({ errors: { [`POST ${DEEPS_IMAGE}`]: nest(500, IMAGE_MSG.storage) } });
+            await send(page, editor);
+            const notice = page.getByRole('alertdialog', { name: '이미지 업로드에 실패했어요', exact: true });
+            await expect(notice).toBeVisible({ timeout: 10_000 });
+            await expect(page.getByText(SESSION_EXPIRED)).toHaveCount(0);
+            expect(await backendCalls('POST', DEEPS_IMAGE)).toHaveLength(1);
+            await button(notice, '확인').click();
+            await expect(notice).toHaveCount(0);
+            await expect(editor).toBeVisible();
+            await expect(page).toHaveURL(`${BROWSER_URL}${STUDY}/create-quiz`);
+        });
+    }
+
     for (const [name, url, heading] of [
         ['출제 편집기', `${STUDY}/create-quiz`, '문제 출제하기'],
         ['답변 편집기', `${STUDY}/quiz/${Q_ONGOING}`, ONGOING_TITLE],
@@ -1633,14 +1690,8 @@ test.describe('23. 문제 이미지 올리기도 4MB', () => {
             const editor = page.locator('[contenteditable="true"]').first();
             await expect(editor).toBeVisible();
             const api = watchApi(page);
-            const attach = async (file: PickFile) => {
-                // 실패한 뒤에는 편집기 안에 올리기 칸이 남을 수 있다. 있으면 그 칸(마지막), 없으면 도구 줄 버튼을 누른다
-                const tool = editor.locator('xpath=ancestor::*[.//button][1]').getByRole('button', { name: /이미지/ }).last();
-                const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tool.click()]);
-                await chooser.setFiles(file);
-            };
             await editor.click();
-            await attach(imageFile('png', IMAGE_LIMIT + 1));
+            await attach(page, editor, imageFile('png', IMAGE_LIMIT + 1));
             await expect.poll(() => visibleText(page), { message: '크기 안내' }).toMatch(/4\s*MB/);
             expect(await visibleText(page)).not.toMatch(/5\s*MB/);
             expect(api.filter((r) => r.startsWith('POST'))).toEqual([]);
@@ -1649,7 +1700,7 @@ test.describe('23. 문제 이미지 올리기도 4MB', () => {
             const confirm = page.getByRole('button', { name: '확인', exact: true }).filter({ visible: true });
             if (await confirm.count()) await confirm.click();
             await expect(confirm).toHaveCount(0);
-            await attach(imageFile('png', IMAGE_LIMIT));
+            await attach(page, editor, imageFile('png', IMAGE_LIMIT));
             await expect(editor.locator(`img[src="${stored}"]`)).toHaveCount(1, { timeout: 10_000 });
             const sent = (await backendCalls('POST', DEEPS_IMAGE)).map((c) => (c.body as MultipartBody).multipart?.map((p) => p.size));
             expect(sent).toEqual([[IMAGE_LIMIT]]);
@@ -1662,29 +1713,14 @@ test.describe('23. 문제 이미지 올리기도 4MB', () => {
             await expect(editor).toBeVisible();
             await editor.click();
             const api = watchApi(page);
-            const drop = (size: number) =>
-                editor.evaluate(
-                    (el, { png, size }) => {
-                        const bytes = new Uint8Array(size);
-                        bytes.set(Uint8Array.from(atob(png), (c) => c.charCodeAt(0)));
-                        const dataTransfer = new DataTransfer();
-                        dataTransfer.items.add(new File([bytes], 'drop.png', { type: 'image/png' }));
-                        const r = el.getBoundingClientRect();
-                        const at = { clientX: r.x + 20, clientY: r.y + 20, bubbles: true, cancelable: true, dataTransfer };
-                        const target = document.elementFromPoint(at.clientX, at.clientY) ?? el;
-                        target.dispatchEvent(new DragEvent('dragover', at));
-                        target.dispatchEvent(new DragEvent('drop', at));
-                    },
-                    { png: PNG64.toString('base64'), size },
-                );
-            await drop(IMAGE_LIMIT + 1);
+            await drop(editor, IMAGE_LIMIT + 1);
             const notice = page.getByRole('alertdialog').filter({ hasText: /4\s*MB/ });
             await expect(notice).toBeVisible({ timeout: 10_000 });
             expect(api.filter((r) => r.startsWith('POST'))).toEqual([]);
             await expect(editor.locator('img')).toHaveCount(0);
             await button(notice, '확인').click();
             await expect(notice).toHaveCount(0);
-            await drop(IMAGE_LIMIT);
+            await drop(editor, IMAGE_LIMIT);
             await expect(editor.locator(`img[src="${stored}"]`)).toHaveCount(1, { timeout: 10_000 });
             const sent = (await backendCalls('POST', DEEPS_IMAGE)).map((c) => (c.body as MultipartBody).multipart?.map((p) => p.size));
             expect(sent).toEqual([[IMAGE_LIMIT]]);
