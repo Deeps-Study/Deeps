@@ -357,7 +357,10 @@ test.describe('5. (새 디자인 화면) 앱이 새 포커스 표시를 그리�
             const results = [];
             for (const { how, handle, focused } of seen) {
                 const problems = focusProblems(focused, await focusStyle(handle), ring);
-                results.push({ how, element: await describeElement(handle), problems });
+                const element = await describeElement(handle);
+                // #190(3-9 조건 22): 프로필 버튼은 포커스 윤곽선(3:1 이상)을 그리도록 정했다. profile.spec.ts에서 본다.
+                if (/ 프로필 보기$/.test(element)) continue;
+                results.push({ how, element, problems });
             }
             expect(results.filter((r) => r.problems.length > 0), JSON.stringify(results, null, 1)).toEqual([]);
         });

@@ -842,7 +842,10 @@ test.describe('17. 없애는 것은 자리표시도 없다(개요·문제 탭, �
             }
             expect(text).not.toMatch(/코인|퀘스트|현상금/);
             // #183(3-7)부터 풀이 탭이 있다(study-solutions.spec.ts 1절). 여기서는 더 보지 않는다.
-            await expect(page.getByRole('button', { name: /프로필 보기/ })).toHaveCount(0);
+            // #190(3-9): 프로필 버튼은 추천 랭킹의 멤버(3명)에만 있다. 문제 행에는 없다(profile.spec.ts).
+            const ranking = sectionOf(page, '추천 랭킹', '세번째멤버');
+            await expect(ranking.getByRole('button', { name: /프로필 보기$/ })).toHaveCount(3);
+            await expect(page.getByRole('button', { name: /프로필 보기/ })).toHaveCount(3);
         });
     }
 });

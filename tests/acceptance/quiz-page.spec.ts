@@ -1172,7 +1172,9 @@ test.describe('29. 멤버 답변 Card(풀이자): 다른 멤버 답변, 내 답�
         const ys = [(await box(mine)).y, (await box(b)).y, (await box(a)).y];
         expect(ys, '내 답변 → 나(먼저 제출) → 가').toEqual([...ys].sort((x, y) => x - y));
         await expect(text(mine, MY_HEADING)).toHaveCount(1);
-        await expect(mine.getByRole('button')).toHaveCount(0);
+        // #190(3-9): 내 답변 항목의 버튼은 내 프로필 하나뿐(추천 버튼 없음)
+        await expect(mine.getByRole('button')).toHaveCount(1);
+        await expect(button(mine, `${ME.nickname} 프로필 보기`)).toHaveCount(1);
         await expect(mine.getByText(/추천\s*3/)).toBeVisible();
         await expect(recommendButtons(a)).toHaveCount(1);
         await expect(recommendButtons(b)).toHaveCount(1);
@@ -1185,7 +1187,9 @@ test.describe('29. 멤버 답변 Card(풀이자): 다른 멤버 답변, 내 답�
         const mine = memberItem(card, ME.nickname, MY_TEXT);
         await expect(mine).toBeVisible();
         await expect(text(mine, MY_HEADING)).toHaveCount(1);
-        await expect(mine.getByRole('button')).toHaveCount(0);
+        // #190(3-9): 내 답변 항목의 버튼은 내 프로필 하나뿐(추천 버튼 없음)
+        await expect(mine.getByRole('button')).toHaveCount(1);
+        await expect(button(mine, `${ME.nickname} 프로필 보기`)).toHaveCount(1);
         const t = await visibleText(mine);
         expect(t).not.toMatch(/추천\s*\d/);
         expect(t).not.toMatch(/undefined|NaN|null/);

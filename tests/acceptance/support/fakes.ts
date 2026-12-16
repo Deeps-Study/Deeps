@@ -145,6 +145,18 @@ export interface FakeState {
     learning: { answered: FakeLearningItem[]; created: FakeLearningItem[] };
     /** #188 deepsId -> 문제 하나 응답(그대로). 없으면 404 */
     learningDeeps: Record<string, unknown>;
+    /**
+     * #190(deeps-server#62): 켜면 GET /users/me에 imageEditable: true를 넣고 PUT·DELETE /users/me/image를 흉내 낸다.
+     * 끄면(기본) 신호가 없는 옛 백엔드이고 두 경로는 404. 모양은 support/profile-image-shape.mjs.
+     */
+    imageEditable: boolean;
+    /** #190 성공한 올리기 수 */
+    imageUploads: number;
+}
+
+/** #190 multipart 본문 기록(BackendCall.body) */
+export interface MultipartBody {
+    multipart: { name: string; filename: string | null; type: string | null; size: number; head: string; sha256: string }[] | null;
 }
 
 /** #188 내 학습 목록 응답 항목. 옛 응답 흉내로 isMember·studyStatus·type·result를 뺄 수 있다 */

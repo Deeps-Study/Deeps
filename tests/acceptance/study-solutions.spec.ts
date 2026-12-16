@@ -161,6 +161,9 @@ function commentsOfA() {
     return [c3, r2, x1, c1, r1, c2];
 }
 const A_ORDER = [DELETED_PLACE, '가짜 지운 댓글 아래 답글', '가짜 출제자 피드백', '가짜 내 답글', '가짜 멤버 댓글'];
+/** #190(3-9): A의 댓글에서 프로필 버튼이 있는 작성자(화면 순서, 지운 댓글 빼고) */
+const A_AUTHORS = [HOSTM, HOSTM, ME, THIRD];
+const profileName = (who: Who) => `${who.nickname} 프로필 보기`;
 const commentsOfC = () => [
     cm(C.answerId, HOSTM, '가짜 코드 답 댓글 하나', '2030-03-12T02:00:00.000Z'),
     cm(C.answerId, THIRD, '가짜 코드 답 댓글 둘', '2030-03-12T03:00:00.000Z'),
@@ -1055,10 +1058,15 @@ test.describe('9·10. "댓글 N개 보기" 펼치기·접기', () => {
         await expect(c1li.getByRole('list', { name: REPLIES_LIST, exact: true }).getByText('가짜 내 답글', { exact: true })).toBeVisible();
         await expect(c1li.getByText(CREATOR_TAG).first()).toBeVisible();
         await expect(c1li.getByText(HOSTM.nickname, { exact: true }).first()).toBeVisible();
-        // 읽기 전용
+        // 읽기 전용. #190(3-9): 누를 것은 지우지 않은 댓글·답글마다 작성자 프로필 버튼 하나뿐이다(지운 자리에는 없음).
         await expect(panel.getByRole('textbox')).toHaveCount(0);
-        await expect(panel.getByRole('button')).toHaveCount(0);
-        expect(await listEl.evaluate((el) => el.querySelectorAll('a, button, input, textarea, select, [tabindex]:not([tabindex="-1"])').length), '목록 안 누를 것 없음').toBe(0);
+        const pressable = await listEl.evaluate((el) =>
+            Array.from(el.querySelectorAll('a, button, input, textarea, select, [tabindex]:not([tabindex="-1"])')).map(
+                (e) => `${e.tagName} ${e.getAttribute('aria-label') ?? e.textContent ?? ''}`,
+            ),
+        );
+        expect(pressable, '목록 안 누를 것은 프로필 버튼뿐').toEqual(A_AUTHORS.map((w) => `BUTTON ${profileName(w)}`));
+        await expect(panel.getByRole('button'), '답글·삭제 버튼 없음').toHaveCount(A_AUTHORS.length);
         // 끝 링크
         const go = card.getByRole('link', { name: GO_COMMENT, exact: true });
         await expect(go).toHaveAttribute('href', quizPath(A.deepsId));
@@ -1546,7 +1554,7 @@ test.describe('19. 새 글자·배지·버튼 대비 4.5 이상', () => {
 });
 
 test.describe('20. 목록 구조·버튼·키보드 순서', () => {
-    test('ul/li 이름 "내가 제출한 풀이", 버튼은 type=button, Tab: 카드 링크 → 댓글 버튼 → (펼침) 링크 / (실패) 다시 시도 → 다음 카드 … → 더 보기', async ({ page }) => {
+    test('ul/li 이름 "내가 제출한 풀이", 버튼은 type=button, Tab: 카드 링크 → 댓글 버튼 → (펼침) 작성자 프로필·링크 / (실패) 다시 시도 → 다음 카드 … → 더 보기', async ({ page }) => {
         const items = [...BASE, ...fillers(11)];
         await openCards(page, { items });
         expect(await list(page).evaluate((el) => el.tagName)).toBe('UL');
@@ -1566,7 +1574,8 @@ test.describe('20. 목록 구조·버튼·키보드 순서', () => {
         for (const item of order) {
             expected.push(`link:${item.title}`);
             if (item.revealed && item.commentCount > 0) expected.push('button:comment');
-            if (item === A) expected.push(`link:${GO_COMMENT}`);
+            // #190(3-9): 펼친 댓글마다 작성자 프로필 버튼 하나
+            if (item === A) expected.push(...A_AUTHORS.map((w) => `button:${profileName(w)}`), `link:${GO_COMMENT}`);
             if (item === C) expected.push(`button:${RETRY}`);
         }
         expected.push(`button:${MORE}`);
@@ -1577,7 +1586,8 @@ test.describe('20. 목록 구조·버튼·키보드 순서', () => {
                 await page.evaluate(() => {
                     const el = document.activeElement as HTMLElement;
                     const role = el.tagName === 'A' ? 'link' : el.tagName === 'BUTTON' ? 'button' : el.tagName;
-                    const name = el.tagName === 'A' ? (el.querySelector('h3')?.textContent ?? el.textContent ?? '') : el.textContent ?? '';
+                    const own = el.getAttribute('aria-label') ?? el.textContent ?? '';
+                    const name = el.tagName === 'A' ? (el.querySelector('h3')?.textContent ?? el.textContent ?? '') : / 프로필 보기$/.test(own) ? own : el.textContent ?? '';
                     const label = name.replace(/\s+/g, ' ').trim();
                     return `${role}:${role === 'button' && /^댓글 (\d+개 보기|접기)$/.test(label) ? 'comment' : label}`;
                 }),

@@ -51,6 +51,7 @@ import {
     learningPage,
     parseQuery as parseLearningQuery,
 } from './my-learning-shape.mjs';
+import { IMAGE_PATH, checkImageBody, multipartSummary, uploadedUrl } from './profile-image-shape.mjs';
 import { randomUUID } from 'node:crypto';
 
 const backendUrl = assertLoopback('BACKEND_URL');
@@ -174,6 +175,12 @@ const initialState = () => ({
     learning: { answered: [], created: [] },
     // { [deepsId]: 문제 하나 응답 }
     learningDeeps: {},
+    // 이슈 #190(3-9) 프로필 이미지 올리기·지우기(deeps-server#62). 모양은 support/profile-image-shape.mjs 한 곳에 있다.
+    // 켜면: GET /users/me에 imageEditable: true, PUT·DELETE /users/me/image가 user.image를 바꾼다(형식·크기·파일 수 400).
+    // 끄면(기본) 신호가 없는 옛 백엔드(조건 20)이고 두 경로는 Nest 기본 404. errors·delays·failures가 있으면 그쪽이 먼저다.
+    imageEditable: false,
+    // 성공한 올리기 수(새 주소 번호)
+    imageUploads: 0,
 });
 let state = initialState();
 
@@ -190,7 +197,11 @@ const weeklyReportBody = ({ total, completed, nextStudyId }) => ({
 async function readBody(req) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    const text = Buffer.concat(chunks).toString('utf8');
+    const raw = Buffer.concat(chunks);
+    // #190: 파일은 원문 대신 칸 이름·크기·해시로 기록한다(4MB 파일, 글로 바꾸면 깨지는 바이트)
+    const contentType = req.headers['content-type'] ?? '';
+    if (/^multipart\/form-data/i.test(contentType)) return multipartSummary(raw, contentType);
+    const text = raw.toString('utf8');
     try {
         return JSON.parse(text);
     } catch {
@@ -984,8 +995,16 @@ async function business(call, res) {
         state.refreshTokens = {};
         return send(res, 200, { message: '회원 탈퇴가 완료되었습니다.' });
     }
+    if (call.path === IMAGE_PATH && (call.method === 'PUT' || call.method === 'DELETE')) {
+        if (!state.imageEditable) return send(res, 404, { statusCode: 404, message: `Cannot ${mutation}`, error: 'Not Found' });
+        const invalid = call.method === 'PUT' ? checkImageBody(call.body) : null;
+        if (invalid) return sendError(res, nest(400, invalid));
+        const image = call.method === 'PUT' ? uploadedUrl(++state.imageUploads) : null;
+        state.user = { ...(state.user ?? {}), image };
+        return send(res, 200, { image });
+    }
     if (call.method === 'GET' && call.path === '/users/me') {
-        return send(res, 200, state.user ?? {});
+        return send(res, 200, { ...(state.user ?? {}), ...(state.imageEditable ? { imageEditable: true } : {}) });
     }
     if (call.method === 'GET' && call.path === '/users/me/nickname/check') {
         const nickname = new URLSearchParams(call.search).get('nickname') ?? '';
