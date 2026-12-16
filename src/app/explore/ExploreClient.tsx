@@ -14,8 +14,8 @@ import { triggerAlertModal } from '@/utils/alertModalStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { ExploreCard, ExploreSkeletons, listGridClass } from './ExploreCard';
 import {
-    clampQuery,
     exploreHref,
+    limitTyped,
     normalizeQuery,
     parseExplorePage,
     type ExplorePage,
@@ -85,8 +85,29 @@ async function fetchPreview(
     }
 }
 
+/** 지금 주소의 검색어. 검색 직후에는 useSearchParams보다 먼저 바뀌어 있다 */
+const addressQuery = () =>
+    normalizeQuery(new URLSearchParams(window.location.search).get('q'));
+
+/** 입력칸의 글을 50자로 맞춘다. 넘친 글을 뺄 때 커서가 끝으로 가지 않게 입력칸을 직접 고친다 */
+function limitInput(input: HTMLInputElement): string {
+    const { value, caret } = limitTyped(
+        input.value,
+        input.selectionStart ?? input.value.length,
+    );
+    if (value !== input.value) {
+        input.value = value;
+        input.setSelectionRange(caret, caret);
+    }
+    return value;
+}
+
 type ListState =
-    | { status: 'loading' }
+    | {
+          status: 'loading';
+          /** 열려 있던 모달을 닫았으면 목록 이름으로(누른 카드가 사라졌다) */
+          focus: 'heading' | null;
+      }
     | { status: 'failed'; message: string; retrying: boolean; attempt: number }
     | {
           status: 'ready';
@@ -128,7 +149,12 @@ export function ExploreClient() {
 
     const [text, setText] = useState(q);
     const [shownQ, setShownQ] = useState(q);
-    const [state, setState] = useState<ListState>({ status: 'loading' });
+    const [state, setState] = useState<ListState>({
+        status: 'loading',
+        focus: null,
+    });
+    // 검색으로 주소에 넣었고 아직 q에 반영되지 않은 검색어들
+    const [pushed, setPushed] = useState<string[]>([]);
     // 같은 검색어로 다시 찾을 때 올린다
     const [round, setRound] = useState(0);
     const [opening, setOpening] = useState<{
@@ -143,10 +169,25 @@ export function ExploreClient() {
     // 주소의 검색어가 바뀌면 앞 결과를 바로 지운다(앞 검색어의 카드를 새 결과로 오해하지 않게).
     if (q !== shownQ) {
         setShownQ(q);
-        setText(q);
-        setState({ status: 'loading' });
+        // 직접 검색한 것이면 검색칸은 이미 맞다. 그 뒤에 친 글을 되돌리지 않는다.
+        const index = pushed.indexOf(q);
+        setPushed(pushed.slice(index + 1));
+        if (index < 0) setText(q);
+        setState({ status: 'loading', focus: dialog ? 'heading' : null });
         setOpening(null);
+        setDialog(null);
     }
+
+    // 검색이 반영되기 전에 뒤로 가면 q가 바뀌지 않으므로 검색칸을 여기서 주소에 맞춘다.
+    useEffect(() => {
+        const onPopState = () => {
+            if (window.location.pathname !== '/explore') return;
+            setPushed([]);
+            setText(addressQuery());
+        };
+        window.addEventListener('popstate', onPopState);
+        return () => window.removeEventListener('popstate', onPopState);
+    }, []);
 
     useEffect(() => {
         let stale = false;
@@ -170,7 +211,11 @@ export function ExploreClient() {
     }, [q, round]);
 
     useEffect(() => {
-        if (state.status !== 'ready' || state.focus === null) return;
+        if (state.status === 'failed' || state.focus === null) return;
+        if (state.status === 'loading') {
+            headingRef.current?.focus();
+            return;
+        }
         // 기다리는 동안 검색칸이나 모달로 옮겨 갔으면 포커스를 빼앗지 않는다.
         const active = document.activeElement;
         if (active && active !== document.body && !sectionRef.current?.contains(active))
@@ -216,21 +261,19 @@ export function ExploreClient() {
     const search = (value: string) => {
         const next = normalizeQuery(value);
         setText(next);
-        const current = normalizeQuery(
-            new URLSearchParams(window.location.search).get('q'),
-        );
-        if (next === current) {
-            setState({ status: 'loading' });
+        if (next === addressQuery()) {
+            setState({ status: 'loading', focus: null });
             setOpening(null);
             setRound((n) => n + 1);
         } else {
+            setPushed((prev) => [...prev, next]);
             window.history.pushState(null, '', exploreHref(next));
         }
     };
 
     /** 검색어 지우기·전체 보기: 검색 중이었으면 전체 목록으로 돌아간다 */
     const clear = () => {
-        if (q) search('');
+        if (addressQuery()) search('');
         else setText('');
         inputRef.current?.focus();
     };
@@ -303,7 +346,7 @@ export function ExploreClient() {
             >
                 <div className="relative min-w-0 flex-1">
                     <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-foreground-muted" />
-                    {/* maxLength는 UTF-16으로 세어 이모지를 두 자로 보므로 쓰지 않고 clampQuery로 자른다 */}
+                    {/* maxLength는 UTF-16으로 세어 이모지를 두 자로 보므로 쓰지 않고 limitInput으로 맞춘다 */}
                     <input
                         ref={inputRef}
                         type="search"
@@ -313,14 +356,17 @@ export function ExploreClient() {
                         autoComplete="off"
                         value={text}
                         onChange={(event) => {
-                            const { value } = event.target;
                             // 한글 조합 중에 값을 바꾸면 조합이 깨진다. 조합이 끝난 뒤 자른다.
                             const composing = (event.nativeEvent as InputEvent)
                                 .isComposing;
-                            setText(composing ? value : clampQuery(value));
+                            setText(
+                                composing
+                                    ? event.target.value
+                                    : limitInput(event.target),
+                            );
                         }}
                         onCompositionEnd={(event) =>
-                            setText(clampQuery(event.currentTarget.value))
+                            setText(limitInput(event.currentTarget))
                         }
                         onKeyDown={(event) => {
                             // 한글 조합 중 Enter(조합 확정)로는 찾지 않는다.
