@@ -37,6 +37,7 @@ import { F, quizTypeRaw } from './support/quiz-shape.mjs';
 import { anyShown, sectionOf } from './support/study';
 import { choiceCard, oxCard, submissionsCard } from './support/submissions';
 import { contrastRatio, toSrgb } from './support/color';
+import { expectSessionExpiredOnTop } from './support/session-expired';
 
 // ─── 문구 ──────────────────────────────────────────────────────
 const CHANGE = '프로필 이미지 바꾸기';
@@ -733,7 +734,7 @@ test.describe('8. 기본 이미지로 바꾸기 요청', () => {
         const d = await openReset(page);
         await dropSession();
         await okButton(d).click();
-        await expect(page.getByText(SESSION_EXPIRED).filter({ visible: true }).first()).toBeVisible({ timeout: 10_000 });
+        await expectSessionExpiredOnTop(page, d);
     });
 });
 
@@ -1644,11 +1645,46 @@ test.describe('23. 문제 이미지 올리기도 4MB', () => {
             expect(await visibleText(page)).not.toMatch(/5\s*MB/);
             expect(api.filter((r) => r.startsWith('POST'))).toEqual([]);
             await expect(editor.locator('img')).toHaveCount(0);
-            // 안내가 편집기를 덮는 모달이면 닫고 이어 간다(지금 앱의 안내 모달에는 role="dialog"가 없다)
+            // 안내가 편집기를 덮는 모달이면 닫고 이어 간다
             const confirm = page.getByRole('button', { name: '확인', exact: true }).filter({ visible: true });
             if (await confirm.count()) await confirm.click();
             await expect(confirm).toHaveCount(0);
             await attach(imageFile('png', IMAGE_LIMIT));
+            await expect(editor.locator(`img[src="${stored}"]`)).toHaveCount(1, { timeout: 10_000 });
+            const sent = (await backendCalls('POST', DEEPS_IMAGE)).map((c) => (c.body as MultipartBody).multipart?.map((p) => p.size));
+            expect(sent).toEqual([[IMAGE_LIMIT]]);
+        });
+
+        test(`${name}: 본문에 끌어다 놓아도 1바이트 넘으면 요청 없이 안내, 정확히 4MB는 보내고 본문에 들어간다`, async ({ page }) => {
+            await serveImages(page);
+            await openAt(page, url, heading, { extra: { mutations: { [`POST ${DEEPS_IMAGE}`]: { url: stored } } } });
+            const editor = page.locator('[contenteditable="true"]').first();
+            await expect(editor).toBeVisible();
+            await editor.click();
+            const api = watchApi(page);
+            const drop = (size: number) =>
+                editor.evaluate(
+                    (el, { png, size }) => {
+                        const bytes = new Uint8Array(size);
+                        bytes.set(Uint8Array.from(atob(png), (c) => c.charCodeAt(0)));
+                        const dataTransfer = new DataTransfer();
+                        dataTransfer.items.add(new File([bytes], 'drop.png', { type: 'image/png' }));
+                        const r = el.getBoundingClientRect();
+                        const at = { clientX: r.x + 20, clientY: r.y + 20, bubbles: true, cancelable: true, dataTransfer };
+                        const target = document.elementFromPoint(at.clientX, at.clientY) ?? el;
+                        target.dispatchEvent(new DragEvent('dragover', at));
+                        target.dispatchEvent(new DragEvent('drop', at));
+                    },
+                    { png: PNG64.toString('base64'), size },
+                );
+            await drop(IMAGE_LIMIT + 1);
+            const notice = page.getByRole('alertdialog').filter({ hasText: /4\s*MB/ });
+            await expect(notice).toBeVisible({ timeout: 10_000 });
+            expect(api.filter((r) => r.startsWith('POST'))).toEqual([]);
+            await expect(editor.locator('img')).toHaveCount(0);
+            await button(notice, '확인').click();
+            await expect(notice).toHaveCount(0);
+            await drop(IMAGE_LIMIT);
             await expect(editor.locator(`img[src="${stored}"]`)).toHaveCount(1, { timeout: 10_000 });
             const sent = (await backendCalls('POST', DEEPS_IMAGE)).map((c) => (c.body as MultipartBody).multipart?.map((p) => p.size));
             expect(sent).toEqual([[IMAGE_LIMIT]]);

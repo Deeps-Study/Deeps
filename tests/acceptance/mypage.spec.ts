@@ -50,6 +50,7 @@ import { BROWSER_URL } from './support/env';
 import { patchFakes, readFakes, resetFakes, type FakeState } from './support/fakes';
 import { clickUntilVisible } from './support/home';
 import { anyShown } from './support/study';
+import { expectSessionExpiredOnTop } from './support/session-expired';
 
 // ─── 문구(docs/stage7-mypage.md 초안 1, 질문 4) ─────────────────
 const H1 = '마이페이지';
@@ -1193,6 +1194,14 @@ test.describe('30~36. 계정 관리·탈퇴 모달', () => {
             await expect(button(dialog, DIALOG_CANCEL)).toBeEnabled();
         });
     }
+
+    test('#190. 탈퇴 모달에서 401이면 세션 만료 안내가 모달 위에 보이고 "확인"에 포커스, 누르면 /login', async ({ page }) => {
+        await resetFakes(fakes());
+        const dialog = await openDialog(page);
+        await patchFakes({ redis: { 'token:refresh-e2e': null }, accessTokens: [], refreshTokens: {}, rejectStatus: 401 });
+        await button(dialog, DIALOG_CONFIRM).click();
+        await expectSessionExpiredOnTop(page, dialog);
+    });
 });
 
 test.describe('37~38. 세션', () => {
