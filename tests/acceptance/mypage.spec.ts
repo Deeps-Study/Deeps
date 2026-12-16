@@ -19,6 +19,7 @@
 //    "본문 폭 1280px 이하"는 1920px 화면에서 프로필 Card 왼쪽 끝 ~ 프로필 정보 Card 오른쪽 끝이 1280px 이하인 것이다.
 // 3. 금지 글(2)은 화면 전체(body)의 보이는 글(innerText)로 본다. "회원 탈퇴"는 있어야 하므로 "회원탈퇴"만 금지한다.
 //    업로드 버튼은 이름에 "업로드"·"사진"·"이미지 변경"이 든 버튼·링크와 파일 입력칸이 없는 것으로 본다.
+//    #190(3-9): 이미지 신호(imageEditable)가 없는 백엔드에서만 그렇다. 신호가 있으면 "프로필 이미지 바꾸기" 버튼과 입력칸이 하나씩 있다(profile.spec.ts).
 // 4. `main-*` 검사(3)는 <main>과 그 안 요소의 class 낱말에서 변형(`hover:` 등)을 뺀 뒤 `main-`으로 시작하거나 `-main-`이 든 것이다.
 // 5. 프로필 이미지(8)는 Card 안 <img>가 그 이미지를 실제로 읽었고(naturalWidth > 0), 그 img 또는 Card 안 조상 중 하나가
 //    64px(±1) 정사각형에 모서리 반지름이 폭의 절반 이상인 것이다. 첫 글자는 같은 모양 안의 글로 본다.
@@ -336,7 +337,8 @@ test.describe('1~3. 틀: AppShell 안 h1·프로필·프로필 정보·계정 �
         await expect(heading(page, ACCOUNT_HEADING)).toBeVisible();
     });
 
-    test('2. 옛 글·범위 밖 글이 없고 프로필 이미지 업로드 버튼이 없다', async ({ page }) => {
+    // #190: 기본 가짜 백엔드에는 imageEditable 신호가 없다(옛 백엔드). 신호가 있을 때는 바로 아래 시험.
+    test('2. 옛 글·범위 밖 글이 없고 프로필 이미지 업로드 버튼이 없다(이미지 신호 없는 백엔드)', async ({ page }) => {
         await openWithGrass(page, total(activity()));
         const body = await page.locator('body').evaluate((el) => (el as HTMLElement).innerText);
         const found = FORBIDDEN_WORDS.filter((w) => body.includes(w));
@@ -345,6 +347,19 @@ test.describe('1~3. 틀: AppShell 안 h1·프로필·프로필 정보·계정 �
         await expect(page.getByRole('button', { name: /업로드|사진|이미지 변경/ })).toHaveCount(0);
         await expect(page.getByRole('link', { name: /업로드|사진|이미지 변경/ })).toHaveCount(0);
         await expect(page.locator('input[type="file"]')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: /이미지/ })).toHaveCount(0);
+    });
+
+    test('2. 이미지 신호가 있어도 옛 글·범위 밖 글이 없고, 이미지 버튼은 "프로필 이미지 바꾸기" 하나(#190)', async ({ page }) => {
+        await resetFakes(fakes({ extra: { imageEditable: true } }));
+        await openWithGrass(page, total(activity()));
+        await expect(page.getByRole('button', { name: '프로필 이미지 바꾸기', exact: true })).toHaveCount(1);
+        const body = await page.locator('body').evaluate((el) => (el as HTMLElement).innerText);
+        expect(FORBIDDEN_WORDS.filter((w) => body.includes(w)), '화면에 없어야 하는 글').toEqual([]);
+        await expect(page.getByRole('button', { name: /업로드|사진|이미지/ })).toHaveCount(1);
+        await expect(page.getByRole('link', { name: /업로드|사진|이미지/ })).toHaveCount(0);
+        await expect(page.locator('input[type="file"]')).toHaveCount(1);
+        await expect(page.locator('input[type="file"]'), '입력칸은 보이지 않음').toBeHidden();
     });
 
     test('3. 마이페이지 요소의 class에 main-*가 없다(수정 중·탈퇴 모달 포함)', async ({ page }) => {

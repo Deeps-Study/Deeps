@@ -121,6 +121,9 @@ const delegateButton = (page: Page, m: FakeMember) =>
     memberCard(page).getByRole('button', { name: `${m.nickname}에게 방장 위임하기`, exact: true });
 const kickButton = (page: Page, m: FakeMember) =>
     memberCard(page).getByRole('button', { name: `${m.nickname} 내보내기`, exact: true });
+/** #190(3-9) 아바타·닉네임 프로필 버튼 */
+const profileButton = (scope: Locator, m: FakeMember) =>
+    scope.getByRole('button', { name: `${m.nickname} 프로필 보기`, exact: true });
 const delegateDialog = (page: Page) => dialogWith(page, DELEGATE_TITLE).first();
 const kickDialog = (page: Page) => dialogWith(page, KICK_TITLE).first();
 const rankingSection = (page: Page, someone: string) => sectionOf(page, '추천 랭킹', someone);
@@ -584,21 +587,28 @@ test.describe('15·16. 멤버 목록', () => {
         }
         const hostRow = memberRow(page, ME);
         await expect(hostRow.getByText('방장', { exact: true })).toBeVisible();
-        await expect(hostRow.getByRole('button')).toHaveCount(0);
+        // #190(3-9): 행마다 아바타·닉네임이 프로필 버튼 하나다(profile.spec.ts). 방장 행의 버튼은 그것뿐이다.
+        await expect(hostRow.getByRole('button')).toHaveCount(1);
+        await expect(profileButton(hostRow, ME)).toHaveCount(1);
         for (const m of [SKY, SEA]) {
             const row = memberRow(page, m);
             await expect(row.getByText('방장', { exact: true }), `${m.nickname}: 방장 표시 없음`).toHaveCount(0);
             await expect(row.getByRole('button', { name: `${m.nickname}에게 방장 위임하기`, exact: true })).toBeVisible();
             await expect(row.getByRole('button', { name: `${m.nickname} 내보내기`, exact: true })).toBeVisible();
+            await expect(profileButton(row, m)).toHaveCount(1);
+            await expect(row.getByRole('button'), `${m.nickname}: 프로필·위임·내보내기 셋`).toHaveCount(3);
         }
-        await expect(memberCard(page).getByRole('button', { name: /프로필 보기/ })).toHaveCount(0);
+        await expect(memberCard(page).getByRole('button', { name: /프로필 보기/ })).toHaveCount(3);
     });
 
     test('방장 혼자면 방장 행 하나만 있고 위임·내보내기 버튼이 없다', async ({ page }) => {
         await openSettings(page, { memberList: [ME] });
         await expect(memberRows(page)).toHaveCount(1);
         await expect(memberRow(page, ME).getByText('방장', { exact: true })).toBeVisible();
-        await expect(memberCard(page).getByRole('button')).toHaveCount(0);
+        await expect(memberCard(page).getByRole('button', { name: /방장 위임하기|내보내기/ })).toHaveCount(0);
+        // #190(3-9): 남는 버튼은 내 프로필 하나
+        await expect(memberCard(page).getByRole('button')).toHaveCount(1);
+        await expect(profileButton(memberRow(page, ME), ME)).toHaveCount(1);
     });
 
     test('멤버 목록을 불러오지 못하면 "멤버 목록을 불러오지 못했어요."가 보인다', async ({ page }) => {

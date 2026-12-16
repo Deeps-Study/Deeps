@@ -1128,16 +1128,16 @@ test.describe('[M] 마이페이지', () => {
         });
     });
 
-    test('[M3~M6] 메타 글은 foreground-subtle: 이메일, "닉네임" 라벨, 잔디 설명, 계정 관리 설명', async ({ page }) => {
+    // M3(프로필 카드 이메일)은 #190 조건 24에서 대비 4.5 이상으로 바뀌어 profile.spec.ts가 본다(PM 2026-12-16). 나머지 메타 글은 그대로다.
+    test('[M4~M6] 메타 글은 foreground-subtle: "닉네임" 라벨, 잔디 설명, 계정 관리 설명', async ({ page }) => {
         await openMypage(page);
         const info = await borderedCardOf(page, myHeading(page, INFO_HEADING));
         const results = {
-            M3: await colorOf(text(page, MY_EMAIL), MY_EMAIL),
             M4: await colorOf(text(info, '닉네임'), '닉네임'),
             M5: await colorOf(text(page, GRASS_DESC), GRASS_DESC),
             M6: await colorOf(text(page, ACCOUNT_DESC), ACCOUNT_DESC),
         };
-        expect(results).toEqual({ M3: SUBTLE, M4: SUBTLE, M5: SUBTLE, M6: SUBTLE });
+        expect(results).toEqual({ M4: SUBTLE, M5: SUBTLE, M6: SUBTLE });
     });
 
     test('[M7] 잔디 툴팁 그림자 = shadow-lg', async ({ page }) => {

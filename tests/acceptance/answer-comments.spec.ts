@@ -108,6 +108,8 @@ const B_TEXT = '가짜 멤버나 답변 글';
 const aid = (who: Who) => `a-${who.id}`;
 const boxName = (who: Who | 'mine') => (who === 'mine' ? '내 답변에 댓글' : `${who.nickname} 답변에 댓글`);
 const replyName = (nickname: string) => `${nickname} 댓글에 답글`;
+/** #190(3-9) 댓글·답글 작성자 프로필 버튼 이름 */
+const profileName = (nickname: string) => `${nickname} 프로필 보기`;
 
 type Viewer = 'member' | 'creator' | 'viewAnswer' | 'none' | 'solve';
 type QuizType = 'OX' | 'SUBJECTIVE';
@@ -866,8 +868,9 @@ test.describe('10. 지운 댓글', () => {
         expect(st.italic, '기울임 없음').toBe('normal');
         await expect(place.locator('time, img, button')).toHaveCount(0);
         expect(await place.evaluate((el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim()), '글만').toBe(DELETED_PLACE);
-        // 지운 자리에 "답글" 버튼이 없고(조건 18), 남의 답글이라 버튼이 없다
-        await expect(tops.nth(0).getByRole('button')).toHaveCount(0);
+        // 지운 자리에 "답글" 버튼이 없고(조건 18), 남의 답글이라 답글·삭제 버튼이 없다. #190(3-9): 남은 답글 작성자의 프로필 버튼 하나만 있다.
+        await expect(tops.nth(0).getByRole('button')).toHaveCount(1);
+        await expect(replyItems(tops.nth(0)).first().getByRole('button', { name: /프로필 보기$/ })).toHaveCount(1);
     });
 });
 
@@ -1328,7 +1331,8 @@ test.describe('20. "삭제"는 내 댓글·답글에만', () => {
         const names = async (box: Locator) =>
             box.getByRole('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? (e as HTMLElement).innerText.trim()));
         const b1 = await boxIn(page, commentLi(itemA, k1.content), 'k1');
-        expect(await names(b1)).toEqual([replyName(ME.nickname), DEL_MINE_C]);
+        // #190(3-9): 머리 줄 맨 앞은 작성자 프로필 버튼
+        expect(await names(b1)).toEqual([profileName(ME.nickname), replyName(ME.nickname), DEL_MINE_C]);
         await expect(b1.getByRole('button', { name: DEL_MINE_C, exact: true })).toHaveText(/^\s*삭제\s*$/);
         const rb = await rect(b1.getByRole('button', { name: replyName(ME.nickname), exact: true }));
         const db = await rect(b1.getByRole('button', { name: DEL_MINE_C, exact: true }));
@@ -1337,16 +1341,16 @@ test.describe('20. "삭제"는 내 댓글·답글에만', () => {
         expect(rb.y, '글 아래 한 줄').toBeGreaterThanOrEqual(cb.y + cb.height - 1);
         await expect(b1.getByText(CREATOR_TAG), '내가 출제자면 "· 출제자"').toHaveCount(1);
         const br1 = await boxIn(page, commentLi(itemA, kr1.content), 'kr1');
-        expect(await names(br1)).toEqual([DEL_MINE_R]);
+        expect(await names(br1)).toEqual([profileName(ME.nickname), DEL_MINE_R]);
         const br2 = await boxIn(page, commentLi(itemA, kr2.content), 'kr2');
-        expect(await names(br2)).toEqual([]);
+        expect(await names(br2)).toEqual([profileName(A.nickname)]);
         const gap = await br2.evaluate((box, t) => {
             const el = Array.from(box.querySelectorAll('*')).find((e) => e.textContent?.trim() === t && e.children.length === 0) as Element;
             return box.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
         }, kr2.content);
         expect(gap, '남의 답글은 버튼 줄 없음').toBeLessThan(20);
         const b2 = await boxIn(page, commentLi(itemA, k2.content), 'k2');
-        expect(await names(b2), '출제자에게도 남의 댓글 삭제 없음').toEqual([replyName(A.nickname)]);
+        expect(await names(b2), '출제자에게도 남의 댓글 삭제 없음').toEqual([profileName(A.nickname), replyName(A.nickname)]);
     });
 });
 
@@ -1984,18 +1988,23 @@ test.describe('30. 목록 구조·버튼 type·키보드', () => {
         expect(types.every((t) => t === 'button'), `type="button" ${JSON.stringify(types)}`).toBe(true);
         await itemA.getByRole('button', { name: /^추천\s*\d+$/ }).first().focus();
         const seq: string[] = [];
-        for (let i = 0; i < 12; i += 1) {
+        for (let i = 0; i < 16; i += 1) {
             await page.keyboard.press('Tab');
             const a = await active(page);
             seq.push(`${a.tag === 'TEXTAREA' || a.role === 'textbox' ? '입력:' : ''}${a.name}`);
             if (a.name === SUBMIT) break;
         }
+        // #190(3-9): 댓글·답글마다 작성자 프로필 버튼이 그 줄의 다른 버튼보다 먼저
         expect(seq).toEqual([
+            profileName(CREATOR.nickname),
             replyName(CREATOR.nickname),
+            profileName(B.nickname),
+            profileName(ME.nickname),
             DEL_MINE_R,
             `입력:${replyName(CREATOR.nickname)}`,
             REPLY_SUBMIT,
             CANCEL,
+            profileName(ME.nickname),
             replyName(ME.nickname),
             DEL_MINE_C,
             `입력:${boxName(A)}`,

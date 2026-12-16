@@ -13,7 +13,8 @@ interface Row {
     /** 기대하는 백엔드 호출 */
     backend: string;
     body?: object;
-    multipart?: boolean;
+    /** 파일 칸 이름 */
+    multipart?: string;
 }
 
 const S = '/api/studies/[studyId]';
@@ -53,7 +54,7 @@ const matrix: Row[] = [
     {
         route: `POST ${S}/deeps/images`,
         backend: 'POST /studies/s1/deeps/images',
-        multipart: true,
+        multipart: 'file',
     },
     { route: `GET ${D}`, backend: 'GET /studies/s1/deeps/d1' },
     {
@@ -115,6 +116,9 @@ const matrix: Row[] = [
     { route: 'GET /api/users/me/quests', backend: 'GET /users/me/quests' },
     { route: 'GET /api/users/me/coin-transactions', backend: 'GET /users/me/coin-transactions' },
     { route: 'DELETE /api/users/me', backend: 'DELETE /users/me' },
+    // 이슈 #190(3-9) 프로필 이미지 올리기·지우기(완료 조건 19, 백엔드 deeps-server#62와 같은 꼴)
+    { route: 'PUT /api/users/me/image', backend: 'PUT /users/me/image', multipart: 'image' },
+    { route: 'DELETE /api/users/me/image', backend: 'DELETE /users/me/image' },
     {
         route: 'PATCH /api/users/me/nickname',
         backend: 'PATCH /users/me/nickname',
@@ -155,10 +159,11 @@ function call(request: APIRequestContext, row: Row, refreshToken?: string) {
         data: row.body,
         multipart: row.multipart
             ? {
-                  file: {
+                  [row.multipart]: {
                       name: 'fake.png',
                       mimeType: 'image/png',
-                      buffer: Buffer.from('fake'),
+                      // PNG 머리 바이트. 프로필 이미지(#190)는 백엔드가 파일 내용으로 형식을 본다
+                      buffer: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('fake')]),
                   },
               }
             : undefined,
@@ -194,6 +199,8 @@ const validSession = {
     coins: true,
     // #183: 내 답변 목록도 켜야 200(끄면 그 API가 없는 옛 백엔드처럼 404)
     myAnswersList: true,
+    // #190: 프로필 이미지 경로도 켜야 200(끄면 그 API가 없는 옛 백엔드처럼 404)
+    imageEditable: true,
 };
 
 test.describe('라우트 목록', () => {
@@ -275,6 +282,7 @@ for (const row of matrix) {
                 myAnswersList: true,
                 myLearning: true,
                 learningDeeps: LEARNING_DEEPS,
+                imageEditable: true,
             });
             const res = await call(request, row, 'refresh-old');
             expect(res.ok()).toBe(true);
