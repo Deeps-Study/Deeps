@@ -55,6 +55,8 @@ export function TiptapViewer({ html, className }: TiptapViewerProps) {
         <div
             className={cn(
                 'prose prose-sm max-w-none',
+                // 주소처럼 빈칸 없는 긴 글도 줄을 바꾼다(#188). 코드 블록은 white-space: pre라 그대로 가로 스크롤
+                'break-words',
                 // 글 색은 감싼 요소의 색을 따른다(자리별 디자인 값, #158 6단계).
                 '[--tw-prose-body:currentColor]',
                 // 코드 블록(#158 6단계 질문 5, 8단계 Figma .prose-box pre): 문제 화면의 모든 보기에 같은 모양

@@ -253,7 +253,7 @@ export function OxResult({
                                           ? 'text-error-hover'
                                           : isPicked
                                             ? 'text-foreground-body'
-                                            : 'text-foreground-subtle',
+                                            : 'text-foreground-muted',
                                 )}
                             >
                                 {oxLetter(value)}
