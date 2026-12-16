@@ -5,10 +5,10 @@ import { createPortal } from 'react-dom';
 import cn from 'classnames';
 import Dialog from '@/components/Dialog';
 import {
-    Avatar,
     dangerButtonClass,
     secondaryButtonClass,
 } from '@/components/studyParts';
+import { Avatar, ProfileButton } from '@/components/profileParts';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import type { AnswerCommentModel } from '@/types/deepsAnswerModel';
 import { secondaryOffClass } from './hintParts';
@@ -193,18 +193,23 @@ function CommentBox({
 }) {
     const nickname = comment.author?.nickname ?? '';
     const creator = comment.byDeepsCreator;
+    const nameColor = creator ? 'text-primary-strong' : 'text-foreground-body';
     return (
         <div className="grid grid-cols-[28px_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 rounded-xl bg-canvas p-3">
-            <Avatar nickname={nickname} imageUrl={comment.author?.image || null} />
-            <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-5">
+            {/* 왼쪽 여백 36px(아바타 28 + 간격 8)을 두고 작성자만 당긴다: 시각이 다음 줄로 꺾여도 닉네임 아래에서 시작한다 */}
+            <p className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-9 text-xs leading-5">
                 {/* 닉네임 덩어리(굵게). b 대신 span: 댓글 글의 HTML이 해석되지 않았는지 b·img 유무로 본다(인수 테스트 8). */}
                 <span
                     className={cn(
-                        'flex min-w-0 font-bold',
-                        creator ? 'text-primary-strong' : 'text-foreground-body',
+                        '-ml-9 flex min-w-0 items-center font-bold',
+                        nameColor,
                     )}
                 >
-                    <span className="min-w-0 truncate">{nickname}</span>
+                    <ProfileButton
+                        nickname={nickname}
+                        imageUrl={comment.author?.image || null}
+                        className={nameColor}
+                    />
                     {creator && (
                         <span className="shrink-0 whitespace-pre"> · 출제자</span>
                     )}

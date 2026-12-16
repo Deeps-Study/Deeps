@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation';
 import cn from 'classnames';
 import { PencilLineIcon } from '@/components/icons';
+import { ProfileButton } from '@/components/profileParts';
 import {
     TypeTag,
     multiTagClass,
@@ -759,7 +760,13 @@ function QuizDetail({
                     </h1>
                     {deeps.creator?.nickname && (
                         <p className="mt-2 text-xs text-foreground-muted">
-                            출제자 {deeps.creator.nickname}
+                            출제자{' '}
+                            <ProfileButton
+                                variant="name"
+                                nickname={deeps.creator.nickname}
+                                imageUrl={deeps.creator.profileImageUrl}
+                                className="text-foreground-secondary"
+                            />
                         </p>
                     )}
                     <div className="mt-7 text-sm leading-7 text-foreground-secondary">

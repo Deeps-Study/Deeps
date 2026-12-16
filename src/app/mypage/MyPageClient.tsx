@@ -133,6 +133,14 @@ export function MyPageClient({
                 : state,
         );
 
+    // 프로필 이미지를 바꾸면(기본 이미지면 null) 역시 화면에 바로 반영한다(#190).
+    const handleImageChanged = (image: string | null) =>
+        setUserState((state) =>
+            state.status === 'ready'
+                ? { status: 'ready', user: { ...state.user, image } }
+                : state,
+        );
+
     const user = userState.status === 'ready' ? userState.user : null;
     const nickname = user?.nickname ?? '';
     const coinBalance = useCoinBalance();
@@ -178,6 +186,8 @@ export function MyPageClient({
                                 <ProfileCard
                                     nickname={nickname}
                                     imageUrl={user.image}
+                                    imageEditable={user.imageEditable === true}
+                                    onImageChanged={handleImageChanged}
                                     email={user.accounts?.[0]?.email}
                                     coinBalance={coinBalance}
                                 />

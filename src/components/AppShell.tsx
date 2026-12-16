@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { UserProfileModel } from '@/types/user';
 import { formatCoins, loadQuests, useCoinBalance } from '@/utils/coinStore';
-import { Avatar } from './studyParts';
+import { Avatar } from './profileParts';
 import { CoinBadge, QuestSidebarNote } from './coinParts';
 import {
     readSidebarCollapsedCookie,
