@@ -17,8 +17,9 @@ export function formatPeriod(study: Pick<StudyResponse, 'startDate' | 'endDate'>
     return `${formatDate(study.startDate)} — ${formatDate(study.endDate)}`;
 }
 
+// #188: 글 대비 4.5 이상(foreground-muted는 약 4.3)
 export const tagClass =
-    'inline-flex items-center gap-1 rounded-lg bg-surface-muted px-2 py-1 text-[11px] font-extrabold text-foreground-muted';
+    'inline-flex items-center gap-1 rounded-lg bg-surface-muted px-2 py-1 text-[11px] font-extrabold text-foreground-secondary';
 
 type StatusTone = 'neutral' | 'success' | 'danger' | 'waiting';
 
