@@ -7,14 +7,18 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { StudyRefreshProvider } from './StudyRefreshContext';
 import { useRouter } from 'next/navigation';
 
-function LayoutContent({
+export default function HomeLayoutClient({
     sidebarCollapsed,
     children,
 }: {
     sidebarCollapsed: boolean;
     children: React.ReactNode;
 }) {
+    const router = useRouter();
     const { currentUser } = useCurrentUser();
+    const fetchMyStudies = useCallback(async () => {
+        router.refresh();
+    }, [router]);
 
     const userProfileData = currentUser
         ? {
@@ -25,33 +29,16 @@ function LayoutContent({
 
     // 스터디 만들기 버튼은 홈 본문의 제목 줄(HomeClient)에 있다(#158 2단계).
     return (
-        <AppShell
-            userProfile={userProfileData}
-            initialCollapsed={sidebarCollapsed}
-        >
-            <div className="flex flex-1 bg-canvas">{children}</div>
-        </AppShell>
-    );
-}
-
-export default function HomeLayoutClient({
-    sidebarCollapsed,
-    children,
-}: {
-    sidebarCollapsed: boolean;
-    children: React.ReactNode;
-}) {
-    const router = useRouter();
-    const fetchMyStudies = useCallback(async () => {
-        router.refresh();
-    }, [router]);
-
-    return (
         <StudyRefreshProvider value={fetchMyStudies}>
-            <CreateStudyModalProvider>
-                <LayoutContent sidebarCollapsed={sidebarCollapsed}>
-                    {children}
-                </LayoutContent>
+            <CreateStudyModalProvider
+                exploreSupported={currentUser?.exploreSupported === true}
+            >
+                <AppShell
+                    userProfile={userProfileData}
+                    initialCollapsed={sidebarCollapsed}
+                >
+                    <div className="flex flex-1 bg-canvas">{children}</div>
+                </AppShell>
             </CreateStudyModalProvider>
         </StudyRefreshProvider>
     );

@@ -7,6 +7,7 @@ import type { UserProfileModel } from '@/types/user';
 import { formatCoins, loadQuests, useCoinBalance } from '@/utils/coinStore';
 import { Avatar } from './profileParts';
 import { CoinBadge, QuestSidebarNote } from './coinParts';
+import { SearchIcon } from './icons';
 import {
     readSidebarCollapsedCookie,
     writeSidebarCollapsedCookie,
@@ -233,6 +234,14 @@ function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
                 collapsed={collapsed}
                 onNavigate={onNavigate}
                 linkRef={homeLinkRef}
+            />
+            <NavItem
+                href="/explore"
+                label="탐색"
+                icon={<SearchIcon className="size-5" />}
+                active={pathname === '/explore'}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
             />
             <NavItem
                 href="/my-learning"

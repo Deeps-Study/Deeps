@@ -1,10 +1,11 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import Dialog from '@/components/Dialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { triggerAlertModal } from '@/utils/alertModalStore';
+import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import type { StudyResponse } from '@/types/study';
 import {
     AllTags,
@@ -21,13 +22,13 @@ interface StudyJoinModalProps {
 }
 
 /*
- * 초대 링크(/?joinStudy=…) 참여 모달. 상세 모달 틀 + 비공개면 비밀번호 칸.
- * 참여 오류 처리(403·400·409·그 밖·네트워크)는 기존 그대로 알림 창으로 보인다.
+ * 초대 링크(/?joinStudy=…)와 탐색 카드(#192)에서 여는 참여 모달. 상세 모달 틀 + 비공개면 비밀번호 칸.
+ * 참여 오류(403·400·그 밖·네트워크)는 알림 창으로 보이고, 409는 스터디로 이동, 401은 세션 만료 흐름이다.
+ * 내 정보를 읽는 동안에는 "로그인" 대신 누를 수 없는 "스터디 입장하기"를 보인다.
  */
 export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) {
     const router = useRouter();
-    const pathname = usePathname();
-    const { currentUser } = useCurrentUser();
+    const { currentUser, isLoading: isUserLoading } = useCurrentUser();
     const titleId = useId();
     const passwordId = useId();
 
@@ -37,9 +38,8 @@ export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) 
     const isFull = study.currentMemberCount >= study.maxMemberCount;
 
     const handleLoginRedirect = () => {
-        const returnUrl = encodeURIComponent(
-            `${pathname}?joinStudy=${study.id}`,
-        );
+        // 어느 화면에서 열었든 참여 모달을 다시 여는 곳은 홈이다.
+        const returnUrl = encodeURIComponent(`/?joinStudy=${study.id}`);
         router.push(`/login?redirect=${returnUrl}`);
     };
 
@@ -57,6 +57,11 @@ export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) 
 
             if (res.ok) {
                 router.push(`/study/${study.id}`);
+                return;
+            }
+
+            if (res.status === 401) {
+                triggerSessionExpired();
                 return;
             }
 
@@ -106,7 +111,7 @@ export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) 
             <div className="flex items-start gap-3">
                 <h2
                     id={titleId}
-                    className="flex-1 text-2xl font-black break-words text-foreground-strong"
+                    className="min-w-0 flex-1 text-2xl font-black wrap-anywhere text-foreground-strong"
                 >
                     {study.title}
                 </h2>
@@ -168,7 +173,7 @@ export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) 
                     >
                         모집 완료
                     </button>
-                ) : !currentUser ? (
+                ) : !currentUser && !isUserLoading ? (
                     <button
                         type="button"
                         onClick={handleLoginRedirect}
@@ -182,6 +187,7 @@ export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) 
                         onClick={handleJoinStudy}
                         disabled={
                             isSubmitting ||
+                            !currentUser ||
                             (study.hasPassword && !password.trim())
                         }
                         className={`${primaryButtonClass} flex-1`}

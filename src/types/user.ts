@@ -29,4 +29,6 @@ export interface CurrentUserModel {
     coinBalance?: number | null;
     /** 프로필 이미지를 바꿀 수 있는지(#190). 옛 백엔드에는 없다 */
     imageEditable?: boolean;
+    /** "탐색에 공개"를 받을 수 있는지(#192). 옛 백엔드에는 없다 */
+    exploreSupported?: boolean;
 }

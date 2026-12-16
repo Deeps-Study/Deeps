@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import StudyCard from './StudyCard';
 import StudyDetailModal from './StudyDetailModal';
 import StudyJoinModal from './StudyJoinModal';
 import WeeklyReportBanner from './WeeklyReportBanner';
-import { PlusIcon } from '@/components/icons';
-import { primaryButtonClass } from '@/components/studyParts';
+import { ChevronRightIcon, PlusIcon } from '@/components/icons';
+import { primaryButtonClass, secondaryButtonClass } from '@/components/studyParts';
 import { useCreateStudyModal } from '../CreateStudyModalContext';
 import { StudyResponse, mapServerStatusToUI } from '@/types/study';
 import { triggerAlertModal } from '@/utils/alertModalStore';
@@ -27,21 +28,27 @@ function SectionHeader({
     id,
     title,
     description,
+    action,
 }: {
     id: string;
     title: string;
     description?: string;
+    /** 제목 줄 오른쪽(640px 미만은 설명 아래)에 둘 것 */
+    action?: React.ReactNode;
 }) {
     return (
-        <div className="mb-4">
-            <h2 id={id} className="text-xl font-black text-foreground">
-                {title}
-            </h2>
-            {description && (
-                <p className="mt-1 text-sm text-foreground-muted">
-                    {description}
-                </p>
-            )}
+        <div className="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+                <h2 id={id} className="text-xl font-black text-foreground">
+                    {title}
+                </h2>
+                {description && (
+                    <p className="mt-1 text-sm text-foreground-muted">
+                        {description}
+                    </p>
+                )}
+            </div>
+            {action}
         </div>
     );
 }
@@ -157,6 +164,15 @@ export default function HomeClient({
                     id="home-active-studies"
                     title="진행 중인 스터디"
                     description="최근 참여한 순서로 보여드려요."
+                    action={
+                        <Link
+                            href="/explore"
+                            className={`${secondaryButtonClass} shrink-0`}
+                        >
+                            다른 스터디 둘러보기
+                            <ChevronRightIcon className="size-4" />
+                        </Link>
+                    }
                 />
                 {activeStudies.length > 0 ? (
                     <div className="grid gap-4 xl:grid-cols-2">
