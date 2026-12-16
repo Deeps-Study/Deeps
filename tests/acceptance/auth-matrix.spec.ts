@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { businessCalls, readFakes, resetFakes, type FakeLearningItem, type FakeMyAnswer } from './support/fakes';
+import { businessCalls, readFakes, resetFakes, type FakeExploreStudy, type FakeLearningItem, type FakeMyAnswer } from './support/fakes';
+import { EXPLORE_MSG } from './support/explore-shape.mjs';
 import { LEARNING_MSG, learningDetail } from './support/my-learning-shape.mjs';
 import { discoverRoutes } from './support/routes';
 
@@ -107,6 +108,8 @@ const matrix: Row[] = [
         url: `/api/users/me/learning/deeps/${LD}`,
         backend: `GET /users/me/learning/deeps/${LD}`,
     },
+    // 이슈 #192(3-10) 탐색 목록(백엔드 deeps-server#64와 같은 꼴)
+    { route: 'GET /api/explore/studies', backend: 'GET /explore/studies' },
     { route: 'GET /api/users/me', backend: 'GET /users/me' },
     // 이슈 #158 7단계: 학습 잔디(최근 12주 활동 수)
     { route: 'GET /api/users/me/activity', backend: 'GET /users/me/activity' },
@@ -201,6 +204,8 @@ const validSession = {
     myAnswersList: true,
     // #190: 프로필 이미지 경로도 켜야 200(끄면 그 API가 없는 옛 백엔드처럼 404)
     imageEditable: true,
+    // #192: 탐색 목록도 켜야 200(끄면 그 API가 없는 옛 백엔드처럼 404)
+    explore: true,
 };
 
 test.describe('라우트 목록', () => {
@@ -283,6 +288,7 @@ for (const row of matrix) {
                 myLearning: true,
                 learningDeeps: LEARNING_DEEPS,
                 imageEditable: true,
+                explore: true,
             });
             const res = await call(request, row, 'refresh-old');
             expect(res.ok()).toBe(true);
@@ -479,6 +485,64 @@ test.describe('#188 내 학습 BFF: 쿼리·상태·message 전달', () => {
             expect(res.status()).toBe(status);
             expect(await res.text()).toContain(message);
             expect(await res.text()).not.toContain('fake 낸 문제');
+        });
+    }
+});
+
+// 이슈 #192 API 모양: 탐색 목록 BFF는 q·cursor·limit만 글자 그대로 백엔드에 넘기고, 백엔드 상태·message를 그대로 전달한다.
+test.describe('#192 탐색 목록 BFF: 쿼리·상태·message 전달', () => {
+    const STUDY: FakeExploreStudy = {
+        id: '00000000-0000-4000-8000-000000000001',
+        title: 'BFF 시험 스터디 (테스트)',
+        description: null,
+        tags: ['react'],
+        startDate: '2030-03-01',
+        endDate: '2030-06-30',
+        status: 'IN_PROGRESS',
+        currentMemberCount: 2,
+        maxMemberCount: 4,
+        isMember: false,
+        createdAt: '2030-02-01T00:00:00.000Z',
+    };
+    const get = async (request: APIRequestContext, query: string, extra: object = {}) => {
+        await resetFakes({ ...validSession, exploreStudies: [STUDY], ...extra });
+        return request.get(`/api/explore/studies${query}`, { maxRedirects: 0, headers: { Cookie: 'refresh_token=refresh-valid' } });
+    };
+    const sent = async () => {
+        const calls = businessCalls(await readFakes());
+        expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /explore/studies']);
+        return Object.fromEntries(new URLSearchParams(calls[0].search));
+    };
+
+    test('q·cursor·limit만 넘기고 응답 본문을 그대로 돌려준다', async ({ request }) => {
+        const cursor = Buffer.from('1900000000000:00000000-0000-4000-8000-000000000009', 'utf8').toString('base64url');
+        const res = await get(request, `?q=react&cursor=${cursor}&limit=7&userId=u2&sort=popular`);
+        expect(res.status()).toBe(200);
+        expect(await sent()).toEqual({ q: 'react', cursor, limit: '7' });
+        const item: Partial<FakeExploreStudy> = { ...STUDY };
+        delete item.createdAt;
+        expect(await res.json()).toEqual({ items: [item], nextCursor: null });
+    });
+
+    for (const q of ['100%', 'a&limit=1', 'C#', 'C++', 'a\\b', `'"<script>`, '%2F', '🚀 로켓']) {
+        test(`검색어를 글자 그대로 넘긴다: ${q}`, async ({ request }) => {
+            const res = await get(request, `?q=${encodeURIComponent(q)}`);
+            expect(res.status()).toBe(200);
+            expect(await sent()).toEqual({ q });
+        });
+    }
+
+    for (const [name, query, extra, status, message] of [
+        ['51자 400', `?q=${'a'.repeat(51)}`, {}, 400, EXPLORE_MSG.query],
+        ['limit 400', '?limit=51', {}, 400, EXPLORE_MSG.limit],
+        ['cursor 400', '?cursor=zz', {}, 400, EXPLORE_MSG.cursor],
+        ['목록 API 없음 404', '', { explore: false }, 404, 'Cannot GET /explore/studies'],
+        ['message 없는 500', '', { errors: { 'GET /explore/studies': { status: 500, body: {} } } }, 500, '탐색 목록을 불러오지 못했어요.'],
+    ] as const) {
+        test(`${name}: 상태와 message`, async ({ request }) => {
+            const res = await get(request, query, extra);
+            expect(res.status()).toBe(status);
+            expect((await res.json()).message).toBe(message);
         });
     }
 });
