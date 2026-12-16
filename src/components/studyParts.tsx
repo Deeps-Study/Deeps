@@ -174,7 +174,10 @@ export function AllTags({ tags }: { tags: string[] }) {
     return (
         <ul className="mt-4 flex flex-wrap gap-2" aria-label="태그">
             {tags.map((tag, index) => (
-                <li key={`${tag}-${index}`} className={tagClass}>
+                <li
+                    key={`${tag}-${index}`}
+                    className={cn(tagClass, 'max-w-full wrap-anywhere')}
+                >
                     {`# ${tag}`}
                 </li>
             ))}

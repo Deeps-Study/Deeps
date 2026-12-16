@@ -59,7 +59,8 @@ export default function Dialog({
         (first ?? panel)?.focus();
 
         return () => {
-            if (opener?.isConnected) opener.focus();
+            // 연 요소가 화면 밖에 걸쳐 있어도 뒤 화면의 스크롤 위치를 바꾸지 않는다.
+            if (opener?.isConnected) opener.focus({ preventScroll: true });
         };
     }, []);
 

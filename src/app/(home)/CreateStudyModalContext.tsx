@@ -25,8 +25,11 @@ export const useCreateStudyModal = () => {
 };
 
 export function CreateStudyModalProvider({
+    exploreSupported,
     children,
 }: {
+    /** 내 정보의 exploreSupported(#192). true일 때만 "탐색에 공개" 스위치가 있다 */
+    exploreSupported: boolean;
     children: React.ReactNode;
 }) {
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -39,6 +42,7 @@ export function CreateStudyModalProvider({
             {children}
             {isCreateModalOpen && (
                 <CreateStudyModal
+                    exploreSupported={exploreSupported}
                     onClose={() => setIsCreateModalOpen(false)}
                     onCreated={() => refetch()}
                 />

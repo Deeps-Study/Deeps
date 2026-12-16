@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from 'react';
 import cn from 'classnames';
 import Calendar from '@/app/(home)/components/Calendar';
+import ExploreSwitch from '@/components/ExploreSwitch';
 import { CalendarDaysIcon } from '@/components/icons';
 import { primaryButtonClass } from '@/components/studyParts';
 import type { StudyResponse } from '@/types/study';
@@ -10,7 +11,8 @@ import { cardClass } from './StudyQuizzes';
 
 /*
  * 설정 탭의 정보 수정 Card(방장만).
- * - 제목·설명(필수, #168)·기간(만들기와 같은 입력 1개 + 캘린더)·참여 인원만 바꾼다. 비밀번호·태그·규칙은 없다.
+ * - 제목·설명(필수, #168)·기간(만들기와 같은 입력 1개 + 캘린더)·참여 인원·탐색에 공개(#192)만 바꾼다. 비밀번호·태그·규칙은 없다.
+ * - 상세 응답에 exploreVisible이 없으면(옛 백엔드) "탐색에 공개" 스위치가 없다.
  * - 보내는 본문은 처음 값과 달라진 필드만.
  * - 진행 중이면 누른 날짜가 종료일만 바꾼다. 종료된 스터디는 수정할 수 없다.
  */
@@ -28,7 +30,12 @@ const textareaClass =
 export type StudyInfoChanges = Partial<
     Pick<
         StudyResponse,
-        'title' | 'description' | 'startDate' | 'endDate' | 'maxMemberCount'
+        | 'title'
+        | 'description'
+        | 'startDate'
+        | 'endDate'
+        | 'maxMemberCount'
+        | 'exploreVisible'
     >
 >;
 
@@ -65,6 +72,7 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
         startDate: day(study.startDate),
         endDate: day(study.endDate),
         maxMemberCount: study.maxMemberCount,
+        exploreVisible: study.exploreVisible === true,
     };
     const currentCount = study.currentMemberCount;
 
@@ -72,6 +80,7 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
     const [description, setDescription] = useState(base.description);
     const [startDate, setStartDate] = useState(base.startDate);
     const [endDate, setEndDate] = useState(base.endDate);
+    const [exploreVisible, setExploreVisible] = useState(base.exploreVisible);
     const [isCalendarOpen, setIsCalendarOpen] = useState(false);
     const [members, setMembers] = useState(String(base.maxMemberCount));
     // 인원 오류는 포커스를 옮긴 뒤에 보인다.
@@ -98,6 +107,8 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
     if (endDate !== base.endDate) changes.endDate = endDate;
     if (isMembersNumber && memberCount !== base.maxMemberCount)
         changes.maxMemberCount = memberCount;
+    if (exploreVisible !== base.exploreVisible)
+        changes.exploreVisible = exploreVisible;
 
     const canSave =
         !isEnded &&
@@ -289,6 +300,15 @@ export default function StudySettings({ study, onSave }: StudySettingsProps) {
                             : `최대 ${MAX_MEMBERS}명까지 설정할 수 있어요.`}
                     </small>
                 </div>
+
+                {typeof study.exploreVisible === 'boolean' && (
+                    <ExploreSwitch
+                        checked={exploreVisible}
+                        onChange={setExploreVisible}
+                        hasPassword={study.hasPassword}
+                        disabled={locked}
+                    />
+                )}
 
                 {error && (
                     <p id={ids.error} role="alert" className="text-xs text-error">

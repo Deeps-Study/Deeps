@@ -12,6 +12,8 @@ export interface StudyResponse {
     hasPassword: boolean;
     hostId?: string;
     isHost?: boolean;
+    /** 탐색에 공개(#192). 스터디 상세에만 있고 옛 백엔드에는 없다 */
+    exploreVisible?: boolean;
 }
 
 export function mapServerStatusToUI(

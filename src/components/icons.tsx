@@ -208,6 +208,14 @@ export const ImagePlusIcon = (props: IconProps) => (
     </Svg>
 );
 
+// #192 탐색 메뉴·검색칸(lucide-search)
+export const SearchIcon = (props: IconProps) => (
+    <Svg {...props}>
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+    </Svg>
+);
+
 // #190 올리는 중(lucide-loader-circle)
 export const LoaderCircleIcon = (props: IconProps) => (
     <Svg {...props}>

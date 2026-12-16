@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import cn from 'classnames';
 import Dialog from '@/components/Dialog';
+import ExploreSwitch from '@/components/ExploreSwitch';
 import Calendar from './Calendar';
 import { CalendarDaysIcon, XIcon } from '@/components/icons';
 import {
@@ -50,11 +51,14 @@ function clampMembers(value: string): string {
 }
 
 interface CreateStudyModalProps {
+    /** 백엔드가 "탐색에 공개"를 받는지(#192). 아니면 스위치가 없다 */
+    exploreSupported: boolean;
     onClose: () => void;
     onCreated?: () => void;
 }
 
 export default function CreateStudyModal({
+    exploreSupported,
     onClose,
     onCreated,
 }: CreateStudyModalProps) {
@@ -78,6 +82,7 @@ export default function CreateStudyModal({
     const [isCalendarOpen, setIsCalendarOpen] = useState(false);
     const [members, setMembers] = useState(DEFAULT_MEMBERS);
     const [password, setPassword] = useState('');
+    const [exploreVisible, setExploreVisible] = useState(false);
     const [tagInput, setTagInput] = useState('');
     const [tags, setTags] = useState<string[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -133,6 +138,7 @@ export default function CreateStudyModal({
                 tags,
             };
             if (password.trim()) payload.password = password.trim();
+            if (exploreVisible) payload.exploreVisible = true;
 
             const res = await fetch('/api/studies', {
                 method: 'POST',
@@ -318,7 +324,12 @@ export default function CreateStudyModal({
                             id={ids.password}
                             type="password"
                             value={password}
-                            onChange={(event) => setPassword(event.target.value)}
+                            onChange={(event) => {
+                                setPassword(event.target.value);
+                                // 비밀번호를 지워도 저절로 다시 켜지지 않는다.
+                                if (event.target.value.trim())
+                                    setExploreVisible(false);
+                            }}
                             placeholder="비공개 스터디"
                             maxLength={255}
                             autoComplete="new-password"
@@ -370,6 +381,17 @@ export default function CreateStudyModal({
                             />
                         </div>
                     </div>
+
+                    {exploreSupported && (
+                        <div className="sm:col-span-2">
+                            <ExploreSwitch
+                                checked={exploreVisible}
+                                onChange={setExploreVisible}
+                                hasPassword={Boolean(password.trim())}
+                                disabled={isSubmitting}
+                            />
+                        </div>
+                    )}
                 </div>
 
                 {submitError && (

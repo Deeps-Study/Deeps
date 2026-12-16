@@ -35,7 +35,7 @@ function StudyCard({ study, onOpen }: StudyCardProps) {
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                     <div className="flex min-w-0 items-center gap-2">
-                        <h3 className="min-w-0 text-lg font-black break-words text-foreground">
+                        <h3 className="min-w-0 text-lg font-black wrap-anywhere text-foreground">
                             <button
                                 type="button"
                                 onClick={(event) => {
@@ -72,7 +72,10 @@ function StudyCard({ study, onOpen }: StudyCardProps) {
             {study.tags.length > 0 && (
                 <ul className="mt-4 flex flex-wrap gap-2" aria-label="태그">
                     {visibleTags.map((tag, index) => (
-                        <li key={`${tag}-${index}`} className={tagClass}>
+                        <li
+                            key={`${tag}-${index}`}
+                            className={cn(tagClass, 'max-w-full wrap-anywhere')}
+                        >
                             {`# ${tag}`}
                         </li>
                     ))}
@@ -88,7 +91,7 @@ function StudyCard({ study, onOpen }: StudyCardProps) {
                             </span>
                             <span
                                 aria-hidden="true"
-                                className="pointer-events-none invisible absolute bottom-[calc(100%+7px)] left-1/2 z-20 w-max max-w-56 -translate-x-1/2 rounded-lg bg-inverse px-2.5 py-1.5 text-[10px] font-bold text-surface opacity-0 shadow-lg transition-opacity peer-hover:visible peer-hover:opacity-100 peer-focus:visible peer-focus:opacity-100"
+                                className="pointer-events-none invisible absolute bottom-[calc(100%+7px)] left-1/2 z-20 w-max max-w-56 -translate-x-1/2 wrap-anywhere rounded-lg bg-inverse px-2.5 py-1.5 text-[10px] font-bold text-surface opacity-0 shadow-lg transition-opacity peer-hover:visible peer-hover:opacity-100 peer-focus:visible peer-focus:opacity-100"
                             >
                                 {restTags.map((tag) => `# ${tag}`).join(' ')}
                             </span>
