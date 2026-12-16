@@ -42,7 +42,7 @@
 //    - 출제자 안내 문구는 결정(질문 7 A) "나간 스터디의 문제예요. 문제와 정답·해설만 볼 수 있어요."다.
 //    - 조건 17 "그리지 않음"은 응답에 힌트·출제자 닉네임·다른 멤버 답변·추천 수·댓글을 넣어도 main 글에 그 값과 "힌트"·"멤버 답변"·
 //      "댓글"·"추천"·"답변 작성"이 없고, 편집 칸(textarea·contenteditable)과 열린 모달이 없는 것이다.
-//    - UUID가 아닌 주소(백엔드 400)는 조건에 정해진 처리가 없어 보지 않는다(팀장 질문).
+//    - UUID가 아닌 주소(백엔드 400)도 없는 페이지(HTTP 404)다(팀장 결정 A).
 // 10. 처음 읽기 실패·더 보기 실패·세션 만료는 3-7 해석 10·12와 같다. 백엔드 401 흐름은 "다시 시도"로 본다(탭 이동은 서버 렌더를 거쳐
 //    /login으로 가므로, 3-7 16절과 같은 방법).
 // 11. 결정 8(중립 알약 대비 보정)은 홈 "종료됨"·상세 모달 "비공개"·문제 화면 "마감된 문제" 글 대비 4.5 이상으로 본다.
@@ -950,7 +950,9 @@ test.describe('2. 목록 화면: 레이아웃 안 h1·설명, 탭 둘(주소·ar
 
 test.describe('3. 탭을 열 때 그 탭만 읽고, 다른 탭에 갔다 오면 처음 쪽부터 다시 읽는다', () => {
     test('푼 문제(kind answered) → 낸 문제(created) → 더 보기(커서) → 푼 문제 → 낸 문제: 처음 쪽', async ({ page }) => {
-        await openCards(page, { created: fillers(25, 'c') });
+        // 시각이 Date.now() 기준이라 한 번만 만들어 가짜 백엔드와 기대 커서에 함께 쓴다
+        const made = fillers(25, 'c');
+        await openCards(page, { created: made });
         await page.waitForLoadState('networkidle');
         await page.waitForTimeout(800);
         const c1 = await listCalls();
@@ -965,7 +967,7 @@ test.describe('3. 탭을 열 때 그 탭만 읽고, 다른 탭에 갔다 오면 
         const c2 = await listCalls();
         expect(c2.map((c) => kindOf(c.search)).slice(1), '낸 문제 두 번(created)').toEqual(['created', 'created']);
         expect(new URLSearchParams(c2[1].search).get('cursor') ?? '', '낸 문제 첫 쪽 커서 없음').toBe('');
-        expect(new URLSearchParams(c2[2].search).get('cursor'), '더 보기는 응답 커서').toBe(learningPage(fillers(25, 'c'), null, 20).nextCursor);
+        expect(new URLSearchParams(c2[2].search).get('cursor'), '더 보기는 응답 커서').toBe(learningPage(made, null, 20).nextCursor);
 
         await clickTab(page, TAB_A);
         await expect(cards(page)).toHaveCount(BASE_A.length, { timeout: 15_000 });
@@ -1528,6 +1530,14 @@ test.describe('11. 읽기 전용 화면: 서버에서 먼저 읽기, 401·404·�
         await expect(page.getByText(R_SUBJ.title)).toHaveCount(0);
     });
 
+    // 백엔드는 UUID가 아니면 400이지만, 화면은 없는 페이지로 본다(팀장 결정 A, 2026-12-16)
+    test('UUID가 아닌 주소(/my-learning/abc)는 없는 페이지(HTTP 404)', async ({ page }) => {
+        const nav = await openReadOnly(page, 'abc');
+        expect(nav?.status(), '문서 404').toBe(404);
+        await expect(page.getByText(NOT_FOUND, { exact: true })).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByText(D_FAILED, { exact: true })).toHaveCount(0);
+    });
+
     test('응답이 지금 멤버면 지금 문제 화면으로 옮긴다(replace: 뒤로 가면 목록)', async ({ page }) => {
         await open(page);
         await page.goto(readOnlyPath(R_MEMBER.deepsId));
@@ -1696,7 +1706,9 @@ async function expectNoOverflow(page: Page, width: number, what: string) {
 test.describe('21. 폭 320px·1024px에서 넘침 없음, 좁은 폭에서 스터디 이름 말줄임·라벨은 온전', () => {
     for (const width of [320, 1024]) {
         test(`${width}px: 메뉴·탭·카드·더 보기, 빈 상태·실패 상자, 읽기 전용 화면`, async ({ page }) => {
-            await openCards(page, { answered: [...BASE_A, ...fillers(12)] }, { width });
+            // A10은 시각이 없어 맨 뒤(둘째 쪽)로 가므로, 이 테스트에서만 시각을 줘 첫 쪽에 둔다
+            const dated = BASE_A.map((i) => (i === A10 ? { ...i, at: ago(10 * HOUR) } : i));
+            await openCards(page, { answered: [...dated, ...fillers(12)] }, { width });
             await expect(moreButton(page)).toBeVisible();
             await expectNoOverflow(page, width, `${width}px 카드`);
             // 긴 스터디 이름: 한 줄 말줄임, 라벨은 온전히 카드 안
@@ -1736,6 +1748,20 @@ test.describe('21. 폭 320px·1024px에서 넘침 없음, 좁은 폭에서 스�
             }
         });
     }
+
+    // 본문·해설에 붙여 넣은 참고 주소처럼 빈칸 없는 긴 글도 줄을 바꿔야 한다
+    test('320px: 읽기 전용 화면의 본문·해설에 긴 주소가 있어도 넘치지 않는다', async ({ page }) => {
+        const url = 'https://example.invalid/ko/docs/Web/JavaScript/Reference/Global_Objects/Promise/allSettled';
+        const id = uuid(8705);
+        for (const [what, html] of [['글', `<p>참고 ${url}</p>`], ['링크', `<p>참고 <a href="${url}">${url}</a></p>`]] as const) {
+            for (const field of ['description', 'explanation'] as const) {
+                await openReadOnly(page, id, { width: 320, extra: { learningDeeps: { [id]: { ...R_MC, deepsId: id, [field]: html } } } });
+                await expect(roTitle(page, R_MC.title)).toBeVisible({ timeout: 15_000 });
+                await expect(page.getByText(url).first()).toBeVisible();
+                expect.soft(await pageOverflow(page), `${field} ${what}: 가로 넘침(px)`).toBeLessThanOrEqual(0);
+            }
+        }
+    });
 });
 
 test.describe('22. 대비 4.5 이상: 스터디 이름·상태 라벨 넷·배지·메타·"내 답변"·미리보기, 중립 알약(결정 8)', () => {
