@@ -2,7 +2,7 @@
 //
 // 근거: 이슈 #152 "3. 헤더와 사이드 네비게이션" 완료 조건, docs/decisions.md 2026-11-25~26.
 // - 로고는 글자 "Deeps", 메뉴는 홈만(탐색·내 학습 없음), 코인·퀘스트 없음
-//   (이슈 #188 3-8부터 메뉴는 홈·내 학습 둘. 3절만 바꿨다)
+//   (이슈 #188 3-8부터 홈·내 학습, 이슈 #192 3-10부터 홈·탐색·내 학습 셋. 3절만 바꿨다)
 // - 사이드바 접힘 76px / 펼침 240px, 헤더 72px(좁은 폭 56px)
 // - 접기 버튼과 메뉴 모두 44px 칸·아이콘 20px·왼쪽 여백 16px, 아이콘 가로 중심 38px(오차 1px)
 // - 스터디 만들기·나가기는 각 화면 본문 상단
@@ -378,11 +378,11 @@ test.describe('2. 헤더의 글자 로고 "Deeps"는 홈으로, 프로필·닉�
     }
 });
 
-// 이슈 #188(3-8): 메뉴에 "홈" 다음 "내 학습"(/my-learning)이 생겼다. 그 밖의 메뉴(탐색 등)는 여전히 없다.
-// "내 학습" 메뉴 자체의 모양·현재 메뉴·서랍 닫힘은 my-learning.spec.ts 1절에서 본다.
-test.describe('3. 메뉴는 홈·내 학습 둘이다. 현재 메뉴에 aria-current="page"', () => {
+// 이슈 #188(3-8): 메뉴에 "내 학습"(/my-learning)이, 이슈 #192(3-10): 홈과 내 학습 사이에 "탐색"(/explore)이 생겼다.
+// 메뉴 자체의 모양·현재 메뉴·서랍 닫힘은 my-learning.spec.ts 1절과 explore.spec.ts 1절에서 본다.
+test.describe('3. 메뉴는 홈·탐색·내 학습 셋이다. 현재 메뉴에 aria-current="page"', () => {
     for (const target of appPages) {
-        test(`${target.name}: 메뉴 링크는 "홈"·"내 학습" 차례로 둘`, async ({ page }) => {
+        test(`${target.name}: 메뉴 링크는 "홈"·"탐색"·"내 학습" 차례로 셋`, async ({ page }) => {
             await open(page, target, 1280);
             const toggle = await theToggle(page);
             for (const expanded of [false, true]) {
@@ -390,14 +390,17 @@ test.describe('3. 메뉴는 홈·내 학습 둘이다. 현재 메뉴에 aria-cur
                 const nav = menuNavs(page);
                 await expect(nav).toHaveCount(1);
                 const links = nav.getByRole('link');
-                await expect(links).toHaveCount(2);
-                await expect(links.nth(0)).toHaveAccessibleName('홈');
-                await expect(links.nth(0)).toHaveAttribute('href', '/');
-                await expect(links.nth(1)).toHaveAccessibleName('내 학습');
-                await expect(links.nth(1)).toHaveAttribute('href', '/my-learning');
-                await expect(links.nth(1), '"내 학습"은 이 화면의 현재 메뉴가 아님').not.toHaveAttribute('aria-current', 'page');
+                await expect(links).toHaveCount(3);
+                for (const [i, name, href] of [
+                    [0, '홈', '/'],
+                    [1, '탐색', '/explore'],
+                    [2, '내 학습', '/my-learning'],
+                ] as const) {
+                    await expect(links.nth(i)).toHaveAccessibleName(name);
+                    await expect(links.nth(i)).toHaveAttribute('href', href);
+                    if (i > 0) await expect(links.nth(i), `"${name}"은 이 화면의 현재 메뉴가 아님`).not.toHaveAttribute('aria-current', 'page');
+                }
             }
-            expect(await page.getByText(/탐색/).count(), '탐색 메뉴 없음').toBe(0);
         });
     }
 

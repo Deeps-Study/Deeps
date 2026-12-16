@@ -52,6 +52,7 @@ import {
     parseQuery as parseLearningQuery,
 } from './my-learning-shape.mjs';
 import { IMAGE_PATH, checkImageBody, multipartSummary, uploadedUrl } from './profile-image-shape.mjs';
+import { EXPLORE_PATH, checkExploreVisible, explorePage, parseQuery as parseExploreQuery } from './explore-shape.mjs';
 import { randomUUID } from 'node:crypto';
 
 const backendUrl = assertLoopback('BACKEND_URL');
@@ -181,6 +182,14 @@ const initialState = () => ({
     imageEditable: false,
     // 성공한 올리기 수(새 주소 번호)
     imageUploads: 0,
+    // 이슈 #192(3-10) 스터디 탐색과 "탐색에 공개"(deeps-server#64). 모양과 아래 상태의 뜻은 support/explore-shape.mjs 한 곳에 있다.
+    // 켜면: GET /explore/studies(검색·커서·400), GET /users/me에 exploreSupported: true, GET·PATCH /studies/:id에 exploreVisible,
+    // 만들기·수정의 exploreVisible 확인(비밀번호와 함께면 400). 끄면(기본) 지금 운영 백엔드처럼 목록 404·신호 없음·모르는 필드 400.
+    explore: false,
+    exploreStudies: [],
+    exploreOmit: [],
+    exploreDelays: {},
+    exploreOverlap: 0,
 });
 let state = initialState();
 
@@ -658,6 +667,30 @@ function learningRoute(call, res) {
     return send(res, 200, detail);
 }
 
+// ─── #192 스터디 탐색(explore-shape.mjs) ─────────────────────────
+const exploreOn = (part) => state.explore && !state.exploreOmit.includes(part);
+async function exploreRoute(call, res) {
+    if (!exploreOn('list')) return send(res, 404, { statusCode: 404, message: `Cannot GET ${call.path}`, error: 'Not Found' });
+    const query = parseExploreQuery(call.search);
+    if (query.error) return sendError(res, nest(400, query.error));
+    const wait = state.exploreDelays[query.q];
+    if (wait) await sleep(wait);
+    return send(res, 200, explorePage(state.exploreStudies, query, state.exploreOverlap));
+}
+/** 스터디 상세·수정 응답에 공개 값을 더한다(저장된 값이 없으면 false) */
+const withExplore = (detail) =>
+    exploreOn('detail') && detail && typeof detail === 'object' ? { ...detail, exploreVisible: detail.exploreVisible ?? false } : detail;
+/** 만들기·수정 본문의 공개 값 확인. 틀리면 Nest 400, 맞으면 null */
+function exploreBodyError(call) {
+    const patch = call.method === 'PATCH' && /^\/studies\/[^/]+$/.test(call.path);
+    if (!patch && !(call.method === 'POST' && call.path === '/studies')) return null;
+    const body = call.body ?? {};
+    const saved = patch ? state.responses[call.path]?.hasPassword : false;
+    const hasPassword = body.password !== undefined ? Boolean(body.password) : Boolean(saved);
+    const message = checkExploreVisible(body, { on: state.explore, hasPassword });
+    return message ? nest(400, message) : null;
+}
+
 /** #176: 코인 흉내가 켜져 있으면 보상을 주고 { coinReward }를, 아니면 {}를 돌려준다 */
 function coinRewardFor(kind) {
     if (!state.coins) return {};
@@ -911,7 +944,9 @@ function control(url, body, res) {
 async function business(call, res) {
     const delay = state.delays[`${call.method} ${call.path}`];
     if (delay) await new Promise((r) => setTimeout(r, delay));
-    if (!state.accessTokens.some((t) => call.authorization === `Bearer ${t}`)) {
+    // #192: 미리보기는 백엔드에서 로그인 없이 열리는 공개 API다(BFF도 토큰 없이 부른다)
+    const open = call.method === 'GET' && /^\/studies\/[^/]+\/preview$/.test(call.path);
+    if (!open && !state.accessTokens.some((t) => call.authorization === `Bearer ${t}`)) {
         return send(res, 401, { message: 'fake unauthorized' });
     }
     if (state.forcedStatus) {
@@ -935,6 +970,9 @@ async function business(call, res) {
     const mine = call.method === 'GET' ? call.path.match(MY_ANSWERS_RE) : null;
     if (mine) return myAnswersRoute(mine[1], call, res);
     if (call.method === 'GET' && (call.path === LEARNING_PATH || LEARNING_DEEPS_RE.test(call.path))) return learningRoute(call, res);
+    if (call.method === 'GET' && call.path === EXPLORE_PATH) return exploreRoute(call, res);
+    const exploreError = exploreBodyError(call);
+    if (exploreError) return sendError(res, exploreError);
     if (state.answerComments && !(mutation in state.mutations) && (await commentsRoute(call, res))) return;
     if (state.answersBackend && !(mutation in state.mutations) && (await answersRoute(call, res))) return;
     // #176 퀘스트·코인 내역(coin-shape.mjs)
@@ -946,7 +984,8 @@ async function business(call, res) {
         return send(res, 200, transactionsPage(state.coinTransactions, q.get('cursor') || null, limit));
     }
     if (call.method === 'GET' && call.path in state.responses) {
-        return send(res, 200, state.responses[call.path]);
+        const body = state.responses[call.path];
+        return send(res, 200, /^\/studies\/(?!me$)[^/]+$/.test(call.path) ? withExplore(body) : body);
     }
     const host = call.path.match(/^\/studies\/([^/]+)\/host$/);
     if (call.method === 'PATCH' && host && !(mutation in state.mutations)) {
@@ -971,8 +1010,10 @@ async function business(call, res) {
         call.body &&
         typeof call.body === 'object'
     ) {
-        state.responses[call.path] = { ...state.responses[call.path], ...call.body };
-        return send(res, 200, state.responses[call.path]);
+        // #192: 비밀번호를 걸면 공개 값도 꺼진다
+        const closed = state.explore && call.body.password ? { exploreVisible: false } : {};
+        state.responses[call.path] = { ...state.responses[call.path], ...call.body, ...closed };
+        return send(res, 200, withExplore(state.responses[call.path]));
     }
     if (call.method !== 'GET' && mutation in state.mutations) {
         return send(res, 200, state.mutations[mutation]);
@@ -1004,7 +1045,11 @@ async function business(call, res) {
         return send(res, 200, { image });
     }
     if (call.method === 'GET' && call.path === '/users/me') {
-        return send(res, 200, { ...(state.user ?? {}), ...(state.imageEditable ? { imageEditable: true } : {}) });
+        return send(res, 200, {
+            ...(state.user ?? {}),
+            ...(state.imageEditable ? { imageEditable: true } : {}),
+            ...(exploreOn('me') ? { exploreSupported: true } : {}),
+        });
     }
     if (call.method === 'GET' && call.path === '/users/me/nickname/check') {
         const nickname = new URLSearchParams(call.search).get('nickname') ?? '';

@@ -778,8 +778,8 @@ async function setCollapsed(page: Page, collapsed: boolean) {
     });
 }
 
-test.describe('1. 메뉴 "내 학습": 홈 다음, 홈과 같은 모양, 현재 메뉴, 서랍에서 누르면 닫힘', () => {
-    test('넓은 폭: 홈 → 내 학습 차례, 같은 상태끼리 모양·크기·아이콘 자리가 같고 아이콘은 다른 그림, 접힘 말풍선', async ({ page }) => {
+test.describe('1. 메뉴 "내 학습": 홈·탐색 다음, 홈과 같은 모양, 현재 메뉴, 서랍에서 누르면 닫힘', () => {
+    test('넓은 폭: 홈 → 탐색 → 내 학습 차례, 같은 상태끼리 모양·크기·아이콘 자리가 같고 아이콘은 다른 그림, 접힘 말풍선', async ({ page }) => {
         await resetFakes(fakes());
         await page.setViewportSize({ width: 1280, height: 900 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -787,7 +787,7 @@ test.describe('1. 메뉴 "내 학습": 홈 다음, 홈과 같은 모양, 현재 
         await page.goto('/');
         await expect(menuLink(page, MENU)).toHaveCount(1, { timeout: 15_000 });
         const names = await menuNavs(page).getByRole('link').evaluateAll((as) => as.map((a) => (a.textContent ?? '').trim() || a.getAttribute('aria-label')));
-        expect(names, '메뉴 차례').toEqual(['홈', MENU]);
+        expect(names, '메뉴 차례(#192: 사이에 탐색)').toEqual(['홈', '탐색', MENU]);
         await expect(menuLink(page, MENU)).toHaveAttribute('href', PAGE);
         // 홈에서: 홈 현재, 내 학습 아님
         await expect(menuLink(page, '홈')).toHaveAttribute('aria-current', 'page');
@@ -839,7 +839,7 @@ test.describe('1. 메뉴 "내 학습": 홈 다음, 홈과 같은 모양, 현재 
         await expect(menuLink(page, MENU)).not.toHaveAttribute('aria-current', 'page');
     });
 
-    test('좁은 폭(360px): 서랍에 홈 → 내 학습, 누르면 /my-learning으로 가고 서랍이 닫힌다', async ({ page }) => {
+    test('좁은 폭(360px): 서랍에 홈 → 탐색 → 내 학습, 누르면 /my-learning으로 가고 서랍이 닫힌다', async ({ page }) => {
         await resetFakes(fakes());
         await page.setViewportSize({ width: 360, height: 800 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -850,7 +850,7 @@ test.describe('1. 메뉴 "내 학습": 홈 다음, 홈과 같은 모양, 현재 
         const menuButton = toggles(page).first();
         await clickUntilVisible(menuButton, menuLink(page, MENU));
         const names = await menuNavs(page).getByRole('link').evaluateAll((as) => as.map((a) => (a.textContent ?? '').trim() || a.getAttribute('aria-label')));
-        expect(names, '서랍 메뉴 차례').toEqual(['홈', MENU]);
+        expect(names, '서랍 메뉴 차례(#192: 사이에 탐색)').toEqual(['홈', '탐색', MENU]);
         const drawer = page.getByRole('dialog').filter({ has: page.getByRole('link', { name: MENU, exact: true }) });
         await expect(drawer, '"내 학습"이 서랍 dialog 안').toHaveCount(1);
         await menuLink(page, MENU).click();

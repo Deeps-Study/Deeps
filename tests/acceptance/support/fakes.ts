@@ -152,6 +152,36 @@ export interface FakeState {
     imageEditable: boolean;
     /** #190 성공한 올리기 수 */
     imageUploads: number;
+    /**
+     * #192(deeps-server#64): 켜면 탐색 목록(GET /explore/studies)과 exploreVisible·exploreSupported를 흉내 낸다.
+     * 끄면(기본) 지금 운영 백엔드처럼 목록 404·신호 없음·본문의 exploreVisible은 400. 모양은 support/explore-shape.mjs.
+     */
+    explore: boolean;
+    /** #192 탐색 목록 행(순서 무관, 정렬·검색·커서는 가짜가 한다) */
+    exploreStudies: FakeExploreStudy[];
+    /** #192 켠 채로 옛 백엔드처럼 뺄 것: 목록 404, 내 정보 신호 없음, 상세 공개 값 없음 */
+    exploreOmit: ('list' | 'me' | 'detail')[];
+    /** #192 다듬은 검색어 -> 목록 응답 전에 기다릴 ms(전체 목록은 '') */
+    exploreDelays: Record<string, number>;
+    /** #192 다음 쪽이 앞쪽과 겹치는 개수 */
+    exploreOverlap: number;
+}
+
+/** #192 탐색 목록 행. createdAt은 정렬에만 쓰고 응답에는 없다. 그 밖의 필드는 응답에 그대로 나간다 */
+export interface FakeExploreStudy {
+    /** UUID(커서 검사) */
+    id: string;
+    title: string;
+    description: string | null;
+    tags: string[];
+    startDate: string;
+    endDate: string;
+    status: 'BEFORE_START' | 'IN_PROGRESS';
+    currentMemberCount: number;
+    maxMemberCount: number;
+    isMember: boolean;
+    createdAt: string | null;
+    [extra: string]: unknown;
 }
 
 /** #190 multipart 본문 기록(BackendCall.body) */

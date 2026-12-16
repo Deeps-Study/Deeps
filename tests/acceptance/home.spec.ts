@@ -6,7 +6,7 @@
 //   이 파일의 가짜 스터디는 설명 필드가 없다(설명이 없는 기존 스터디). 만들기는 설명을 채워서 한다(fillCreateForm 기본값).
 // - 날짜 상태 판정은 기존 방식(백엔드 status). 가짜 데이터는 status와 날짜를 서로 맞춰 둬서
 //   날짜로 판정하는 구현이어도 같은 결과가 나온다. 날짜는 실제 오늘 기준으로 계산한다.
-// - 코인·퀘스트·배지·현상금·탐색·내 학습·프로필 모달·학습 리포트는 범위 밖, 자리표시도 없음.
+// - 코인·퀘스트·배지·현상금·프로필 모달·학습 리포트는 범위 밖, 자리표시도 없음(탐색 메뉴와 홈 버튼은 #192에서 생겼다: explore.spec.ts).
 //
 // QA가 정한 해석(팀장 확인 필요):
 // - 넓은 화면은 1440px(2열), 좁은 화면은 390px(1열)만 본다. 경계 폭은 정하지 않는다(디자인 기준은 xl).
@@ -419,25 +419,31 @@ test.describe('4. 카드 배치와 내용', () => {
 
     // #168: 학습 리포트는 범위 안이 됐다. 기본 가짜 리포트는 대상 0개라 배너가 없다(home-finish.spec.ts 11절).
     // #188(3-8): 사이드바·서랍 메뉴에 "내 학습"이 생겼다. 홈 본문(주 메뉴 밖)에는 여전히 자리표시가 없다.
-    test('범위 밖 기능(코인·퀘스트·현상금·탐색·내 학습·둘러보기)의 자리표시가 없고, 리포트 대상 0개면 학습 리포트도 없다', async ({ page }) => {
+    // #192(3-10): 메뉴 "탐색"과 제목 줄의 링크 "다른 스터디 둘러보기"가 생겼다. 그 둘 밖에는 여전히 "탐색"·"둘러보기" 글이 없다.
+    test('범위 밖 기능(코인·퀘스트·현상금·배지)의 자리표시가 없고, 탐색·내 학습·둘러보기는 메뉴와 링크에만 있으며, 리포트 대상 0개면 학습 리포트도 없다', async ({ page }) => {
         await openHome(page);
         const text = await page.locator('body').innerText();
-        for (const word of ['코인', '퀘스트', '현상금', '탐색', '학습 리포트', '둘러보기', '배지']) {
+        for (const word of ['코인', '퀘스트', '현상금', '학습 리포트', '배지']) {
             expect(text, word).not.toContain(word);
         }
-        // "내 학습"은 메뉴("홈"이 든 nav) 밖에서만 본다
+        // 메뉴("홈"이 든 nav)와 "다른 스터디 둘러보기" 링크를 뺀 나머지에서 본다
         const outsideMenu = await page.evaluate(() => {
             const navs = Array.from(document.querySelectorAll('nav')).filter((n) =>
                 Array.from(n.querySelectorAll('a')).some((a) => (a.textContent ?? '').trim() === '홈' || a.getAttribute('aria-label') === '홈'),
             ) as HTMLElement[];
-            const saved = navs.map((n) => n.style.display);
-            navs.forEach((n) => (n.style.display = 'none'));
+            const links = Array.from(document.querySelectorAll<HTMLElement>('a[href="/explore"]')).filter(
+                (a) => (a.textContent ?? '').trim() === '다른 스터디 둘러보기',
+            );
+            const skipped = [...navs, ...links];
+            const saved = skipped.map((n) => n.style.display);
+            skipped.forEach((n) => (n.style.display = 'none'));
             const t = document.body.innerText;
-            navs.forEach((n, i) => (n.style.display = saved[i]));
-            return { t, navs: navs.length };
+            skipped.forEach((n, i) => (n.style.display = saved[i]));
+            return { t, navs: navs.length, links: links.length };
         });
         expect(outsideMenu.navs, '주 메뉴를 찾음(검사 전제)').toBeGreaterThan(0);
-        expect(outsideMenu.t, '메뉴 밖 "내 학습"').not.toContain('내 학습');
+        expect(outsideMenu.links, '"다른 스터디 둘러보기" 링크는 하나').toBe(1);
+        for (const word of ['내 학습', '탐색', '둘러보기']) expect(outsideMenu.t, `메뉴와 링크 밖 "${word}"`).not.toContain(word);
     });
 });
 
