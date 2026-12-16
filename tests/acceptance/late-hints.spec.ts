@@ -41,6 +41,7 @@ import { questState } from './support/coin-shape.mjs';
 import { fakeHint } from './support/late-hint-shape.mjs';
 import { pickDeadline } from './support/deadline';
 import { contrastRatio, toSrgb } from './support/color';
+import { expectSessionExpiredOnTop } from './support/session-expired';
 
 // ─── 문구 ──────────────────────────────────────────────────────
 const LATE_TITLE = '마감된 문제예요';
@@ -1123,6 +1124,8 @@ test.describe('17. 힌트 확인 모달', () => {
         await patchFakes({ redis: { 'token:refresh-e2e': null }, accessTokens: [], refreshTokens: {}, rejectStatus: 401 });
         await button(hintDialog(page), USE).click();
         await expect(page.getByText(SESSION_EXPIRED).filter({ visible: true }).first()).toBeVisible({ timeout: 10_000 });
+        // #190: 힌트 모달이 열려 있어도 안내가 맨 위에 보인다
+        await expectSessionExpiredOnTop(page, hintDialog(page));
     });
 });
 

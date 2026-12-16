@@ -85,6 +85,7 @@ const PRIMARY_STRONG = rgb('#047857');
 const INVERSE = rgb('#0F172A');
 const ERROR = rgb('#E11D48');
 const ERROR_SOFT = rgb('#FFE4E6');
+const ERROR_HOVER = rgb('#BE123C');
 const HINT_INK = rgb('#78350F');
 const PRIMARY_INK = rgb('#064E3B');
 const PRIMARY_DEEP = rgb('#065F46');
@@ -999,14 +1000,15 @@ test.describe('[ST] 스터디 페이지·설정 탭', () => {
         expect(await colorOf(title, '아직 제출하지 않은 문제가 2개 있어요')).toBe(STRONG);
     });
 
-    test('[ST4] 멤버 관리 "내보내기" hover 바탕 error-soft(#FFE4E6), [ST3][ST7][유지] 글자 error·"방장" primary-strong', async ({ page }) => {
+    test('[ST4] 멤버 관리 "내보내기" hover 바탕 error-soft(#FFE4E6), [ST3] 글자 error-hover(#190), [ST7][유지] "방장" primary-strong', async ({ page }) => {
         const ME_HOST: FakeMember = { id: 'user-1', nickname: 'tester', isHost: true, likes: 17 };
         const SKY: FakeMember = { id: 'user-2', nickname: '하늘', isHost: false, likes: 27 };
         await openStudyWith(page, { isHost: true, memberList: [ME_HOST, SKY] }, `?tab=${encodeURIComponent('설정')}`);
         const kick = page.getByRole('button', { name: '하늘 내보내기', exact: true });
         await expect(kick).toBeVisible();
         const kickText = (await kick.innerText()).trim();
-        expect(await colorOf(kick, kickText), '[ST3] 글자 error 유지').toBe(ERROR);
+        // #190: PM이 "내보내기" 글자를 진하게 하기로 했다(2026-12-16, error → error-hover, 대비 4.5 이상)
+        expect(await colorOf(kick, kickText), '[ST3] 글자 error-hover').toBe(ERROR_HOVER);
         const members = sectionOf(page, '멤버 관리', 'tester');
         expect(await colorOf(text(members, '방장'), '방장'), '[ST7] 방장 유지').toBe(PRIMARY_STRONG);
         const look = await hoverStyle(page, kick);

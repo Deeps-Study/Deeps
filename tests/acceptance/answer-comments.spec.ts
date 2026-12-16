@@ -35,6 +35,7 @@ import { member, quizRow, sectionOf, type FakeQuiz } from './support/study';
 import { F, quizTypeRaw } from './support/quiz-shape.mjs';
 import { commentPaths, fakeComment, uuid } from './support/comment-shape.mjs';
 import { contrastRatio, toSrgb } from './support/color';
+import { expectSessionExpiredOnTop } from './support/session-expired';
 
 // ─── 문구 ──────────────────────────────────────────────────────
 const HEADING_NEW = '멤버 답변과 댓글';
@@ -1965,6 +1966,21 @@ test.describe('29. 새 글자·버튼 대비', () => {
         await expectContrast(text(d, CONFIRM_BODY), '모달 본문');
         await expectContrast(button(d, CANCEL), '모달 [취소]');
         await expectContrast(button(d, DELETE), '모달 [삭제]');
+    });
+});
+
+test.describe('#190. 삭제 모달이 열린 채 세션이 끝나면', () => {
+    test('세션 만료 안내가 삭제 모달 위에 보이고 "확인"에 포커스, 누르면 /login', async ({ page }) => {
+        const base = baseComments();
+        await openReady(page, { comments: base.all });
+        const del = page.getByRole('button', { name: DEL_MINE_C, exact: true }).first();
+        await del.click();
+        // dialog()는 안내(alertdialog)까지 잡으므로 삭제 모달만 찾는다
+        const d = page.getByRole('dialog').filter({ visible: true });
+        await expect(d).toHaveCount(1);
+        await dropSession();
+        await button(d, DELETE).click();
+        await expectSessionExpiredOnTop(page, d);
     });
 });
 
