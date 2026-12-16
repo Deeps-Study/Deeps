@@ -4,10 +4,10 @@ import { useId, useState } from 'react';
 import cn from 'classnames';
 import Dialog from '@/components/Dialog';
 import {
-    Avatar,
     dangerButtonClass,
     secondaryButtonClass,
 } from '@/components/studyParts';
+import { Avatar } from '@/components/profileParts';
 import type { StudyMemberResponse } from '@/types/study';
 
 /*

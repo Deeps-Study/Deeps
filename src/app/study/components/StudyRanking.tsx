@@ -4,7 +4,7 @@ import { useId } from 'react';
 import cn from 'classnames';
 import type { StudyMemberResponse } from '@/types/study';
 import { ThumbsUpIcon } from '@/components/icons';
-import { Avatar } from '@/components/studyParts';
+import { ProfileButton } from '@/components/profileParts';
 import { useCurrentUserId } from '../StudyLayoutClient';
 import { cardClass } from './StudyQuizzes';
 
@@ -78,14 +78,13 @@ export default function StudyRanking({
                                 >
                                     {member.rank}
                                 </span>
-                                <Avatar
-                                    nickname={member.nickname}
-                                    imageUrl={member.profileImageUrl}
-                                />
-                                <span className="min-w-0 flex-1 truncate text-xs font-bold text-foreground-body">
-                                    {member.nickname}
+                                <div className="flex min-w-0 flex-1 items-center">
+                                    <ProfileButton
+                                        nickname={member.nickname}
+                                        imageUrl={member.profileImageUrl}
+                                    />
                                     {isMe && <span className="sr-only"> (나)</span>}
-                                </span>
+                                </div>
                                 <span className="text-xs font-black text-foreground-muted">
                                     {`${member.totalLikesReceived ?? 0}개`}
                                 </span>

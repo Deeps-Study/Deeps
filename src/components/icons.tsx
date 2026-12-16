@@ -196,3 +196,21 @@ export const CircleHelpIcon = (props: IconProps) => (
         <path d="M12 17h.01" />
     </Svg>
 );
+
+// #190 프로필 이미지 바꾸기(lucide-image-plus)
+export const ImagePlusIcon = (props: IconProps) => (
+    <Svg {...props}>
+        <path d="M16 5h6" />
+        <path d="M19 2v6" />
+        <path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" />
+        <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+        <circle cx="9" cy="9" r="2" />
+    </Svg>
+);
+
+// #190 올리는 중(lucide-loader-circle)
+export const LoaderCircleIcon = (props: IconProps) => (
+    <Svg {...props}>
+        <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+    </Svg>
+);

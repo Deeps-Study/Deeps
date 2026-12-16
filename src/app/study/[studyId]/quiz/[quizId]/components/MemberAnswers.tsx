@@ -8,7 +8,8 @@ import {
     ThumbsUpIcon,
     XIcon,
 } from '@/components/icons';
-import { Avatar, ResultBadge, resultOf } from '@/components/studyParts';
+import { Avatar, ProfileButton } from '@/components/profileParts';
+import { ResultBadge, resultOf } from '@/components/studyParts';
 import { TiptapViewer } from '@/components/TiptapViewer';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { htmlPreview } from '@/utils/editor';
@@ -313,15 +314,10 @@ export function MembersCard({
                 {mine && (
                     <li className={itemClass}>
                         <div className="flex flex-wrap items-center gap-2">
-                            <Avatar
+                            <ProfileButton
                                 nickname={mine.nickname}
                                 imageUrl={mine.image}
                             />
-                            {mine.nickname && (
-                                <span className="text-xs font-bold text-foreground-body">
-                                    {mine.nickname}
-                                </span>
-                            )}
                             {mine.lateSolved && <LateTag />}
                             <span className="rounded-full bg-primary-subtle px-2 py-0.5 text-[10px] font-extrabold text-primary-strong">
                                 내 답변
@@ -348,13 +344,10 @@ export function MembersCard({
                     return (
                     <li key={answer.answerId} className={itemClass}>
                         <div className="flex flex-wrap items-center gap-2">
-                            <Avatar
+                            <ProfileButton
                                 nickname={answer.author.nickname}
                                 imageUrl={answer.author.image}
                             />
-                            <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
-                                {answer.author.nickname}
-                            </span>
                             {answer.lateSolved === true && <LateTag />}
                             <OxPick quiz={quiz} ox={picked.ox} />
                             {picked.result && (
@@ -638,15 +631,14 @@ function OxPickers({ members }: { members: OtherAnswerModel[] }) {
                     {members.map((answer) => (
                         <li
                             key={answer.answerId}
-                            className="flex min-w-0 items-center gap-2 text-xs"
+                            // 좁으면 "마감 후 풀이"가 다음 줄로 간다
+                            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
                         >
-                            <Avatar
+                            <ProfileButton
                                 nickname={answer.author.nickname}
                                 imageUrl={answer.author.image}
+                                className="text-foreground-label"
                             />
-                            <span className="min-w-0 truncate font-bold text-foreground-label">
-                                {answer.author.nickname}
-                            </span>
                             {answer.lateSolved === true && <LateTag />}
                         </li>
                     ))}
@@ -764,15 +756,22 @@ function ChoiceSubmissions({
                                     {members.map((answer) => (
                                         <li
                                             key={answer.answerId}
-                                            className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full bg-surface py-1 pr-2.5 pl-1 text-xs font-bold text-foreground-label shadow-sm ring-1 ring-surface-muted"
+                                            className={cn(
+                                                'inline-flex max-w-full min-w-0 items-center rounded-full bg-surface shadow-sm ring-1 ring-surface-muted',
+                                                answer.lateSolved === true && 'pr-2.5',
+                                            )}
                                         >
-                                            <Avatar
+                                            <ProfileButton
+                                                variant="chip"
                                                 nickname={answer.author.nickname}
                                                 imageUrl={answer.author.image}
+                                                className={cn(
+                                                    'text-foreground-label',
+                                                    answer.lateSolved === true
+                                                        ? 'pr-1.5'
+                                                        : 'pr-2.5',
+                                                )}
                                             />
-                                            <span className="min-w-0 truncate">
-                                                {answer.author.nickname}
-                                            </span>
                                             {answer.lateSolved === true && (
                                                 <LateTag />
                                             )}

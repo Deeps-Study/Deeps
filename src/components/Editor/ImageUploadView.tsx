@@ -8,10 +8,9 @@ import {
     uploadDeepsImage,
     DEEPS_IMAGE_UPLOAD_GUIDE,
 } from '@/utils/uploadDeepsImage';
+import { IMAGE_MAX_BYTES } from '@/constants/image';
 import { triggerAlertModal } from '@/utils/alertModalStore';
 import { takePickerRequest } from './imageUploadPicker';
-
-const MAX_SIZE = 5 * 1024 * 1024;
 
 export function ImageUploadView({
     editor,
@@ -27,7 +26,7 @@ export function ImageUploadView({
     }, []);
 
     async function insertImage(file: File) {
-        if (!file.type.startsWith('image/') || file.size > MAX_SIZE) {
+        if (!file.type.startsWith('image/') || file.size > IMAGE_MAX_BYTES) {
             triggerAlertModal({
                 title: '이미지 업로드에 실패했어요',
                 message: DEEPS_IMAGE_UPLOAD_GUIDE,
@@ -99,7 +98,7 @@ export function ImageUploadView({
                             : '이미지를 드래그하거나 클릭해 업로드할 수 있어요.'}
                     </p>
                     <p className="text-xs font-medium text-gray-400">
-                        최대 크기: 5MB
+                        최대 크기: 4MB
                     </p>
                     <p className="text-xs font-medium text-gray-400">
                         지원되는 파일 형식: JPEG, PNG, WEBP

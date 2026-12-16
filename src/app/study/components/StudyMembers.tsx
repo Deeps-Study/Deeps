@@ -4,11 +4,11 @@ import { useId, useRef, useState } from 'react';
 import cn from 'classnames';
 import Dialog from '@/components/Dialog';
 import {
-    Avatar,
     dangerButtonClass,
     primaryButtonClass,
     secondaryButtonClass,
 } from '@/components/studyParts';
+import { ProfileButton } from '@/components/profileParts';
 import type { StudyMemberResponse } from '@/types/study';
 import { cardClass } from './StudyQuizzes';
 
@@ -75,22 +75,22 @@ export default function StudyMembers({
                         return (
                             <li
                                 key={member.id}
-                                className="flex items-center gap-3 py-3"
+                                // 640px 미만은 두 줄(닉네임 / 버튼 둘)
+                                className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap"
                             >
-                                <Avatar
-                                    nickname={member.nickname}
-                                    imageUrl={member.profileImageUrl}
-                                />
-                                <span className="min-w-0 flex-1 truncate text-xs font-bold text-foreground-body">
-                                    <span>{member.nickname}</span>
+                                <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-0">
+                                    <ProfileButton
+                                        nickname={member.nickname}
+                                        imageUrl={member.profileImageUrl}
+                                    />
                                     {isHost && (
-                                        <span className="ml-2 text-[10px] text-primary-strong">
+                                        <span className="shrink-0 text-[10px] font-bold text-primary-strong">
                                             방장
                                         </span>
                                     )}
-                                </span>
+                                </div>
                                 {!isHost && (
-                                    <>
+                                    <div className="ml-10 flex shrink-0 gap-2 sm:ml-0 sm:gap-3">
                                         <button
                                             type="button"
                                             aria-label={`${member.nickname}에게 방장 위임하기`}
@@ -107,11 +107,11 @@ export default function StudyMembers({
                                             onClick={() =>
                                                 setAction({ type: 'kick', member })
                                             }
-                                            className="shrink-0 rounded-lg bg-error-subtle px-2.5 py-1.5 text-xs font-bold text-error hover:cursor-pointer hover:bg-error-soft"
+                                            className="shrink-0 rounded-lg bg-error-subtle px-2.5 py-1.5 text-xs font-bold text-error-hover hover:cursor-pointer hover:bg-error-soft"
                                         >
                                             내보내기
                                         </button>
-                                    </>
+                                    </div>
                                 )}
                             </li>
                         );

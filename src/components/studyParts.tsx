@@ -1,4 +1,3 @@
-import Image from 'next/image';
 import cn from 'classnames';
 import type { AnswerResult, DeepsType } from '@/types/deeps';
 import type { StudyResponse } from '@/types/study';
@@ -211,41 +210,3 @@ export const ghostDangerButtonClass =
 
 export const iconButtonClass =
     'relative grid size-9 shrink-0 place-items-center rounded-xl text-foreground-muted transition hover:cursor-pointer hover:bg-surface-muted hover:text-foreground';
-
-const avatarSize = {
-    sm: { className: 'size-7 text-[10px]', px: 28 },
-    lg: { className: 'size-16 text-xl', px: 64 }, // 마이페이지 프로필 Card
-} as const;
-
-/** 프로필 이미지가 없으면 닉네임 첫 글자. 장식이라 aria-hidden(이름은 옆 글자로 읽는다). */
-export function Avatar({
-    nickname,
-    imageUrl,
-    size = 'sm',
-}: {
-    nickname: string;
-    imageUrl?: string | null;
-    size?: keyof typeof avatarSize;
-}) {
-    return (
-        <span
-            aria-hidden="true"
-            className={cn(
-                'relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-primary-subtle font-black text-primary-strong ring-2 ring-surface',
-                avatarSize[size].className,
-            )}
-        >
-            {imageUrl ? (
-                <Image
-                    src={imageUrl}
-                    alt=""
-                    fill
-                    sizes={`${avatarSize[size].px}px`}
-                    className="object-cover"
-                />
-            ) : (
-                nickname.slice(0, 1)
-            )}
-        </span>
-    );
-}
