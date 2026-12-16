@@ -64,14 +64,11 @@ import {
     TopBar,
 } from './quizParts';
 import {
-    ChoiceResultList,
-    CodeBox,
-    OxResult,
+    RegisteredAnswer,
     isAuthorGraded,
     isAutoGraded,
     pickedOf,
     quizKindOf,
-    type QuizKind,
 } from './quizTypeParts';
 
 /*
@@ -950,62 +947,4 @@ function ManageCard({
             )}
         </section>
     );
-}
-
-/** 출제자 문제 Card 아래 "등록한 정답"·"채점 키워드 가이드"·"기본 템플릿 코드"(디자인 5-4, 결정 12-09) */
-function RegisteredAnswer({
-    quiz,
-    guide,
-}: {
-    quiz: QuizKind;
-    guide: string | null;
-}) {
-    if (quiz.kind === 'choice' && quiz.correctChoices) {
-        return (
-            <div className="rounded-xl bg-primary-subtle p-4">
-                <p className="text-sm font-black text-primary-ink">등록한 정답</p>
-                <ChoiceResultList
-                    choices={quiz.choices}
-                    correct={quiz.correctChoices}
-                    picked={null}
-                    summary={false}
-                />
-            </div>
-        );
-    }
-    if (quiz.kind === 'ox' && quiz.correctOx !== null) {
-        return (
-            <div className="rounded-xl bg-primary-subtle p-4">
-                <p className="text-sm font-black text-primary-ink">등록한 정답</p>
-                <OxResult
-                    correct={quiz.correctOx}
-                    picked={null}
-                    summary={false}
-                />
-            </div>
-        );
-    }
-    if (quiz.type === 'SUBJECTIVE' && guide) {
-        return (
-            <div className="rounded-xl bg-surface-muted p-4">
-                <p className="text-sm font-black text-foreground-body">
-                    채점 키워드 가이드
-                </p>
-                <p className="mt-2 text-sm leading-6 whitespace-pre-line break-words text-foreground-secondary">
-                    {guide}
-                </p>
-            </div>
-        );
-    }
-    if (quiz.kind === 'code' && quiz.template) {
-        return (
-            <div className="rounded-xl bg-surface-muted p-4">
-                <p className="text-sm font-black text-foreground-body">
-                    기본 템플릿 코드
-                </p>
-                <CodeBox code={quiz.template} className="mt-2" />
-            </div>
-        );
-    }
-    return null;
 }

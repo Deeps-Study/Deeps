@@ -12,13 +12,10 @@ import {
     ThumbsUpIcon,
 } from '@/components/icons';
 import {
-    ResultBadge,
-    StatusBadge,
     deepsTypeOf,
     resultOf,
     secondaryButtonClass,
 } from '@/components/studyParts';
-import { htmlPreview } from '@/utils/editor';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import {
     CommentList,
@@ -28,6 +25,16 @@ import {
 import { secondaryOffClass } from '../[studyId]/quiz/[quizId]/components/hintParts';
 import { skeletonBlock } from '../[studyId]/quiz/[quizId]/components/quizParts';
 import { cardClass } from './StudyQuizzes';
+import {
+    AnswerBadge,
+    CardMeta,
+    CardSkeletons,
+    CardTitle,
+    PreviewBox,
+    cardLinkClass,
+    dashedBoxClass,
+    previewOf,
+} from './answerCardParts';
 
 /*
  * #183(3-7) 스터디 풀이 탭: 내가 이 스터디에 낸 답변 모아 보기(docs/stage3-7-design.md).
@@ -38,7 +45,6 @@ import { cardClass } from './StudyQuizzes';
  */
 
 const PAGE_SIZE = 20;
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 const LIST_LOADING = '풀이를 불러오는 중';
 // BFF(/api/studies/[studyId]/answers/me)의 기본 문구와 같다: 이 글이면 백엔드 message가 없던 것으로 본다.
@@ -47,13 +53,6 @@ const MORE_FAILED = '풀이를 더 불러오지 못했어요. 잠시 후 다시 
 const COMMENTS_LOADING = '댓글을 불러오는 중';
 const COMMENTS_FAILED = '댓글을 불러오지 못했어요.';
 const BUSY = '불러오는 중…';
-
-const TYPE_LABEL: Record<DeepsType, string> = {
-    SUBJECTIVE: '주관식',
-    CODE: '코드',
-    MULTIPLE_CHOICE: '객관식',
-    OX: 'O/X',
-};
 
 interface MyAnswer {
     answerId: string;
@@ -148,45 +147,6 @@ async function fetchPage(
     }
 }
 
-/** 처음 제출 시각의 KST 날짜 "M월 D일"(올해가 아니면 "YYYY년 M월 D일"). 날짜가 아니면 null */
-function submittedDate(iso: string | null, now: number): string | null {
-    if (!iso) return null;
-    const ms = Date.parse(iso);
-    if (!Number.isFinite(ms)) return null;
-    const d = new Date(ms + KST_OFFSET_MS);
-    const thisYear = new Date(now + KST_OFFSET_MS).getUTCFullYear();
-    const md = `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
-    return d.getUTCFullYear() === thisYear ? md : `${d.getUTCFullYear()}년 ${md}`;
-}
-
-/** 미리보기 글(유형별). 보일 것이 없으면 null */
-function previewOf(item: MyAnswer): { text: string; code: boolean } | null {
-    const type = item.type ?? 'SUBJECTIVE';
-    if (type === 'CODE') {
-        // 원문 그대로, 앞뒤 빈 줄만 뺀다(HTML로 해석하지 않음)
-        const text = item.content
-            .replace(/^(?:[ \t]*\r?\n)+/, '')
-            .replace(/(?:\r?\n[ \t]*)+$/, '');
-        return text.trim() ? { text, code: true } : null;
-    }
-    if (type === 'MULTIPLE_CHOICE') {
-        const text = item.content
-            .split(/\r?\n/)
-            .map((line) => line.trim())
-            .filter(Boolean)
-            .join(', ');
-        return text ? { text, code: false } : null;
-    }
-    if (type === 'OX') {
-        const text = item.content.trim();
-        return text ? { text, code: false } : null;
-    }
-    const { text, images } = htmlPreview(item.content);
-    if (text) return { text, code: false };
-    if (images.length > 0) return { text: `이미지 ${images.length}장`, code: false };
-    return null;
-}
-
 /** 내 답변 댓글만(지운 댓글은 남은 답글이 있을 때만 자리로) */
 function myComments(items: AnswerCommentModel[], answerId: string) {
     const mine = items.filter((c) => c.answerId === answerId);
@@ -200,22 +160,8 @@ function myComments(items: AnswerCommentModel[], answerId: string) {
 
 // ─── 모양 ─────────────────────────────────────────────────────
 
-// Tailwind 4의 outline-none은 focus-visible:outline-2의 선 모양까지 없애므로 쓰지 않는다.
-const cardLinkClass =
-    'group -m-2 block rounded-xl p-2 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus';
 const goLinkClass =
     'inline-flex min-h-7 items-center gap-1 rounded-md text-xs font-bold text-primary-strong underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
-const dashedBoxClass = 'rounded-2xl border border-dashed border-border';
-
-/** 메타 덩어리 사이 "·"(보조기기에서는 쉼표) */
-function Dot() {
-    return (
-        <>
-            <span aria-hidden="true">· </span>
-            <span className="sr-only">, </span>
-        </>
-    );
-}
 
 // ─── 카드 ─────────────────────────────────────────────────────
 
@@ -244,10 +190,7 @@ function SolutionCard({
         panel: `${prefix}-panel`,
     };
     const href = `/study/${studyId}/quiz/${item.deepsId}`;
-    const typeLabel = TYPE_LABEL[item.type ?? 'SUBJECTIVE'];
-    const date = submittedDate(item.submittedAt, now);
     const preview = previewOf(item);
-    const result = item.revealed ? item.result : null;
     const showComments = item.revealed && item.commentCount > 0;
 
     const [comments, setComments] = useState<CommentsState>({ status: 'closed' });
@@ -317,11 +260,7 @@ function SolutionCard({
             >
                 <div className="flex items-center justify-between gap-3">
                     <span id={ids.badge} className="flex min-w-0">
-                        {result ? (
-                            <ResultBadge result={result} />
-                        ) : (
-                            <StatusBadge tone="success">제출 완료</StatusBadge>
-                        )}
+                        <AnswerBadge revealed={item.revealed} result={item.result} />
                     </span>
                     {item.revealed && (
                         <span
@@ -333,47 +272,16 @@ function SolutionCard({
                         </span>
                     )}
                 </div>
-                <h3
-                    id={ids.title}
-                    className="mt-3 line-clamp-2 text-base font-black break-words text-foreground-body group-hover:text-primary-strong"
-                >
-                    {item.title}
-                </h3>
-                <p
+                <CardTitle id={ids.title} title={item.title} />
+                <CardMeta
                     id={ids.meta}
-                    className="mt-1 flex flex-wrap gap-x-1 text-xs text-foreground-muted"
-                >
-                    <span className="whitespace-nowrap">{typeLabel}</span>
-                    {date && item.submittedAt && (
-                        <span className="whitespace-nowrap">
-                            <Dot />
-                            <time dateTime={item.submittedAt}>{date}</time> 제출
-                        </span>
-                    )}
-                    {item.lateSolved && (
-                        <span className="whitespace-nowrap">
-                            <Dot />
-                            마감 후 풀이
-                        </span>
-                    )}
-                </p>
-                {preview && (
-                    <div id={ids.preview} className="mt-4 rounded-xl bg-canvas p-4">
-                        <span className="mb-1 block text-xs font-bold text-foreground-muted">
-                            내 답변
-                        </span>
-                        <span
-                            className={cn(
-                                'line-clamp-2 text-foreground-secondary',
-                                preview.code
-                                    ? 'font-mono text-xs leading-5 break-all whitespace-pre-wrap'
-                                    : 'text-sm leading-6 break-words',
-                            )}
-                        >
-                            {preview.text}
-                        </span>
-                    </div>
-                )}
+                    type={item.type}
+                    at={item.submittedAt}
+                    verb="제출"
+                    lateSolved={item.lateSolved}
+                    now={now}
+                />
+                {preview && <PreviewBox id={ids.preview} preview={preview} />}
             </Link>
 
             {showComments && (
@@ -443,21 +351,6 @@ function SolutionCard({
                 {loading ? COMMENTS_LOADING : ''}
             </p>
         </article>
-    );
-}
-
-function CardSkeletons() {
-    return (
-        <ul aria-hidden="true" className="mt-5 space-y-3">
-            {[0, 1, 2].map((i) => (
-                <li key={i} className={cn(cardClass, 'p-5')}>
-                    <div className={cn(skeletonBlock, 'h-6 w-16 rounded-full')} />
-                    <div className={cn(skeletonBlock, 'mt-3 h-5 w-2/3')} />
-                    <div className={cn(skeletonBlock, 'mt-2 h-3 w-32')} />
-                    <div className={cn(skeletonBlock, 'mt-4 h-20 w-full rounded-xl')} />
-                </li>
-            ))}
-        </ul>
     );
 }
 

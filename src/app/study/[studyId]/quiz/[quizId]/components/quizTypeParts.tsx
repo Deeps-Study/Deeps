@@ -31,7 +31,17 @@ export interface QuizKind {
 const isIndexList = (value: unknown): value is number[] =>
     Array.isArray(value) && value.every((i) => Number.isInteger(i));
 
-export function quizKindOf(deeps: DeepsDetailModel): QuizKind {
+export function quizKindOf(
+    deeps: Pick<
+        DeepsDetailModel,
+        | 'type'
+        | 'choices'
+        | 'correctChoiceIndexes'
+        | 'isMultipleAnswer'
+        | 'codeTemplate'
+        | 'correctOx'
+    >,
+): QuizKind {
     const type = deepsTypeOf(deeps.type);
     const choices = Array.isArray(deeps.choices)
         ? deeps.choices.filter((c): c is string => typeof c === 'string')
@@ -317,15 +327,18 @@ export function PickedChoices({
 /** 코드 답변 보기 전용 상자(디자인 4-4) */
 export function CodeBox({
     code,
+    label = '코드 답변',
     className,
 }: {
     code: string;
+    /** 보조기기 이름. 출제자 "기본 템플릿 코드" 상자는 그 이름으로 읽힌다 */
+    label?: string;
     className?: string;
 }) {
     return (
         <pre
             tabIndex={0}
-            aria-label="코드 답변"
+            aria-label={label}
             className={cn(
                 'max-h-96 overflow-auto rounded-2xl bg-inverse p-5 font-mono text-xs leading-6 whitespace-pre text-primary-border',
                 className,
@@ -334,4 +347,66 @@ export function CodeBox({
             {code}
         </pre>
     );
+}
+
+/** 출제자 문제 Card 아래 "등록한 정답"·"채점 키워드 가이드"·"기본 템플릿 코드"(디자인 5-4, 결정 12-09) */
+export function RegisteredAnswer({
+    quiz,
+    guide,
+}: {
+    quiz: QuizKind;
+    guide: string | null;
+}) {
+    if (quiz.kind === 'choice' && quiz.correctChoices) {
+        return (
+            <div className="rounded-xl bg-primary-subtle p-4">
+                <p className="text-sm font-black text-primary-ink">등록한 정답</p>
+                <ChoiceResultList
+                    choices={quiz.choices}
+                    correct={quiz.correctChoices}
+                    picked={null}
+                    summary={false}
+                />
+            </div>
+        );
+    }
+    if (quiz.kind === 'ox' && quiz.correctOx !== null) {
+        return (
+            <div className="rounded-xl bg-primary-subtle p-4">
+                <p className="text-sm font-black text-primary-ink">등록한 정답</p>
+                <OxResult
+                    correct={quiz.correctOx}
+                    picked={null}
+                    summary={false}
+                />
+            </div>
+        );
+    }
+    if (quiz.type === 'SUBJECTIVE' && guide) {
+        return (
+            <div className="rounded-xl bg-surface-muted p-4">
+                <p className="text-sm font-black text-foreground-body">
+                    채점 키워드 가이드
+                </p>
+                <p className="mt-2 text-sm leading-6 whitespace-pre-line break-words text-foreground-secondary">
+                    {guide}
+                </p>
+            </div>
+        );
+    }
+    if (quiz.kind === 'code' && quiz.template) {
+        return (
+            <div className="rounded-xl bg-surface-muted p-4">
+                <p className="text-sm font-black text-foreground-body">
+                    기본 템플릿 코드
+                </p>
+                <CodeBox
+                    code={quiz.template}
+                    label="기본 템플릿 코드"
+                    className="mt-2"
+                />
+            </div>
+        );
+    }
+    return null;
 }
