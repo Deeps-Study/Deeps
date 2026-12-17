@@ -10,6 +10,8 @@ import {
     getAccessToken,
     getCachedAccessToken,
     linkedRefreshTokens,
+    rotatingRefreshTokens,
+    markSessionEnded,
     cacheAccessToken,
 } from './session';
 import { errorSummary } from '@/utils/errorSummary';
@@ -64,9 +66,14 @@ export const requireAccessToken = cache(async (): Promise<string | null> => {
 export async function prepareSessionEnd(): Promise<{
     accessToken: string | null;
     refreshTokens: string[];
+    rotatingTokens: string[];
 }> {
     const cookieStore = await cookies();
     const sent = cookieStore.get(REFRESH_COOKIE)?.value;
+    // 아래 갱신이 표시를 지울 수 있어, 다른 요청의 갱신 중 표시를 먼저 읽는다.
+    const rotatingTokens = sent
+        ? await rotatingRefreshTokens(await linkedRefreshTokens([sent]))
+        : [];
     const accessToken = await requireAccessToken();
     const current = cookieStore.get(REFRESH_COOKIE)?.value;
     const known = [sent, current].filter((token): token is string => !!token);
@@ -74,6 +81,7 @@ export async function prepareSessionEnd(): Promise<{
     return {
         accessToken,
         refreshTokens: await linkedRefreshTokens([...new Set(known)]),
+        rotatingTokens,
     };
 }
 
@@ -86,7 +94,16 @@ export async function setSessionCookie(refreshToken: string): Promise<void> {
     }
 }
 
-export async function endSession(refreshTokens: string[]): Promise<void> {
+export async function endSession(
+    refreshTokens: string[],
+    rotatingTokens: string[],
+): Promise<void> {
+    // 그 사이에 시작한 갱신까지 모아 종료 표시를 남긴다.
+    const ended = new Set([
+        ...rotatingTokens,
+        ...(await rotatingRefreshTokens(refreshTokens)),
+    ]);
+    await Promise.all([...ended].map(markSessionEnded));
     // Redis 삭제 함수 비동기 호출
     await Promise.all(refreshTokens.map(clearSession));
     const cookieStore = await cookies();
