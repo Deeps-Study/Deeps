@@ -112,6 +112,9 @@ const initialState = () => ({
     // 이슈 #194: 켜면 로그아웃(POST /auth/logout)이 받은 refresh token 하나만, 탈퇴(DELETE /users/me)가 모든
     // refresh token을 폐기한다(deeps-server auth.service). 세션 저장소와 이미 발급한 access token은 건드리지 않는다.
     authRevokes: false,
+    // 이슈 #194: 켜면 갱신할 때마다 다른 새 refresh token을 준다(실제 백엔드처럼). 이름은 '<등록한 새 토큰>~<순번>'.
+    uniqueRotation: false,
+    rotations: 0,
     // Upstash 실패: { commands: ['get'], mode: 'http' | 'command' | 'invalid' | 'drop' }
     redisFailure: null,
     // 이번 주 학습 리포트(#168). 대상 문제 수·완료 수·이어갈 스터디 id(없으면 null). 기본은 대상 0개(배너 없음).
@@ -1112,7 +1115,8 @@ const backend = http.createServer(async (req, res) => {
         return res.end('<h1>fake oauth start</h1>');
     }
     if (call.method === 'POST' && call.path === '/auth/token') {
-        const pair = state.refreshTokens[body?.refreshToken];
+        let pair = state.refreshTokens[body?.refreshToken];
+        if (pair && state.uniqueRotation) pair = { ...pair, refreshToken: `${pair.refreshToken}~${++state.rotations}` };
         return pair
             ? send(res, 200, pair)
             : send(res, state.rejectStatus, { message: 'fake rejected' });
@@ -1126,7 +1130,7 @@ const backend = http.createServer(async (req, res) => {
     return business(call, res);
 });
 
-function execute([name, key, value]) {
+function execute([name, key, value, ...rest]) {
     const command = String(name).toLowerCase();
     if (command === 'get') return state.redis[key] ?? null;
     if (command === 'set') {
@@ -1134,9 +1138,10 @@ function execute([name, key, value]) {
         return 'OK';
     }
     if (command === 'del') {
-        const existed = key in state.redis;
-        delete state.redis[key];
-        return existed ? 1 : 0;
+        // DEL은 키를 여러 개 받고 지운 수를 돌려준다(value·rest도 키다).
+        const keys = [key, value, ...rest].filter((k) => k !== undefined && k in state.redis);
+        for (const k of keys) delete state.redis[k];
+        return keys.length;
     }
     throw new Error(`지원하지 않는 명령: ${command}`);
 }

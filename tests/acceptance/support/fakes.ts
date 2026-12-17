@@ -74,6 +74,9 @@ export interface FakeState {
     usersBackend: boolean;
     /** #194: 로그아웃은 받은 refresh token 하나, 탈퇴는 모두 폐기한다(실제 백엔드처럼). 세션 저장소는 그대로 */
     authRevokes: boolean;
+    /** #194: 갱신마다 다른 새 refresh token('<새 토큰>~<순번>') */
+    uniqueRotation: boolean;
+    rotations: number;
     redisFailure: {
         commands: string[];
         mode: 'http' | 'command' | 'invalid' | 'drop';
