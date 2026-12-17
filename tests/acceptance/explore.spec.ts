@@ -532,7 +532,124 @@ test.describe('8. 검색어 길이와 특수 문자', () => {
     }
 });
 
+/** 검색칸의 글과 커서(또는 고른 범위) */
+const caretOf = (page: Page) =>
+    X.searchInput(page).evaluate((el) => {
+        const i = el as HTMLInputElement;
+        return { value: i.value, start: i.selectionStart, end: i.selectionEnd };
+    });
+/** 검색칸을 채우고 커서를 두거나 범위를 고른다 */
+async function fillAt(page: Page, value: string, start: number, end = start) {
+    await X.searchInput(page).fill(value);
+    await expect(X.searchInput(page)).toHaveValue(value);
+    await X.searchInput(page).focus();
+    await X.searchInput(page).evaluate((el, [from, to]) => (el as HTMLInputElement).setSelectionRange(from, to), [start, end]);
+}
+
+// 검증에서 찾은 결함 ②: 50자가 찬 칸의 중간에 치면 맨 뒤 글자가 밀려나고 커서가 끝으로 갔다.
+test.describe('8-1. 50자가 찬 검색칸', () => {
+    const FULL = '0123456789'.repeat(5);
+
+    test('중간에 치면 더 들어가지 않고 글과 커서가 그대로다', async ({ page }) => {
+        await X.openList(page);
+        await fillAt(page, FULL, 5);
+        for (const key of ['X', 'Y']) {
+            await page.keyboard.type(key);
+            expect(await caretOf(page), `"${key}"를 친 뒤`).toEqual({ value: FULL, start: 5, end: 5 });
+        }
+        // 늦게 되돌리는 것이 있어도 그대로다
+        await page.waitForTimeout(300);
+        expect(await caretOf(page)).toEqual({ value: FULL, start: 5, end: 5 });
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type('Z');
+        expect(await caretOf(page), '한 글자를 지우면 그 자리에 하나 들어감').toEqual({ value: `0123Z${FULL.slice(5)}`, start: 5, end: 5 });
+    });
+
+    test('중간에서 한글을 조합해도 글과 커서가 그대로다', async ({ page }) => {
+        await X.openList(page);
+        const full = '가'.repeat(50);
+        await fillAt(page, full, 5);
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Input.imeSetComposition', { text: '나', selectionStart: 1, selectionEnd: 1 });
+        await cdp.send('Input.insertText', { text: '나' });
+        await cdp.detach();
+        await expect.poll(() => caretOf(page)).toEqual({ value: full, start: 5, end: 5 });
+    });
+
+    test('글을 골라 덮어쓰면 50자까지 들어간다', async ({ page }) => {
+        await X.openList(page);
+        await fillAt(page, FULL, 5, 8);
+        await page.keyboard.type('WXYZ');
+        expect(await caretOf(page), '세 글자 자리에 셋만').toEqual({ value: `01234WXY${FULL.slice(8)}`, start: 8, end: 8 });
+    });
+
+    test('붙여넣기는 50자까지 들어간다', async ({ page, context }) => {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await X.openList(page);
+        const paste = async (text: string) => {
+            await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+            await page.keyboard.press('ControlOrMeta+V');
+        };
+        await fillAt(page, '', 0);
+        await paste('1234567890'.repeat(6));
+        await expect(X.searchInput(page), '빈 칸에 60자').toHaveValue('1234567890'.repeat(5));
+        // 남은 자리만큼만 들어가고 뒤의 글은 밀려나지 않는다(브라우저 maxlength와 같다)
+        await fillAt(page, FULL.slice(0, 45), 5);
+        await paste('ABCDEFGHIJ');
+        await expect(X.searchInput(page), '45자 중간에 10자').toHaveValue(`01234ABCDE${FULL.slice(5, 45)}`);
+        await fillAt(page, FULL, 0, 50);
+        await paste('network');
+        await expect(X.searchInput(page), '모두 골라 붙여넣기').toHaveValue('network');
+    });
+});
+
 test.describe('9. 늦게 온 응답', () => {
+    // 검증에서 찾은 결함 ①: 주소 변경이 화면에 반영되기 전에 친 글이 앞 검색어로 되돌아갔다.
+    // 검색과 다음 입력을 한 번의 스크립트 실행 안에서 이어 보내, 늘 "반영 전에 친" 순서가 되게 한다(기다리는 시간에 기대지 않음).
+    const burst = (page: Page, steps: ({ type: string } | 'search')[]) =>
+        X.searchInput(page).evaluate((el, todo) => {
+            const input = el as HTMLInputElement;
+            const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+            input.focus();
+            for (const step of todo) {
+                if (step === 'search') input.form?.requestSubmit();
+                else {
+                    setValue?.call(input, step.type);
+                    input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+                }
+            }
+        }, steps);
+
+    test('검색 직후 이어서 친 글이 남고, 그 글로 이어서 찾을 수 있다', async ({ page }) => {
+        await X.openList(page);
+        await burst(page, [{ type: 'react' }, 'search', { type: 'network' }]);
+        await X.expectQuery(page, 'react');
+        await X.expectCards(page, X.titles([REACT, SOON_FILLED]));
+        await expect(X.searchInput(page), '이어서 친 글').toHaveValue('network');
+        await page.waitForTimeout(500);
+        await expect(X.searchInput(page), '0.5초 뒤').toHaveValue('network');
+        await X.searchInput(page).press('Enter');
+        await X.expectQuery(page, 'network');
+        await X.expectCards(page, [MINE.title]);
+        expect(await X.lastQuery()).toBe('network');
+    });
+
+    test('쉬지 않고 이어서 찾으면 마지막 검색어로 찾고, 뒤로 가면 앞 검색어다', async ({ page }) => {
+        await X.openList(page, { extra: { exploreDelays: { react: 1_000 } } });
+        await burst(page, [{ type: 'react' }, 'search', { type: 'network' }, 'search']);
+        await X.expectQuery(page, 'network');
+        await X.expectCards(page, [MINE.title]);
+        await page.waitForTimeout(1_500);
+        await X.expectQuery(page, 'network');
+        await X.expectCards(page, [MINE.title], '늦은 응답 뒤에도');
+        await expect(X.searchInput(page)).toHaveValue('network');
+        expect(await X.lastQuery(), '마지막 요청').toBe('network');
+        await page.goBack();
+        await X.expectQuery(page, 'react');
+        await expect(X.searchInput(page), '뒤로 가면 주소와 같다').toHaveValue('react');
+        await X.expectCards(page, X.titles([REACT, SOON_FILLED]));
+    });
+
     test('먼저 보낸 검색이 늦게 와도 마지막 검색어의 결과만 보인다', async ({ page }) => {
         await X.openList(page, { extra: { exploreDelays: { network: 2_500 } } });
         await X.submitSearch(page, 'network');
