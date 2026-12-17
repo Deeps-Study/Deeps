@@ -558,3 +558,199 @@ test.describe('조건 11: 쿠키 속성은 로그인과 같고 세션 정보가 
         });
     }
 });
+
+// ─── 구현 뒤에 더한 검사 ────────────────────────────────────────
+
+/** proxy가 페이지에 access token을 넘기는 내부 헤더. 밖에서는 넣을 수도 받을 수도 없어야 한다. */
+const INTERNAL = 'x-deeps-access-token';
+const DATA = [STUDY, QUIZ, ITEM];
+
+/** 화면 주소(점·끝 슬래시가 든 주소 포함) */
+const PAGE_PATHS = [
+    ...SCREENS.map((s) => s.path),
+    '/study/study-1.rsc', '/study/study.1', '/study/study-1.json', '/study/study-1/quiz/q.a', '/my-learning/x.json', '/onboarding',
+];
+const REQUEST_KINDS: [string, Record<string, string>][] = [
+    ['문서', {}],
+    ['RSC', { RSC: '1' }],
+    ['prefetch', { RSC: '1', 'Next-Router-Prefetch': '1', 'Next-Router-Segment-Prefetch': '/_tree' }],
+    ['subrequest 위장', { 'x-middleware-subrequest': 'src/proxy:src/proxy:src/proxy:src/proxy:src/proxy' }],
+    ['override 위장', { 'x-middleware-override-headers': INTERNAL, [`x-middleware-request-${INTERNAL}`]: ACCESS0 }],
+];
+
+/** 같은 사이트 안의 307·308(끝 슬래시, RSC 캐시 주소)만 따라간다. 로그인 화면 이동은 그대로 둔다. */
+async function follow(request: APIRequestContext, path: string, token: string | undefined, headers: Record<string, string>) {
+    let res = await get(request, path, token, headers);
+    for (let i = 0; i < 3 && [307, 308].includes(res.status()); i++) {
+        const to = new URL(res.headers().location, APP_URL);
+        if (to.pathname === '/login') break;
+        res = await get(request, to.pathname + to.search, token, headers);
+    }
+    return res;
+}
+
+function expectNoInternalHeaders(res: APIResponse, label: string) {
+    const names = res.headersArray().map((h) => h.name.toLowerCase());
+    expect(names.filter((n) => n.startsWith('x-deeps') || n.startsWith('x-middleware')), `${label} 응답의 내부 헤더`).toEqual([]);
+}
+
+const authorizations = async () => (await readFakes()).calls.map((c) => c.authorization);
+
+test.describe('조건 11: 밖에서 넣은 내부 헤더는 무시되고 응답으로 나가지 않는다', () => {
+    for (const [kind, extra] of REQUEST_KINDS) {
+        for (const [who, token] of [['거부된 세션', REJECTED], ['쿠키 없음', undefined]] as const) {
+            test(`${who}에 유효한 access token을 헤더로 넣어도 내용이 열리지 않는다: ${kind}`, async ({ request }) => {
+                await resetFakes(fresh());
+                for (const path of PAGE_PATHS) {
+                    const res = await follow(request, path, token, { [INTERNAL]: ACCESS0, ...extra });
+                    const body = await res.text();
+                    for (const text of DATA) expect(body.includes(text), `${path}에 ${text}`).toBe(false);
+                    expectNoInternalHeaders(res, path);
+                }
+                expect((await authorizations()).filter((a) => a === `Bearer ${ACCESS0}`), '넣은 토큰으로 한 백엔드 호출').toEqual([]);
+            });
+        }
+        test(`유효한 세션에서는 넣은 값 대신 세션의 토큰을 쓴다: ${kind}`, async ({ request }) => {
+            await resetFakes(fresh());
+            for (const path of PAGE_PATHS) {
+                const res = await follow(request, path, OLD, { [INTERNAL]: 'SPOOF194', ...extra });
+                expect(res.status(), path).toBeLessThan(500);
+                expectNoInternalHeaders(res, path);
+            }
+            const used = await authorizations();
+            // prefetch 응답은 데이터를 읽지 않아 백엔드 호출이 없다.
+            if (!kind.startsWith('prefetch')) expect(used).toContain(`Bearer ${ACCESS0}`);
+            expect(used.filter((a) => a?.includes('SPOOF194'))).toEqual([]);
+        });
+    }
+    test('POST로 화면 주소를 불러도 넣은 값을 쓰지 않는다', async ({ request }) => {
+        await resetFakes(fresh());
+        for (const path of PAGE_PATHS) {
+            const res = await request.post(APP_URL + path, {
+                headers: { Cookie: `refresh_token=${REJECTED}`, [INTERNAL]: ACCESS0 },
+                maxRedirects: 0,
+            });
+            const body = await res.text();
+            for (const text of DATA) expect(body.includes(text), `${path}에 ${text}`).toBe(false);
+        }
+        expect((await authorizations()).filter((a) => a === `Bearer ${ACCESS0}`)).toEqual([]);
+    });
+    test('/api도 넣은 값을 쓰지 않는다', async ({ request }) => {
+        await resetFakes(fresh());
+        for (const path of ['/api/studies/me', `/api/studies/${S}`, '/api/users/me']) {
+            const none = await get(request, path, undefined, { [INTERNAL]: ACCESS0 });
+            expect(none.status(), path).toBe(401);
+            const rejected = await get(request, path, REJECTED, { [INTERNAL]: ACCESS0 });
+            expect(rejected.status(), path).toBe(401);
+            expectNoInternalHeaders(rejected, path);
+        }
+        expect((await authorizations()).filter((a) => a === `Bearer ${ACCESS0}`)).toEqual([]);
+        for (const path of ['/api/studies/me', '/api/users/me']) {
+            const ok = await get(request, path, OLD, { [INTERNAL]: 'SPOOF194' });
+            expect(ok.status(), path).toBe(200);
+            expectNoInternalHeaders(ok, path);
+        }
+        expect((await authorizations()).filter((a) => a?.includes('SPOOF194'))).toEqual([]);
+    });
+});
+
+test.describe('주소 모양이 달라도 화면 주소는 갱신한 쿠키를 저장한다', () => {
+    for (const path of ['/study/study.1', '/study/study-1.json', '/study/study-1/quiz/q.a', '/my-learning/x.json', '/?q=a.b', '/explore?q=%2Fapi']) {
+        test(path, async ({ request }) => {
+            await resetFakes(stale());
+            const res = await get(request, path, OLD);
+            expectNewCookie(apiCookies(res));
+            expectNoInternalHeaders(res, path);
+        });
+    }
+    for (const path of ['/study/study-1/', '/explore/', '/my-learning/']) {
+        test(`끝 슬래시: ${path}`, async ({ request }) => {
+            await resetFakes(stale());
+            const res = await follow(request, path, OLD, {});
+            expect(res.status()).toBe(200);
+            expectNewCookie(apiCookies(res));
+        });
+    }
+});
+
+test.describe('조건 4: 갱신마다 다른 토큰을 받아도 저장된 어느 쿠키로든 로그인이 유지된다', () => {
+    test('동시 요청', async ({ request }) => {
+        await resetFakes(stale({ uniqueRotation: true }));
+        const paths = ['/', STUDY_PATH, QUIZ_PATH, '/explore', '/api/studies/me', `/api/studies/${S}`, '/api/users/me'];
+        const results = await Promise.all(paths.map((p) => get(request, p, OLD)));
+        expect(results.map((r) => r.status())).toEqual(paths.map(() => 200));
+        const tokens = [...new Set(results.flatMap(apiCookies).map((l) => l.split(';')[0].split('=')[1]))];
+        expect(tokens.length).toBeGreaterThan(0);
+        await expireOld();
+        for (const token of tokens) {
+            expect((await get(request, '/api/studies/me', token)).status(), token).toBe(200);
+            expect((await get(request, STUDY_PATH, token)).status(), token).toBe(200);
+        }
+    });
+});
+
+test.describe('조건 10: 갱신이 필요한 상태에서 바로 로그아웃·탈퇴', () => {
+    for (const [name, method, path] of [['로그아웃', 'POST', '/api/auth/logout'], ['탈퇴', 'DELETE', '/api/users/me']] as const) {
+        test(`${name}: 삭제 쿠키만 남고 두 토큰 모두 쓸 수 없다`, async ({ request }) => {
+            await resetFakes(stale({ authRevokes: true }));
+            const res = await request.fetch(APP_URL + path, { method, headers: { Cookie: `refresh_token=${OLD}` } });
+            expect(res.status()).toBe(200);
+            const lines = apiCookies(res);
+            expect(lines).toHaveLength(1);
+            expect(lines[0]).toMatch(/^refresh_token=;.*(Max-Age=0|Expires=Thu, 01 Jan 1970)/i);
+            for (const token of [OLD, NEW]) {
+                expect((await get(request, '/api/studies/me', token)).status()).toBe(401);
+            }
+            expect(Object.keys((await readFakes()).redis)).toEqual([]);
+        });
+    }
+    test('탈퇴가 실패하면 갱신한 쿠키가 저장되고 로그인이 유지된다', async ({ request }) => {
+        await resetFakes(stale({ errors: { 'DELETE /users/me': { status: 500, body: {} } } }));
+        const res = await request.delete(`${APP_URL}/api/users/me`, { headers: { Cookie: `refresh_token=${OLD}` } });
+        expect(res.status()).toBe(500);
+        expectNewCookie(apiCookies(res));
+        await expireOld();
+        expect((await get(request, '/api/studies/me', NEW)).status()).toBe(200);
+    });
+});
+
+test.describe('조건 11: 갱신 실패·로그아웃의 서버 로그에 토큰이 없다', () => {
+    const secrets = [...OLD.split('-head-'), ...NEW.split('-head-'), ...ACCESS.split('-head-'), ACCESS0];
+    const check = async (log: ReturnType<typeof watchAppLog>, phrases: string[]) => {
+        const text = await log.waitFor(phrases);
+        await new Promise((r) => setTimeout(r, 500));
+        const all = await log.waitFor([]);
+        for (const secret of secrets) expect((text + all).includes(secret), `로그에 ${secret}`).toBe(false);
+    };
+    for (const [name, failure] of [['거부', 403], ['연결 끊김', 'drop']] as const) {
+        test(`화면을 열 때 갱신 ${name}`, async ({ request }) => {
+            await resetFakes(stale({ failures: { '/auth/token': failure } }));
+            const log = watchAppLog();
+            await get(request, STUDY_PATH, OLD);
+            await check(log, ['토큰 회전(/auth/token) 실패']);
+        });
+    }
+    for (const mode of ['http', 'command', 'invalid'] as const) {
+        for (const command of ['get', 'del']) {
+            test(`갱신 직후 로그아웃, 저장소 ${command} 실패(${mode})`, async ({ request }) => {
+                await resetFakes(stale({ authRevokes: true }));
+                await get(request, '/', OLD);
+                await patchFakes({ redisFailure: { commands: [command], mode } });
+                const log = watchAppLog();
+                const res = await request.post(`${APP_URL}/api/auth/logout`, { headers: { Cookie: `refresh_token=${NEW}` } });
+                expect(res.status()).toBe(200);
+                expect(apiCookies(res).at(-1)).toMatch(/^refresh_token=;/);
+                await check(log, [command === 'get' ? 'Redis 캐시 조회 실패' : 'Redis 세션 삭제 실패']);
+            });
+        }
+    }
+    test('갱신 직후 로그아웃, 백엔드 로그아웃 실패', async ({ request }) => {
+        await resetFakes(stale());
+        await get(request, '/', OLD);
+        await patchFakes({ failures: { '/auth/logout': 500 } });
+        const log = watchAppLog();
+        const res = await request.post(`${APP_URL}/api/auth/logout`, { headers: { Cookie: `refresh_token=${NEW}` } });
+        expect(res.status()).toBe(200);
+        await check(log, []);
+    });
+});
