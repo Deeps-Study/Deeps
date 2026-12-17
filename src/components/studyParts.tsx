@@ -185,6 +185,55 @@ export function AllTags({ tags }: { tags: string[] }) {
     );
 }
 
+/** 카드에 바로 보이는 태그 수. 나머지는 "+N"(RestTags) */
+export const MAX_VISIBLE_TAGS = 3;
+
+/** "+N" 가운데 위에 둔 말풍선이 태그 줄 밖으로 나가면(좁은 화면에서 잘림) 그만큼 옆으로 민다 */
+function fitBubble(plus: HTMLElement) {
+    const bubble = plus.nextElementSibling;
+    const row = plus.closest('ul');
+    if (!(bubble instanceof HTMLElement) || !row) return;
+    bubble.style.marginLeft = '0px';
+    const b = bubble.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    const shift = Math.max(r.left - b.left, Math.min(0, r.right - b.right));
+    bubble.style.marginLeft = `${shift}px`;
+}
+
+/**
+ * 홈·탐색 카드 태그 목록의 "+N". 마우스를 올리거나 포커스를 두면 나머지 태그가 말풍선으로 보인다.
+ * 안 보일 때는 display: none이라 문서 폭을 넓히지 않는다.
+ */
+export function RestTags({
+    tags,
+    onClick,
+}: {
+    tags: string[];
+    onClick?: React.MouseEventHandler<HTMLElement>;
+}) {
+    if (tags.length === 0) return null;
+    return (
+        <li className="relative">
+            <span
+                tabIndex={0}
+                aria-label={`나머지 태그: ${tags.join(', ')}`}
+                onMouseEnter={(event) => fitBubble(event.currentTarget)}
+                onFocus={(event) => fitBubble(event.currentTarget)}
+                onClick={onClick}
+                className={cn(tagClass, 'peer relative z-10 cursor-pointer')}
+            >
+                +{tags.length}
+            </span>
+            <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-[calc(100%+7px)] left-1/2 z-20 hidden w-max max-w-56 -translate-x-1/2 rounded-lg bg-inverse px-2.5 py-1.5 text-[10px] font-bold wrap-anywhere text-surface shadow-lg transition-opacity peer-hover:block peer-focus:block starting:opacity-0"
+            >
+                {tags.map((tag) => `# ${tag}`).join(' ')}
+            </span>
+        </li>
+    );
+}
+
 /**
  * 화면 안 탭 링크(스터디 탭·내 학습 탭, 원본 .tab). 선택은 녹색 글 + 밑줄, 선택 안 됨은 foreground-muted(#188 결정 4: 대비 4.5).
  * 640px 미만은 좌우 16px: 폭 320px에서도 방장 탭 넷이 한 줄(#183).

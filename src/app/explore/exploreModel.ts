@@ -16,6 +16,7 @@ export interface ExploreStudy {
     currentMemberCount: number;
     maxMemberCount: number;
     isMember: boolean;
+    hasPassword: boolean;
 }
 
 export interface ExplorePage {
@@ -87,6 +88,7 @@ export function parseExplorePage(data: unknown): ExplorePage | null {
             currentMemberCount: count(r.currentMemberCount),
             maxMemberCount: count(r.maxMemberCount),
             isMember: r.isMember === true,
+            hasPassword: r.hasPassword === true,
         });
     }
     const nextCursor =

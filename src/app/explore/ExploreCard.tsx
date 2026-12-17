@@ -6,7 +6,14 @@ import {
     LoaderCircleIcon,
     UsersIcon,
 } from '@/components/icons';
-import { StatusBadge, formatPeriod, tagClass } from '@/components/studyParts';
+import {
+    MAX_VISIBLE_TAGS,
+    PrivateBadge,
+    RestTags,
+    StatusBadge,
+    formatPeriod,
+    tagClass,
+} from '@/components/studyParts';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { skeletonBlock } from '@/app/study/[studyId]/quiz/[quizId]/components/quizParts';
 import type { ExploreStudy } from './exploreModel';
@@ -15,33 +22,32 @@ import type { ExploreStudy } from './exploreModel';
 
 export const listGridClass = 'grid gap-4 xl:grid-cols-2';
 
-const MAX_VISIBLE_TAGS = 3;
-
 interface ExploreCardProps {
     study: ExploreStudy;
     /** 모달에 쓸 미리보기를 읽는 중 */
     opening: boolean;
-    onOpen: (button: HTMLButtonElement) => void;
+    /** opener: 누른 요소(제목 버튼 또는 "+N"). 모달이 닫히면 포커스가 돌아갈 곳 */
+    onOpen: (opener: HTMLElement) => void;
 }
 
 /**
- * 여는 요소는 제목 버튼 하나다. before로 카드 전체를 덮어 어디를 눌러도 이 버튼이 눌리고,
- * 모달이 닫히면 포커스가 이 버튼으로 돌아온다. 포커스 윤곽선은 카드(article)에 그린다.
+ * 여는 버튼은 제목 하나다. before로 카드 전체를 덮어 어디를 눌러도 이 버튼이 눌리고,
+ * 모달이 닫히면 포커스가 이 버튼으로 돌아온다. 이 버튼의 포커스 윤곽선은 카드(article)에 그린다.
+ * "+N"만 그 위에 있다(말풍선). 홈 카드처럼 눌러도 카드가 열린다.
  */
 export function ExploreCard({ study, opening, onOpen }: ExploreCardProps) {
     const badgeId = useId();
     const metaId = useId();
     const isFull = study.currentMemberCount >= study.maxMemberCount;
     const isBefore = study.status === 'BEFORE_START';
-    const hasBadge = study.isMember || isFull || isBefore;
-    const restCount = study.tags.length - MAX_VISIBLE_TAGS;
+    const hasBadge = study.isMember || isFull || isBefore || study.hasPassword;
 
     return (
         <article
             aria-busy={opening || undefined}
             className={cn(
                 cardClass,
-                'relative flex w-full min-w-0 flex-col p-6 transition-colors hover:border-border-strong/80 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus',
+                'relative flex w-full min-w-0 flex-col p-6 transition-colors hover:border-border-strong/80 has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-offset-2 has-[button:focus-visible]:outline-focus',
             )}
         >
             <div className="flex items-start justify-between gap-3">
@@ -73,6 +79,7 @@ export function ExploreCard({ study, opening, onOpen }: ExploreCardProps) {
                             {isBefore && (
                                 <StatusBadge tone="success">시작 전</StatusBadge>
                             )}
+                            {study.hasPassword && <PrivateBadge />}
                         </span>
                     )}
                 </div>
@@ -104,14 +111,10 @@ export function ExploreCard({ study, opening, onOpen }: ExploreCardProps) {
                             <span className="truncate">{`# ${tag}`}</span>
                         </li>
                     ))}
-                    {restCount > 0 && (
-                        <li className={tagClass}>
-                            <span aria-hidden="true">{`+${restCount}`}</span>
-                            <span className="sr-only">
-                                {`태그 ${restCount}개 더 있음`}
-                            </span>
-                        </li>
-                    )}
+                    <RestTags
+                        tags={study.tags.slice(MAX_VISIBLE_TAGS)}
+                        onClick={(event) => onOpen(event.currentTarget)}
+                    />
                 </ul>
             )}
 
