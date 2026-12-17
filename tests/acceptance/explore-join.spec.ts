@@ -286,6 +286,47 @@ test.describe('18. 모달을 닫으면 화면이 그대로다', () => {
     }
 });
 
+// 검증에서 찾은 결함 ③: 뒤로 가면 목록만 바뀌고 모달이 남았으며, 닫으면 포커스가 문서 처음으로 갔다.
+test.describe('18-1. 모달이 열린 채 뒤로·앞으로 가기', () => {
+    const focusPlace = (page: Page) =>
+        page.evaluate(() => {
+            const el = document.activeElement;
+            return !el || el === document.body || el === document.documentElement ? '문서 처음' : '요소';
+        });
+    for (const [name, r, q, found] of [
+        ['참여 모달', REACT, 'react', [REACT, X.SOON_FILLED]],
+        ['상세 모달', MINE, 'network', [MINE]],
+    ] as const) {
+        test(`${name}: 검색어가 바뀌면 닫히고 포커스를 잃지 않는다`, async ({ page }) => {
+            await X.openList(page);
+            await X.submitSearch(page, q);
+            await X.expectCards(page, X.titles([...found]));
+            const expectClosed = async (cards: string[], how: string) => {
+                await expect(X.anyDialog(page), `${how}: 모달이 닫힘`).toHaveCount(0);
+                await X.expectCards(page, cards, how);
+                await expect.poll(() => focusPlace(page), `${how}: 포커스`).toBe('요소');
+                await page.waitForTimeout(500);
+                expect(await focusPlace(page), `${how}: 포커스(0.5초 뒤)`).toBe('요소');
+                await expect(X.anyDialog(page), `${how}: 다시 열리지 않음`).toHaveCount(0);
+            };
+            await openDialog(page, r);
+            await page.goBack();
+            await X.expectQuery(page, null);
+            await expectClosed(X.titles(BASE), '뒤로');
+            await expect(X.searchInput(page)).toHaveValue('');
+
+            await openDialog(page, r);
+            await page.goForward();
+            await X.expectQuery(page, q);
+            await expectClosed(X.titles([...found]), '앞으로');
+            await expect(X.searchInput(page)).toHaveValue(q);
+
+            // 닫힌 뒤에도 다시 열 수 있다
+            await openDialog(page, r);
+        });
+    }
+});
+
 test.describe('26. 키보드만으로', () => {
     test('검색 → 카드 열기 → 참여', async ({ page }) => {
         await X.openList(page);
