@@ -34,6 +34,7 @@ export const S_NONE = '공개된 스터디가 없어요.';
 export const MEMBER = '참여 중';
 export const FULL = '모집 완료';
 export const BEFORE = '시작 전';
+export const PRIVATE = '비공개';
 export const JOIN = '스터디 입장하기';
 export const ENTER = '입장하기';
 export const CLOSE = '닫기';
@@ -54,6 +55,7 @@ export function row(n: number, o: Partial<FakeExploreStudy> & { title: string })
         currentMemberCount: 3,
         maxMemberCount: 8,
         isMember: false,
+        hasPassword: false,
         createdAt: new Date(Date.UTC(2026, 0, 31) - n * 3_600_000).toISOString(),
         ...o,
     };
@@ -67,6 +69,8 @@ export const FILLED = row(4, { title: '자리 없는 알고리즘 모임 (테스
 export const MINE_FILLED = row(5, { title: '내가 든 꽉 찬 모임 (테스트)', tags: ['db'], isMember: true, currentMemberCount: 5, maxMemberCount: 5 });
 export const SOON_FILLED = row(6, { title: '곧 시작하는 꽉 찬 모임 (테스트)', tags: ['React Native'], currentMemberCount: 2, maxMemberCount: 2, ...before });
 export const SOON_MINE = row(7, { title: '내가 든 곧 시작할 모임 (테스트)', tags: ['ux'], isMember: true, ...before });
+/** 비밀번호가 있는 스터디(BASE에는 넣지 않는다) */
+export const SECRET = row(8, { title: '비밀번호가 있는 모임 (테스트)', tags: ['secret'], hasPassword: true });
 /** 백엔드가 주는 순서 */
 export const BASE = [REACT, SOON, MINE, FILLED, MINE_FILLED, SOON_FILLED, SOON_MINE];
 export const titles = (rows: { title: string }[]) => rows.map((r) => r.title);
@@ -85,7 +89,7 @@ export const previewOf = (r: FakeExploreStudy, o: object = {}) => ({
     status: r.status,
     currentMemberCount: r.currentMemberCount,
     maxMemberCount: r.maxMemberCount,
-    hasPassword: false,
+    hasPassword: r.hasPassword ?? false,
     hostId: 'user-2',
     ...o,
 });
@@ -170,6 +174,12 @@ export const titleOf = (card: Locator) => card.locator('h2, h3').first();
 export const cardOf = (page: Page, r: { title: string }) => cards(page).filter({ has: page.getByRole('heading', { name: r.title, exact: true }) });
 /** 카드를 여는 요소(카드 안의 하나뿐인 버튼 또는 링크) */
 export const openerIn = (card: Locator) => card.getByRole('button').or(card.getByRole('link'));
+/** 카드의 "+N". 읽는 이름은 "나머지 태그: a, b"다 */
+export const restTags = (page: Page, r: { title: string; tags: string[] }) =>
+    cardOf(page, r).getByLabel(`나머지 태그: ${r.tags.slice(3).join(', ')}`, { exact: true });
+/** "+N"의 말풍선. 다른 곳에 그려도(portal) 찾도록 화면 전체에서 본다 */
+export const restBubble = (page: Page, r: { tags: string[] }) =>
+    page.getByText(r.tags.slice(3).map((t) => `# ${t}`).join(' '), { exact: true });
 export const opener = (page: Page, r: { title: string }) => openerIn(cardOf(page, r));
 export const moreButton = (page: Page) => main(page).getByRole('button', { name: /^(더 보기|불러오는 중…)$/ });
 export const text = (scope: Page | Locator, t: string) => scope.getByText(t, { exact: true }).filter({ visible: true });

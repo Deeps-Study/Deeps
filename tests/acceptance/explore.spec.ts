@@ -13,6 +13,8 @@
 // 4. 조건 3의 "돌아올 주소 검사에 걸리는 검색어"는 \만 본다. %는 검사 규칙에 따라 검색어가 있어도 없어도 된다(/explore로 오면 통과).
 // 5. 조건 27 검색칸은 만들기 모달의 제목 칸과 테두리·바탕·안내 글 색이 같고, 포커스 전후로 모양이 같은 것이다.
 // 6. Skeleton은 aria-hidden 안의 테두리 있는 흰 카드 4장이다(디자인 5-1).
+// 7. "+N"과 비밀번호 있는 스터디의 배지는 2026-12-17 PM 화면 확인 뒤 바뀐 조건이다. "+N"은 홈 카드와 같다: 포커스가 멈추지만
+//    카드를 여는 요소로 세지 않고(Enter로 여는 것은 정하지 않음), 말풍선은 처음에 보이지 않는다.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { BROWSER_URL } from './support/env';
@@ -21,9 +23,14 @@ import * as X from './support/explore';
 import { patchFakes, resetFakes, type FakeState } from './support/fakes';
 import { activeHandle, focusStyle } from './support/focus-change';
 import { clickUntilVisible, homeHeading, openCreateDialog, titleInput } from './support/home';
-import { dateRe } from './support/study';
+import { anyShown, dateRe } from './support/study';
 
-const { BASE, REACT, SOON, MINE, FILLED, MINE_FILLED, SOON_FILLED, SOON_MINE, LONG } = X;
+const { BASE, REACT, SOON, MINE, FILLED, MINE_FILLED, SOON_FILLED, SOON_MINE, SECRET, LONG } = X;
+
+/** 말풍선이 여러 줄인 카드. 320px에서 "+N"이 LEFT는 다음 줄 왼쪽 끝에, RIGHT는 화면 오른쪽 절반에 온다 */
+const REST = [...Array.from({ length: 5 }, (_, i) => `긴태그이름긴태그이름${i}`), 'longtagname'.repeat(5)];
+const LEFT = X.row(-3, { title: '+N이 왼쪽 끝인 모임 (테스트)', tags: ['algorithm', 'typescript', 'nextjs', ...REST] });
+const RIGHT = X.row(-2, { title: '+N이 오른쪽인 모임 (테스트)', tags: ['react', 'redux', 'css', ...REST, '끝'] });
 
 async function openHome(page: Page, { width = 1280, extra = {} as Partial<FakeState> } = {}) {
     await resetFakes(X.exploreFakes(BASE, extra));
@@ -252,9 +259,9 @@ test.describe('4. 탐색 카드', () => {
         const card = X.cardOf(page, REACT);
         await expect(X.text(card, REACT.description ?? '')).toHaveCount(1);
         for (const tag of REACT.tags.slice(0, 3)) await expect(X.text(card, `# ${tag}`)).toHaveCount(1);
-        for (const tag of REACT.tags.slice(3)) await expect(card.getByText(tag)).toHaveCount(0);
+        for (const tag of REACT.tags.slice(3)) expect(await anyShown(card.getByText(tag)), `"${tag}"는 처음에 보이지 않음`).toBe(false);
         await expect(X.text(card, '+2')).toHaveCount(1);
-        await expect(card.getByText('태그 2개 더 있음', { exact: true }), '"+N"의 화면 읽기 글').toHaveCount(1);
+        await expect(X.restTags(page, REACT), '"+N"의 읽는 이름').toHaveText('+2');
         const shown = await X.spacedText(card);
         for (const want of [dateRe(REACT.startDate), dateRe(REACT.endDate), /(^|\D)3\s*\/\s*8\s*명/]) expect(shown).toMatch(want);
 
@@ -288,6 +295,64 @@ test.describe('4. 탐색 카드', () => {
             const order = badges.map((b) => shown.indexOf(b));
             expect(order, '"참여 중"·"모집 완료"가 "시작 전"보다 먼저').toEqual([...order].sort((a, b) => a - b));
         }
+    });
+
+    test('"+N"에 마우스를 올리거나 포커스를 두면 나머지 태그가 말풍선으로 보이고, 떠나면 숨는다', async ({ page }) => {
+        await X.openList(page);
+        const plus = X.restTags(page, REACT);
+        const bubble = X.restBubble(page, REACT);
+        const shown = (want: boolean, how: string) => expect.poll(() => anyShown(bubble), how).toBe(want);
+        await plus.hover();
+        await shown(true, '마우스를 올림');
+        await X.expectContrast(bubble, '말풍선');
+        const [b, p] = [await X.rect(bubble), await X.rect(plus)];
+        expect(b.y + b.height, '"+N"을 가리지 않고 그 위에 보임').toBeLessThanOrEqual(p.y + 1);
+        await page.mouse.move(2, 890);
+        await shown(false, '마우스를 치움');
+        await X.opener(page, REACT).focus();
+        await page.keyboard.press('Tab');
+        await expect(plus, '제목 다음 Tab').toBeFocused();
+        await shown(true, '포커스를 둠');
+        await page.keyboard.press('Tab');
+        await shown(false, '포커스가 떠남');
+        await expect(X.restTags(page, MINE), '태그가 3개 이하면 "+N"이 없음').toHaveCount(0);
+        await expect(X.cardOf(page, MINE)).not.toContainText(/\+\d/);
+    });
+
+    test('"+N"을 눌러도 카드가 열리고, 닫으면 포커스가 그 카드에 있다', async ({ page }) => {
+        await X.openList(page);
+        await X.restTags(page, REACT).click();
+        const dialog = X.studyDialog(page, REACT);
+        await expect(dialog).toBeVisible({ timeout: 10_000 });
+        expect(await X.callsTo('GET', X.previewPath(REACT)), '한 번만 읽음').toHaveLength(1);
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await page.waitForTimeout(500);
+        expect(await X.cardOf(page, REACT).evaluate((li) => li.contains(document.activeElement))).toBe(true);
+    });
+
+    test('비밀번호가 있으면 홈과 같은 "비공개" 배지가 있고, 값이 false이거나 없으면 배지가 없다', async ({ page }) => {
+        const look = (badge: Locator) =>
+            badge.evaluate((el) => {
+                const s = getComputedStyle(el);
+                return [s.color, s.backgroundColor, s.fontSize, s.fontWeight, s.padding, s.borderRadius, el.querySelectorAll('svg').length];
+            });
+        const home = { ...X.previewOf(SECRET), id: 'home-secret', title: '홈의 비밀번호 있는 스터디 (테스트)' };
+        await openHome(page, { extra: { studies: [home] } });
+        await expect(X.text(page, X.PRIVATE)).toHaveCount(1);
+        const reference = await look(X.text(page, X.PRIVATE));
+
+        const unknown = X.row(9, { title: '값이 없는 모임 (테스트)', hasPassword: undefined });
+        const all = X.row(10, { title: '배지가 많은 모임 (테스트)', hasPassword: true, status: 'BEFORE_START', currentMemberCount: 8 });
+        await X.openList(page, { rows: [...BASE, SECRET, unknown, all] });
+        for (const r of [SECRET, all]) await expect(X.text(X.cardOf(page, r), X.PRIVATE), r.title).toHaveCount(1);
+        for (const r of [REACT, unknown]) await expect(X.cardOf(page, r), r.title).not.toContainText(X.PRIVATE);
+        for (const b of [X.FULL, X.BEFORE]) await expect(X.text(X.cardOf(page, all), b), `"${b}"도 그대로`).toHaveCount(1);
+        const order = await X.cardOf(page, all).innerText().then((t) => [X.FULL, X.BEFORE, X.PRIVATE].map((b) => t.indexOf(b)));
+        expect(order, '"비공개"는 맨 뒤').toEqual([...order].sort((x, y) => x - y));
+        const badge = X.text(X.cardOf(page, SECRET), X.PRIVATE);
+        expect(await look(badge), '홈 배지와 같은 모양').toEqual(reference);
+        await X.expectContrast(badge, '"비공개" 배지');
     });
 
     test('방장·멤버·규칙·문제 정보는 응답에 있어도 그리지 않는다', async ({ page }) => {
@@ -838,12 +903,28 @@ test.describe('25. 폭 320px·1024px에서 가로로 넘치지 않는다', () =>
                 await clickUntilVisible(X.toggles(page).first(), X.menuLink(page, '탐색'));
                 await X.expectFits(X.menuNavs(page), '서랍 메뉴');
             }
-            const rows = [X.row(-1, { title: `${LONG.title.slice(0, 98)}둘.`, description: LONG.description, tags: LONG.tags, isMember: true }), LONG, ...BASE, ...X.fillers(20)];
+            const rows = [LEFT, RIGHT, X.row(-1, { title: `${LONG.title.slice(0, 98)}둘.`, description: LONG.description, tags: LONG.tags, isMember: true, hasPassword: true }), LONG, ...BASE, ...X.fillers(20)];
             await X.openList(page, { rows, width });
             await X.searchInput(page).fill('W'.repeat(50));
             await expect(X.clearButton(page)).toBeVisible();
             await X.expectFits(X.main(page), '탐색');
-            for (const r of rows.slice(0, 4)) await X.expectFits(X.cardOf(page, r), `카드 ${r.title.slice(0, 10)}`);
+            for (const r of rows.slice(0, 5)) await X.expectFits(X.cardOf(page, r), `카드 ${r.title.slice(0, 10)}`);
+            for (const [r, side] of [[LEFT, '왼쪽'], [RIGHT, '오른쪽']] as const) {
+                const plus = X.restTags(page, r);
+                const bubble = X.restBubble(page, r);
+                const p = await X.rect(plus);
+                if (width === 320) expect(p.x + p.width / 2 > width / 2 ? '오른쪽' : '왼쪽', '"+N" 자리(검사 전제)').toBe(side);
+                for (const how of ['마우스', '포커스']) {
+                    if (how === '마우스') await plus.hover();
+                    else await plus.focus();
+                    await expect.poll(() => anyShown(bubble), `${side} ${how}: 말풍선`).toBe(true);
+                    const b = await X.rect(bubble);
+                    expect(b.x, `${side} ${how}: 말풍선 왼쪽 끝`).toBeGreaterThanOrEqual(0);
+                    expect(b.x + b.width, `${side} ${how}: 말풍선 오른쪽 끝`).toBeLessThanOrEqual(width);
+                    await X.expectFits(X.main(page), `${side} ${how}: 말풍선이 보일 때`);
+                    await page.mouse.move(0, 0);
+                }
+            }
             await patchFakes({ errors: { [X.LIST_KEY]: { status: 500, body: {} } } });
             await X.pressOn(X.moreButton(page));
             await expect(X.text(page, X.MORE_FAILED)).toBeVisible({ timeout: 10_000 });
@@ -864,14 +945,15 @@ test.describe('25. 폭 320px·1024px에서 가로로 넘치지 않는다', () =>
 
 test.describe('26. 키보드와 구조', () => {
     test('검색 랜드마크, ul/li, 카드마다 여는 요소 하나(이름은 제목으로 시작, 배지·기간·인원은 설명)', async ({ page }) => {
-        await X.openList(page);
+        const rows = [...BASE, SECRET];
+        await X.openList(page, { rows });
         await expect(X.searchArea(page)).toHaveCount(1);
         await expect(X.searchInput(page)).toHaveAttribute('placeholder', X.SEARCH_HINT);
         await expect(X.list(page)).toHaveCount(1);
-        for (const r of BASE) {
+        for (const r of rows) {
             const open = X.opener(page, r);
             await expect(open, r.title).toHaveCount(1);
-            expect(await open.evaluate((el) => (el.closest('li')?.querySelectorAll('a[href], button, input, [tabindex]:not([tabindex="-1"])') ?? []).length), '포커스가 멈추는 곳 하나').toBe(1);
+            expect(await open.evaluate((el) => (el.closest('li')?.querySelectorAll('a[href], button, input, [tabindex]:not([tabindex="-1"])') ?? []).length), '포커스가 멈추는 곳: 여는 요소와 "+N"').toBe(r.tags.length > 3 ? 2 : 1);
             await expect(open).toHaveAccessibleName(new RegExp(`^${r.title.replace(/[()]/g, '\\$&')}`));
         }
         const heard = async (r: typeof REACT) =>
@@ -882,22 +964,24 @@ test.describe('26. 키보드와 구조', () => {
         expect(await heard(FILLED)).toContain(X.FULL);
         expect(await heard(FILLED)).toMatch(/4\s*\/\s*4\s*명/);
         expect(await heard(MINE)).toContain(X.MEMBER);
+        expect(await heard(SECRET)).toContain(X.PRIVATE);
     });
 
-    test('Tab 순서: 검색칸 → 지우기 → 검색 → 카드 차례대로 → 더 보기', async ({ page }) => {
+    test('Tab 순서: 검색칸 → 지우기 → 검색 → 카드 차례대로("+N"은 그 카드 다음) → 더 보기', async ({ page }) => {
         const rows = [...BASE, ...X.fillers(20)];
         await X.openList(page, { rows });
         await X.searchInput(page).fill('a');
         await X.searchInput(page).focus();
         const got: string[] = [];
-        for (let i = 0; i < 23; i++) {
+        for (let i = 0; i < 24; i++) {
             await page.keyboard.press('Tab');
             got.push(await page.evaluate(() => {
                 const el = document.activeElement;
                 return (el?.getAttribute('aria-label') ?? el?.closest('li')?.querySelector('h2, h3')?.textContent ?? el?.textContent ?? '').trim();
             }));
         }
-        expect(got).toEqual([X.CLEAR, X.SEARCH, ...X.titles(rows).slice(0, 20), X.MORE]);
+        const stops = rows.slice(0, 20).flatMap((r) => (r.tags.length > 3 ? [r.title, `나머지 태그: ${r.tags.slice(3).join(', ')}`] : [r.title]));
+        expect(got).toEqual([X.CLEAR, X.SEARCH, ...stops, X.MORE]);
         await page.keyboard.press('Space');
         await expect(X.cards(page), 'Space로 더 보기').toHaveCount(27, { timeout: 10_000 });
     });
@@ -928,6 +1012,7 @@ test.describe('27. 대비와 포커스', () => {
         const card = await X.rect(X.cardOf(page, REACT));
         expect(ring.width, '카드 폭').toBeGreaterThanOrEqual(card.width - 4);
         expect(ring.height, '카드 높이').toBeGreaterThanOrEqual(card.height - 4);
+        await X.expectRing(X.restTags(page, REACT), '"+N"');
         await X.expectRing(X.searchButton(page), '"검색"');
         await X.expectRing(X.moreButton(page), '"더 보기"');
         await X.searchInput(page).fill('a');

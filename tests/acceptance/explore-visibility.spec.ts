@@ -8,11 +8,11 @@
 // 2. 조건 19 "처음에는 꺼져 있다"는 켜 둔 채 취소하고 다시 연 모달에도 적용한다.
 // 3. 스위치 색은 바탕이 칠해진 트랙(스위치 자신 또는 그 안의 폭 30px 이상 요소)의 색이다. 마우스를 올리지 않은 상태로 본다.
 // 4. 조건 21 "저장된 값은 그대로"는 실패한 뒤 새로고침하면 전의 값이 보이는 것이다. 실패 직후 고른 값을 남길지는 정하지 않는다.
+// 5. 조건 20·22는 2026-12-17 PM 화면 확인 뒤 바뀌었다: 비밀번호가 있어도 공개할 수 있고, 안내는 스위치가 꺼져 있어도 보인다.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { contrastRatio, hexColor, sameColor } from './support/color';
 import { BROWSER_URL } from './support/env';
-import { EXPLORE_MSG } from './support/explore-shape.mjs';
 import * as X from './support/explore';
 import { resetFakes, type FakeState } from './support/fakes';
 import {
@@ -30,7 +30,10 @@ import { S, STUDY_PATH, anyShown, openStudy, sectionOf, studyFakes, type StudySt
 
 const NAME = '탐색에 공개';
 const HELP = '켜면 로그인한 누구나 탐색에서 이 스터디의 제목·설명·태그·기간·인원을 보고 참여할 수 있어요.';
-const LOCKED = '비밀번호가 있는 스터디는 탐색에 공개할 수 없어요.';
+const NOTE = '비밀번호가 있는 스터디는 비밀번호를 아는 사람만 참여할 수 있어요.';
+/** 2026-12-17에 없앤 문구 */
+const OLD_NOTE = '비밀번호가 있는 스터디는 탐색에 공개할 수 없어요.';
+const REFUSED = '공개 값을 바꾸지 못했어요. (테스트)';
 const SAVED = '변경사항을 저장했어요.';
 const OFF = '#64748B';
 const ON = '#059669';
@@ -98,7 +101,7 @@ test.describe('19. 만들기 모달의 스위치', () => {
         await expect(s).toBeEnabled();
         await expect(s).toHaveAccessibleDescription(HELP);
         await expect(X.text(dialog, HELP)).toBeVisible();
-        await expect(X.text(dialog, LOCKED)).toHaveCount(0);
+        await expect(X.text(dialog, NOTE)).toHaveCount(0);
         await s.click();
         await expectOn(s, true, '누르기');
         await X.text(dialog, NAME).click();
@@ -156,34 +159,56 @@ test.describe('19. 만들기 모달의 스위치', () => {
 });
 
 test.describe('20. 만들기 모달: 비밀번호와 스위치', () => {
-    test('비밀번호를 넣으면 꺼지고 잠기며 안내가 보인다. 지우면 풀리지만 저절로 켜지지 않는다', async ({ page }) => {
+    test('비밀번호를 넣어도 켜진 채이고 켜고 끌 수 있으며, 안내가 보이고 설명으로 읽힌다. 지우면 안내만 없어진다', async ({ page }) => {
         const dialog = await openCreate(page);
-        await fill(page, dialog);
         const s = switchIn(dialog);
         await s.click();
         await expectOn(s, true);
         await passwordInput(dialog).fill('test-pass-1');
-        await expectOn(s, false, '비밀번호를 넣음');
-        await expect(s).toBeDisabled();
-        await expect(X.text(dialog, LOCKED)).toBeVisible();
-        await X.expectContrast(X.text(dialog, LOCKED), '잠김 안내');
-        await expect(s).toHaveAccessibleDescription(new RegExp(`${HELP.slice(0, 10)}.*${LOCKED.slice(0, 20)}`));
-        await s.click({ force: true });
-        await X.text(dialog, NAME).click({ force: true });
-        await expectOn(s, false, '잠긴 채 누름');
-        await passwordInput(dialog).fill('');
+        await expect(X.text(dialog, NOTE)).toBeVisible();
+        await X.expectContrast(X.text(dialog, NOTE), '비밀번호 안내');
+        await expect(dialog.getByText(OLD_NOTE)).toHaveCount(0);
+        await expect(s).toHaveAccessibleDescription(`${HELP} ${NOTE}`);
+        await expectOn(s, true, '비밀번호를 넣음');
         await expect(s).toBeEnabled();
-        await expectOn(s, false, '비밀번호를 지움');
-        await expect(X.text(dialog, LOCKED)).toHaveCount(0);
+        await expect(s, '흐리지 않음').toHaveCSS('opacity', '1');
         await s.click();
-        expect((await create(page, dialog)).exploreVisible).toBe(true);
+        await expectOn(s, false, '누르기');
+        await expect(X.text(dialog, NOTE), '꺼져 있어도 안내가 보임').toBeVisible();
+        await X.text(dialog, NAME).click();
+        await expectOn(s, true, '글 누르기');
+        await s.focus();
+        await page.keyboard.press('Space');
+        await expectOn(s, false, 'Space');
+        await page.keyboard.press('Enter');
+        await expectOn(s, true, 'Enter');
+        await passwordInput(dialog).fill('');
+        await expect(X.text(dialog, NOTE)).toHaveCount(0);
+        await expect(s).toHaveAccessibleDescription(HELP);
+        await expectOn(s, true, '비밀번호를 지움');
     });
 
-    test('켠 뒤 비밀번호를 넣고 만들면 비밀번호만 보낸다', async ({ page }) => {
+    for (const [name, steps] of [
+        ['켠 뒤 비밀번호를 넣고', ['switch', 'password']],
+        ['비밀번호를 넣은 뒤 켜고', ['password', 'switch']],
+    ] as const) {
+        test(`${name} 만들면 비밀번호와 공개를 함께 보낸다`, async ({ page }) => {
+            const dialog = await openCreate(page);
+            await fill(page, dialog);
+            for (const step of steps) {
+                if (step === 'switch') await switchIn(dialog).click();
+                else await passwordInput(dialog).fill('test-pass-1');
+            }
+            await expectOn(switchIn(dialog), true);
+            expect(await create(page, dialog)).toMatchObject({ password: 'test-pass-1', exploreVisible: true });
+        });
+    }
+
+    test('켜지 않고 비밀번호만 넣으면 공개를 보내지 않는다', async ({ page }) => {
         const dialog = await openCreate(page);
         await fill(page, dialog);
-        await switchIn(dialog).click();
         await passwordInput(dialog).fill('test-pass-1');
+        await expectOn(switchIn(dialog), false, '저절로 켜지지 않음');
         const body = await create(page, dialog);
         expect(body.password).toBe('test-pass-1');
         expect(Object.keys(body)).not.toContain('exploreVisible');
@@ -196,7 +221,7 @@ test.describe('20. 만들기 모달: 비밀번호와 스위치', () => {
         await passwordInput(dialog).fill('   ');
         await expectOn(switchIn(dialog), true);
         await expect(switchIn(dialog)).toBeEnabled();
-        await expect(X.text(dialog, LOCKED)).toHaveCount(0);
+        await expect(X.text(dialog, NOTE)).toHaveCount(0);
         const body = await create(page, dialog);
         expect(body.exploreVisible).toBe(true);
         expect(String(body.password ?? '').trim()).toBe('');
@@ -271,31 +296,49 @@ test.describe('21. 설정 탭의 스위치', () => {
 
     test('실패하면 백엔드 message가 보이고 저장된 값은 그대로다', async ({ page }) => {
         await openSettings(page, {
-            extra: { errors: { [`PATCH /studies/${S}`]: { status: 400, body: { statusCode: 400, message: EXPLORE_MSG.password, error: 'Bad Request' } } } },
+            extra: { errors: { [`PATCH /studies/${S}`]: { status: 400, body: { statusCode: 400, message: REFUSED, error: 'Bad Request' } } } },
         });
         await switchIn(infoCard(page)).click();
         await save(page).click();
-        await expect(infoCard(page).getByRole('alert').filter({ hasText: EXPLORE_MSG.password })).toBeVisible({ timeout: 10_000 });
+        await expect(infoCard(page).getByRole('alert').filter({ hasText: REFUSED })).toBeVisible({ timeout: 10_000 });
         await expect(page.getByText(SAVED, { exact: true })).toHaveCount(0);
         await page.reload();
         await expectOn(switchIn(infoCard(page)), false, '저장된 값');
     });
 });
 
-test.describe('22. 설정 탭에서 바꿀 수 없을 때', () => {
-    test('비밀번호가 있는 스터디는 꺼진 채 누를 수 없고 안내가 보인다. 다른 칸은 저장된다', async ({ page }) => {
-        await openSettings(page, { hasPassword: true });
-        const s = switchIn(infoCard(page));
-        await expectOn(s, false);
-        await expect(s).toBeDisabled();
-        await expect(X.text(infoCard(page), LOCKED)).toBeVisible();
-        await s.click({ force: true });
-        await expectOn(s, false, '눌러도');
-        await expect(save(page)).toBeDisabled();
+test.describe('22. 설정 탭: 비밀번호가 있을 때와 끝난 스터디', () => {
+    for (const visible of [false, true]) {
+        test(`비밀번호가 있어도 저장된 값(${visible ? '켜짐' : '꺼짐'})으로 보이고 바꿔 저장된다. 안내가 보이고 설명으로 읽힌다`, async ({ page }) => {
+            await openSettings(page, { hasPassword: true, visible });
+            const s = switchIn(infoCard(page));
+            await expectOn(s, visible, '저장된 값');
+            await expect(s).toBeEnabled();
+            await expect(s, '흐리지 않음').toHaveCSS('opacity', '1');
+            await expect(X.text(infoCard(page), NOTE)).toBeVisible();
+            await X.expectContrast(X.text(infoCard(page), NOTE), '비밀번호 안내');
+            await expect(infoCard(page).getByText(OLD_NOTE)).toHaveCount(0);
+            await expect(s).toHaveAccessibleDescription(`${HELP} ${NOTE}`);
+            await expect(save(page), '바꾸기 전').toBeDisabled();
+            await s.click();
+            await expectOn(s, !visible);
+            await save(page).click();
+            await expectSaved(page);
+            expect(await patches()).toEqual([{ exploreVisible: !visible }]);
+            await page.reload();
+            await expectOn(s, !visible, '새로고침');
+            await expect(X.text(infoCard(page), NOTE)).toBeVisible();
+        });
+    }
+
+    test('비밀번호가 있고 공개된 스터디에서 다른 칸만 바꾸면 공개 값을 보내지 않고 그대로다', async ({ page }) => {
+        await openSettings(page, { hasPassword: true, visible: true });
         await settingTitle(page).fill('바뀐 제목 (테스트)');
         await save(page).click();
         await expectSaved(page);
         expect(await patches()).toEqual([{ title: '바뀐 제목 (테스트)' }]);
+        await page.reload();
+        await expectOn(switchIn(infoCard(page)), true, '새로고침');
     });
 
     test('끝난 스터디는 저장된 값이 보이지만 바꿀 수 없다', async ({ page }) => {
@@ -370,11 +413,11 @@ test.describe('25·27. 스위치의 색·대비·포커스·폭', () => {
             const dialog = await openCreate(page, { width });
             await titleInput(dialog).fill('폭 시험 (테스트)');
             await passwordInput(dialog).fill('test-pass-1');
-            await expect(X.text(dialog, LOCKED)).toBeVisible();
+            await expect(X.text(dialog, NOTE)).toBeVisible();
             await X.expectFits(dialog, '만들기 모달');
             await openSettings(page, { hasPassword: true });
             await page.setViewportSize({ width, height: 900 });
-            await expect(X.text(infoCard(page), LOCKED)).toBeVisible();
+            await expect(X.text(infoCard(page), NOTE)).toBeVisible();
             await X.expectFits(infoCard(page), '설정 카드');
             expect(new URL(page.url()).pathname).toBe(STUDY_PATH);
         });

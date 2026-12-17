@@ -3,12 +3,13 @@
 //
 // GET /explore/studies?q=&cursor=&limit= (로그인 필요)
 // → 200 { items: [{ id, title, description(앞 300자|null), tags, startDate, endDate, status: 'BEFORE_START'|'IN_PROGRESS',
-//         currentMemberCount, maxMemberCount, isMember }], nextCursor: string|null }
+//         currentMemberCount, maxMemberCount, isMember, hasPassword }], nextCursor: string|null }
+// - 비밀번호가 있는 스터디도 공개할 수 있고 목록에 나온다(hasPassword: true). 2026-12-17 PM 화면 확인 뒤 바뀐 조건.
 // - 정렬: 만든 시각 내림차순, 같으면 id 내림차순, 시각이 없으면 맨 뒤. 기본 20개, 최대 50개.
 // - q: 앞뒤 공백·제어 문자를 빼고 이어진 공백은 하나로, NFC. 남은 글이 없으면 전체. 제목이나 태그 하나에 들어 있으면 맞는다(영문 대소문자 무시).
 //   맨 앞 #은 빼고 태그에서만 찾는다(#만 있으면 전체). %·_·\는 글자 그대로. 50자를 넘으면 400.
 // - limit·cursor 형식이 틀림, 같은 쿼리를 두 번, 모르는 쿼리는 400.
-// POST /studies, PATCH /studies/:id: exploreVisible(boolean). 비밀번호가 있는데 true면 400(아무것도 바뀌지 않음). 비밀번호를 걸면 false가 된다.
+// POST /studies, PATCH /studies/:id: exploreVisible(boolean). 비밀번호와 함께 보낼 수 있고, 비밀번호를 걸어도 공개 값은 그대로다.
 // GET /studies/:id와 수정 응답에 exploreVisible, GET /users/me에 exploreSupported: true.
 //
 // 가짜 상태(fake-servers.mjs)
@@ -29,7 +30,6 @@ export const EXPLORE_MSG = {
     query: `검색어는 ${MAX_QUERY}자까지 입력할 수 있어요.`,
     limit: `limit은 1부터 ${MAX_LIMIT}까지의 정수여야 합니다.`,
     cursor: 'cursor 형식이 올바르지 않습니다.',
-    password: '비밀번호가 있는 스터디는 탐색에 공개할 수 없어요.',
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -121,10 +121,9 @@ export function explorePage(rows, { q = '', cursor = null, limit = EXPLORE_LIMIT
     return { items: page.map(itemOf), nextCursor: more && last ? encodeCursor({ time: timeOf(last), id: last.id }) : null };
 }
 
-/** 만들기·수정 본문의 exploreVisible 확인. 틀리면 문구, 맞으면 null. hasPassword는 바뀐 뒤 비밀번호가 있는지 */
-export function checkExploreVisible(body, { on, hasPassword }) {
+/** 만들기·수정 본문의 exploreVisible 확인. 틀리면 문구, 맞으면 null */
+export function checkExploreVisible(body, { on }) {
     if (!body || typeof body !== 'object' || !('exploreVisible' in body)) return null;
     if (!on) return 'property exploreVisible should not exist';
-    if (typeof body.exploreVisible !== 'boolean') return 'exploreVisible must be a boolean value';
-    return body.exploreVisible && hasPassword ? EXPLORE_MSG.password : null;
+    return typeof body.exploreVisible === 'boolean' ? null : 'exploreVisible must be a boolean value';
 }
