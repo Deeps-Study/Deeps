@@ -109,6 +109,9 @@ const initialState = () => ({
     // 다른 사람이 쓰는 닉네임(takenNicknames, 내 지금 닉네임 제외)이면 409 "이미 사용 중인 닉네임입니다.".
     // 탈퇴(DELETE /users/me)는 { message: '회원 탈퇴가 완료되었습니다.' }이고 세션(redis·토큰)을 지운다. errors·failures·mutations가 있으면 그쪽이 먼저다.
     usersBackend: false,
+    // 이슈 #194: 켜면 로그아웃(POST /auth/logout)이 받은 refresh token 하나만, 탈퇴(DELETE /users/me)가 모든
+    // refresh token을 폐기한다(deeps-server auth.service). 세션 저장소와 이미 발급한 access token은 건드리지 않는다.
+    authRevokes: false,
     // Upstash 실패: { commands: ['get'], mode: 'http' | 'command' | 'invalid' | 'drop' }
     redisFailure: null,
     // 이번 주 학습 리포트(#168). 대상 문제 수·완료 수·이어갈 스터디 id(없으면 null). 기본은 대상 0개(배너 없음).
@@ -1012,6 +1015,14 @@ async function business(call, res) {
     }
     if (call.method !== 'GET' && mutation in state.mutations) {
         return send(res, 200, state.mutations[mutation]);
+    }
+    if (state.authRevokes && mutation === 'POST /auth/logout') {
+        delete state.refreshTokens[call.body?.refreshToken];
+        return send(res, 200, { message: '로그아웃 되었습니다.' });
+    }
+    if (state.authRevokes && mutation === 'DELETE /users/me') {
+        state.refreshTokens = {};
+        return send(res, 200, { message: '회원 탈퇴가 완료되었습니다.' });
     }
     if (state.usersBackend && mutation === 'PATCH /users/me/nickname') {
         const nickname = call.body && typeof call.body === 'object' ? call.body.nickname : undefined;
