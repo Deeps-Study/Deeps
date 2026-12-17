@@ -9,6 +9,13 @@ export interface TokenPair {
 
 // Redis 자체의 만료 기능(EX)을 사용하므로 초 단위 TTL 정의
 const ACCESS_TOKEN_TTL_SEC = 50 * 60; // 50분 (3000초)
+// 갱신 직전의 Refresh Token을 받아 주는 시간
+const GRACE_TTL_SEC = 30;
+
+const tokenKey = (refreshToken: string) => `token:${refreshToken}`;
+// 유예 동안 이전·새 Refresh Token을 서로 찾는 키
+const nextKey = (refreshToken: string) => `next:${refreshToken}`;
+const prevKey = (refreshToken: string) => `prev:${refreshToken}`;
 
 // 단일 인스턴스 내에서 찰나의 순간에 백엔드 /auth/token 중복 호출을 막아주는 Promise 홀더
 const inFlightRotations = new Map<string, Promise<TokenPair | null>>();
@@ -19,7 +26,7 @@ export async function cacheAccessToken(
     accessToken: string,
 ): Promise<void> {
     try {
-        await redis.set(`token:${refreshToken}`, accessToken, {
+        await redis.set(tokenKey(refreshToken), accessToken, {
             ex: ACCESS_TOKEN_TTL_SEC, // Redis가 50분 뒤 자동 삭제
         });
     } catch (error) {
@@ -30,25 +37,65 @@ export async function cacheAccessToken(
 /* 세션 삭제 - 로그아웃 시 Redis에서 해당 키 삭제 */
 export async function clearSession(refreshToken: string): Promise<void> {
     try {
-        await redis.del(`token:${refreshToken}`);
+        await redis.del(
+            tokenKey(refreshToken),
+            nextKey(refreshToken),
+            prevKey(refreshToken),
+        );
     } catch (error) {
         console.error('Redis 세션 삭제 실패:', errorSummary(error));
     }
 }
 
-/* Access Token 조회 - Redis 조회를 먼저 수행 */
+/* 유예 중에 갱신으로 이어진 Refresh Token(이전·새 것)까지 모은다 - 로그아웃·탈퇴용 */
+export async function linkedRefreshTokens(
+    refreshTokens: string[],
+): Promise<string[]> {
+    try {
+        const linked = await Promise.all(
+            refreshTokens.flatMap((token) => [
+                redis.get<string>(nextKey(token)),
+                redis.get<string>(prevKey(token)),
+            ]),
+        );
+        const found = linked.filter((token): token is string => !!token);
+        return [...new Set([...refreshTokens, ...found])];
+    } catch (error) {
+        console.error('Redis 캐시 조회 실패:', errorSummary(error));
+        return refreshTokens;
+    }
+}
+
+/* Redis에 캐시된 Access Token만 조회(갱신하지 않음) - 페이지용 */
+export async function getCachedAccessToken(
+    refreshToken: string,
+): Promise<string | null> {
+    try {
+        const cached = await redis.get<string>(tokenKey(refreshToken));
+        return typeof cached === 'string' && cached ? cached : null;
+    } catch (error) {
+        console.error('Redis 캐시 조회 실패:', errorSummary(error));
+        return null;
+    }
+}
+
+/* Access Token 조회 - Redis 조회를 먼저 수행. proxy와 Route Handler에서만 부른다. */
 export async function getAccessToken(
     refreshToken: string,
 ): Promise<TokenPair | null> {
     try {
-        // Redis에서 'token:리프레시토큰' 키로 Access Token 조회
-        const cachedAccessToken = await redis.get<string>(
-            `token:${refreshToken}`,
-        );
+        // Redis에서 Access Token과, 이미 갱신된 토큰이면 새 Refresh Token을 조회
+        const [cachedAccessToken, nextRefreshToken] = await Promise.all([
+            redis.get<string>(tokenKey(refreshToken)),
+            redis.get<string>(nextKey(refreshToken)),
+        ]);
 
         // 캐시에 살아있다면 백엔드 요청 없이 즉시 반환
         if (cachedAccessToken && typeof cachedAccessToken === 'string') {
-            return { accessToken: cachedAccessToken, refreshToken };
+            return {
+                accessToken: cachedAccessToken,
+                refreshToken: nextRefreshToken || refreshToken,
+            };
         }
     } catch (error) {
         console.error('Redis 캐시 조회 실패:', errorSummary(error));
@@ -80,9 +127,13 @@ async function rotate(refreshToken: string): Promise<TokenPair | null> {
         //          백엔드를 또 찌르지 않고 30초 캐시에서 꺼내 쓰도록 하여 401 및 Ping-Pong 원천 차단
         if (refreshToken !== data.refreshToken) {
             try {
-                await redis.set(`token:${refreshToken}`, data.accessToken, {
-                    ex: 30, // 30초 후 소멸
-                });
+                // 새 Refresh Token을 먼저 써서, 유예 토큰을 읽은 요청이 새 쿠키도 저장하게 한다.
+                const ex = GRACE_TTL_SEC;
+                await Promise.all([
+                    redis.set(nextKey(refreshToken), data.refreshToken, { ex }),
+                    redis.set(prevKey(data.refreshToken), refreshToken, { ex }),
+                    redis.set(tokenKey(refreshToken), data.accessToken, { ex }),
+                ]);
             } catch (e) {
                 console.error('Grace token 저장 실패:', errorSummary(e));
             }

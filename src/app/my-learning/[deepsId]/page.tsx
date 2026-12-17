@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { RedirectType, notFound, redirect } from 'next/navigation';
 import { api, backendErrorStatus } from '@/api';
-import { requireAccessToken } from '@/api/authSession';
+import { requirePageAccessToken } from '@/api/authSession';
 import { errorSummary } from '@/utils/errorSummary';
 import { parseLearningDetail, type LearningDetail } from '../learningModel';
 import {
@@ -81,7 +81,7 @@ export default async function MyLearningDeepsPage({
 
     let accessToken: string | null = null;
     try {
-        accessToken = await requireAccessToken();
+        accessToken = await requirePageAccessToken();
     } catch (err) {
         console.error('SSR requireAccessToken 에러:', errorSummary(err));
     }
