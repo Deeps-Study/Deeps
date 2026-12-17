@@ -794,3 +794,100 @@ test.describe('조건 10: 갱신 중인 요청과 겹쳐도 로그아웃·탈퇴
         }
     }
 });
+
+/** 가짜 저장소가 받은 명령을 '명령 키 옵션' 꼴로(저장하는 값은 뺀다) */
+const storeCommands = async () =>
+    (await readFakes()).redisCommands.map(([name, key, , ...options]) =>
+        [name, key, ...options].map((v) => String(v).toLowerCase()).join(' '),
+    );
+const markKeys = async () => Object.keys((await readFakes()).redis).filter((k) => /^(rotating|ended):/.test(k));
+const key = (prefix: string, token: string) => `${prefix}:${token}`.toLowerCase();
+
+test.describe('갱신 중·종료 표시가 평소 요청에 주는 영향', () => {
+    for (const path of ['/', STUDY_PATH, '/api/studies/me']) {
+        test(`갱신이 필요 없으면 저장소 명령은 읽기 2개: ${path}`, async ({ request }) => {
+            await resetFakes(fresh());
+            expect((await get(request, path, OLD)).status()).toBe(200);
+            expect((await storeCommands()).sort()).toEqual([`get ${key('next', OLD)}`, `get ${key('token', OLD)}`]);
+        });
+    }
+    for (const path of [STUDY_PATH, '/api/studies/me']) {
+        test(`갱신할 때만 표시를 쓰고 끝나면 남지 않는다: ${path}`, async ({ request }) => {
+            await resetFakes(stale());
+            expect((await get(request, path, OLD)).status()).toBe(200);
+            const commands = await storeCommands();
+            const marks = commands.filter((c) => / (rotating|ended):/.test(c));
+            expect(marks.map((c) => c.split(' ').slice(0, 2).join(' '))).toEqual([
+                `set ${key('rotating', OLD)}`, `get ${key('ended', OLD)}`, `del ${key('rotating', OLD)}`,
+            ]);
+            expect(marks[0]).toContain('nx');
+            expect(marks[0]).toContain('ex 300');
+            expect(await markKeys()).toEqual([]);
+        });
+    }
+    test('갱신이 거부돼도 갱신 중 표시가 남지 않는다', async ({ request }) => {
+        await resetFakes(stale());
+        await get(request, STUDY_PATH, REJECTED);
+        await get(request, '/api/studies/me', REJECTED);
+        expect(await markKeys()).toEqual([]);
+    });
+    test('동시에 갱신해도 모두 성공하고 표시가 남지 않는다', async ({ request }) => {
+        await resetFakes(stale({ uniqueRotation: true, delays: { 'POST /auth/token': 500 } }));
+        const paths = ['/', STUDY_PATH, '/explore', '/api/studies/me', '/api/users/me'];
+        const results = await Promise.all(paths.map((p) => get(request, p, OLD)));
+        expect(results.map((r) => r.status())).toEqual(paths.map(() => 200));
+        expect(await markKeys()).toEqual([]);
+    });
+
+    const login = 'LOGIN194-new';
+    const again = { accessToken: ACCESS, refreshToken: `${login}-next` };
+    /** 다시 로그인한 직후, 캐시가 만료된 뒤의 갱신까지 확인한다. */
+    async function expectLoginAndRenewal(request: APIRequestContext) {
+        const callback = await get(request, '/auth/callback?code=c194');
+        expect(apiCookies(callback).at(-1)?.split(';')[0]).toBe(`refresh_token=${login}`);
+        expect((await get(request, '/api/studies/me', login)).status()).toBe(200);
+        await patchFakes({ redis: { [`token:${login}`]: null } });
+        const renewed = await get(request, STUDY_PATH, login);
+        expect(renewed.status()).toBe(200);
+        expectNewCookie(apiCookies(renewed), again.refreshToken);
+        expect((await get(request, '/api/studies/me', again.refreshToken)).status()).toBe(200);
+    }
+    const signInState = (extra: Partial<FakeState> = {}) =>
+        stale({
+            authRevokes: true,
+            codes: { c194: { accessToken: ACCESS, refreshToken: login, nickname: 'tester', isNewUser: false } },
+            refreshTokens: { [OLD]: { accessToken: ACCESS, refreshToken: NEW }, [login]: again },
+            ...extra,
+        });
+
+    test('겹치지 않은 로그아웃은 종료 표시를 남기지 않고, 다시 로그인한 뒤 갱신된다', async ({ request }) => {
+        await resetFakes(signInState());
+        await get(request, '/', OLD);
+        expect((await request.post(`${APP_URL}/api/auth/logout`, { headers: { Cookie: `refresh_token=${NEW}` } })).status()).toBe(200);
+        expect(await markKeys()).toEqual([]);
+        await expectLoginAndRenewal(request);
+    });
+
+    for (const slowPath of [STUDY_PATH, '/api/studies/me']) {
+        test(`겹친 로그아웃 직후에도 다시 로그인하고 갱신할 수 있다: ${slowPath}`, async ({ request }) => {
+            await resetFakes(signInState({ delays: { 'POST /auth/token': 1_500 } }));
+            const slow = get(request, slowPath, OLD);
+            await expect.poll(async () => (await tokenCalls()).length).toBeGreaterThan(0);
+            await patchFakes({ delays: { 'POST /auth/token': null } });
+            expect((await request.post(`${APP_URL}/api/auth/logout`, { headers: { Cookie: `refresh_token=${OLD}` } })).status()).toBe(200);
+            await slow;
+            // 종료 표시는 이전 로그인의 토큰에만 있다.
+            expect((await markKeys()).filter((k) => k.includes('LOGIN194'))).toEqual([]);
+            await expectLoginAndRenewal(request);
+        });
+    }
+
+    test('표시를 읽고 쓰는 저장소 명령이 실패해도 갱신된다', async ({ request }) => {
+        for (const command of ['set', 'get', 'del']) {
+            await resetFakes(stale({ redisFailure: { commands: [command], mode: 'command' } }));
+            const res = await get(request, STUDY_PATH, OLD);
+            expect(res.status(), command).toBe(200);
+            expectNewCookie(apiCookies(res));
+        }
+    });
+});
