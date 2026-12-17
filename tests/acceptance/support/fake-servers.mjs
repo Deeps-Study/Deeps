@@ -1137,6 +1137,8 @@ function execute([name, key, value, ...rest]) {
     const command = String(name).toLowerCase();
     if (command === 'get') return state.redis[key] ?? null;
     if (command === 'set') {
+        // SET ... NX는 키가 있으면 쓰지 않고 null을 돌려준다(#194). 만료 시간은 흉내 내지 않는다.
+        if (rest.some((o) => String(o).toLowerCase() === 'nx') && key in state.redis) return null;
         state.redis[key] = value;
         return 'OK';
     }
