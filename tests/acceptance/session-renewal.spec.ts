@@ -754,3 +754,43 @@ test.describe('조건 11: 갱신 실패·로그아웃의 서버 로그에 토큰
         await check(log, []);
     });
 });
+
+test.describe('조건 10: 갱신 중인 요청과 겹쳐도 로그아웃·탈퇴 상태가 유지된다', () => {
+    const actions = [['로그아웃', 'POST', '/api/auth/logout'], ['탈퇴', 'DELETE', '/api/users/me']] as const;
+    for (const [name, method, path] of actions) {
+        for (const [kind, slowPath] of [['화면 요청', STUDY_PATH], ['/api 요청', '/api/studies/me']] as const) {
+            test(`${name}: 늦게 끝나는 ${kind}`, async ({ page, context, request }) => {
+                await resetFakes(
+                    stale({
+                        authRevokes: true,
+                        // 새 토큰도 백엔드에서 폐기되지 않았다면 다시 갱신할 수 있다.
+                        refreshTokens: {
+                            [OLD]: { accessToken: ACCESS, refreshToken: NEW },
+                            [NEW]: { accessToken: ACCESS, refreshToken: `${NEW}-next` },
+                        },
+                        delays: { 'POST /auth/token': 2_500 },
+                    }),
+                );
+                // 앱의 다른 요청이 없는 화면에서, 브라우저 쿠키 저장소를 그대로 쓴다.
+                await page.goto('/login');
+                await signIn(context);
+                const send = (url: string, verb = 'GET') =>
+                    page.evaluate(async ([u, m]) => (await fetch(u, { method: m })).status, [url, verb]);
+
+                const slow = send(slowPath);
+                await expect.poll(async () => (await tokenCalls()).length).toBeGreaterThan(0);
+                await patchFakes({ delays: { 'POST /auth/token': null } });
+                expect(await send(path, method), name).toBe(200);
+                await slow;
+
+                const left = await cookieValue(context);
+                for (const [label, token] of [['이전 쿠키', OLD], ['브라우저에 남은 쿠키', left]] as const) {
+                    if (!token) continue;
+                    expect.soft((await get(request, '/api/studies/me', token)).status(), `${label}로 /api`).toBe(401);
+                    const screen = await follow(request, STUDY_PATH, token, {});
+                    expect.soft((await screen.text()).includes(STUDY), `${label}로 연 화면에 스터디 내용`).toBe(false);
+                }
+            });
+        }
+    }
+});

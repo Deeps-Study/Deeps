@@ -1117,6 +1117,9 @@ const backend = http.createServer(async (req, res) => {
     if (call.method === 'POST' && call.path === '/auth/token') {
         let pair = state.refreshTokens[body?.refreshToken];
         if (pair && state.uniqueRotation) pair = { ...pair, refreshToken: `${pair.refreshToken}~${++state.rotations}` };
+        // #194: delays['POST /auth/token']는 요청을 받은 때의 결과를 늦게 돌려준다.
+        const wait = state.delays['POST /auth/token'];
+        if (wait) await sleep(wait);
         return pair
             ? send(res, 200, pair)
             : send(res, state.rejectStatus, { message: 'fake rejected' });
