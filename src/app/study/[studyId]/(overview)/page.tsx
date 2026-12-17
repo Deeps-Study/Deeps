@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { api, backendErrorStatus } from '@/api';
-import { requireAccessToken } from '@/api/authSession';
+import { requirePageAccessToken } from '@/api/authSession';
 import { errorSummary } from '@/utils/errorSummary';
 import type { StudyResponse, StudyMemberResponse } from '@/types/study';
 import type { DeepsItemResponse } from '@/types/deeps';
@@ -20,7 +20,7 @@ export default async function DeepStudyPage({ params }: DeepStudyPageProps) {
     // 1. 서버 토큰 검증
     let accessToken: string | null = null;
     try {
-        accessToken = await requireAccessToken();
+        accessToken = await requirePageAccessToken();
     } catch (err) {
         console.error('SSR requireAccessToken 에러:', errorSummary(err));
     }

@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { api, backendErrorStatus } from '@/api';
-import { requireAccessToken } from '@/api/authSession';
+import { requirePageAccessToken } from '@/api/authSession';
 import { errorSummary } from '@/utils/errorSummary';
 import type { StudyResponse } from '@/types/study';
 import type { CreateBlock } from './components/DeepsForm';
@@ -21,7 +21,7 @@ export default async function CreateQuizPage({
 
     let accessToken: string | null = null;
     try {
-        accessToken = await requireAccessToken();
+        accessToken = await requirePageAccessToken();
     } catch (err) {
         console.error('SSR requireAccessToken 에러:', errorSummary(err));
     }

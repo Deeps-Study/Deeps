@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { requireAccessToken } from '@/api/authSession';
+import { requirePageAccessToken } from '@/api/authSession';
 import { errorSummary } from '@/utils/errorSummary';
 import { DEFAULT_REDIRECT_PATH, resolveRedirectPath } from '@/utils/redirectPath';
 import { ExploreClient } from './ExploreClient';
@@ -24,7 +24,7 @@ export default async function ExplorePage({
 }) {
     let accessToken: string | null = null;
     try {
-        accessToken = await requireAccessToken();
+        accessToken = await requirePageAccessToken();
     } catch (err) {
         console.error('SSR requireAccessToken 에러:', errorSummary(err));
     }

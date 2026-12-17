@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { api, backendErrorStatus } from '@/api';
-import { requireAccessToken } from '@/api/authSession';
+import { requirePageAccessToken } from '@/api/authSession';
 import { errorSummary } from '@/utils/errorSummary';
 import type { DeepsDetailModel } from '@/types/deeps';
 import QuizClient, { type QuizBlock } from './components/QuizClient';
@@ -106,7 +106,7 @@ export default async function QuizPage({
 
     let accessToken: string | null = null;
     try {
-        accessToken = await requireAccessToken();
+        accessToken = await requirePageAccessToken();
     } catch (err) {
         console.error('SSR requireAccessToken 에러:', errorSummary(err));
     }

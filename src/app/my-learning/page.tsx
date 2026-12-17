@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { requireAccessToken } from '@/api/authSession';
+import { requirePageAccessToken } from '@/api/authSession';
 import { errorSummary } from '@/utils/errorSummary';
 import { kindOfTab } from './learningModel';
 import { MyLearningClient } from './MyLearningClient';
@@ -17,7 +17,7 @@ export default async function MyLearningPage({
 }) {
     let accessToken: string | null = null;
     try {
-        accessToken = await requireAccessToken();
+        accessToken = await requirePageAccessToken();
     } catch (err) {
         console.error('SSR requireAccessToken 에러:', errorSummary(err));
     }

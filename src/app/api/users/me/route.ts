@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { api, backendErrorMessage, backendErrorStatus } from '@/api';
-import { requireAccessToken, endSession } from '@/api/authSession';
+import {
+    requireAccessToken,
+    prepareSessionEnd,
+    endSession,
+} from '@/api/authSession';
 import type { CurrentUserModel } from '@/types/user';
 
 export async function GET() {
@@ -27,7 +31,7 @@ export async function GET() {
 }
 
 export async function DELETE() {
-    const accessToken = await requireAccessToken();
+    const { accessToken, refreshTokens } = await prepareSessionEnd();
     if (!accessToken) {
         return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
@@ -46,6 +50,6 @@ export async function DELETE() {
             { status: backendErrorStatus(error) },
         );
     }
-    await endSession();
+    await endSession(refreshTokens);
     return NextResponse.json({ message: '회원 탈퇴가 완료되었습니다.' });
 }
