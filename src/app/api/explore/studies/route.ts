@@ -3,9 +3,9 @@ import { api, backendErrorMessage, backendErrorStatus } from '@/api';
 import { requireAccessToken } from '@/api/authSession';
 
 /**
- * #192(3-10) 탐색 목록: 방장이 "탐색에 공개"를 켠, 비밀번호 없는 스터디(만든 시각 최신순).
+ * #192(3-10) 탐색 목록: 방장이 "탐색에 공개"를 켠 스터디(만든 시각 최신순).
  * ?q=&cursor=&limit= → { items: [{ id, title, description, tags, startDate, endDate, status,
- *   currentMemberCount, maxMemberCount, isMember }], nextCursor }
+ *   currentMemberCount, maxMemberCount, isMember, hasPassword }], nextCursor }
  */
 export async function GET(request: NextRequest) {
     const accessToken = await requireAccessToken();

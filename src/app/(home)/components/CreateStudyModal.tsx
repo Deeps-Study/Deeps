@@ -324,12 +324,7 @@ export default function CreateStudyModal({
                             id={ids.password}
                             type="password"
                             value={password}
-                            onChange={(event) => {
-                                setPassword(event.target.value);
-                                // 비밀번호를 지워도 저절로 다시 켜지지 않는다.
-                                if (event.target.value.trim())
-                                    setExploreVisible(false);
-                            }}
+                            onChange={(event) => setPassword(event.target.value)}
                             placeholder="비공개 스터디"
                             maxLength={255}
                             autoComplete="new-password"

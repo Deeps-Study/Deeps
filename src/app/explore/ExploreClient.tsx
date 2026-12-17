@@ -159,7 +159,7 @@ export function ExploreClient() {
     const [round, setRound] = useState(0);
     const [opening, setOpening] = useState<{
         study: ExploreStudy;
-        button: HTMLButtonElement;
+        opener: HTMLElement;
     } | null>(null);
     const [dialog, setDialog] = useState<{
         study: StudyResponse;
@@ -235,7 +235,7 @@ export function ExploreClient() {
             if (stale) return;
             setOpening(null);
             // 버튼을 눌러도 포커스가 가지 않는 브라우저(Safari)에서도 닫은 뒤 이 카드로 돌아오게 한다.
-            opening.button.focus({ preventScroll: true });
+            opening.opener.focus({ preventScroll: true });
             if (study) {
                 setDialog({ study, isMember: opening.study.isMember });
             } else {
@@ -479,8 +479,8 @@ export function ExploreClient() {
                                     <ExploreCard
                                         study={study}
                                         opening={opening?.study.id === study.id}
-                                        onOpen={(button) => {
-                                            if (!opening) setOpening({ study, button });
+                                        onOpen={(opener) => {
+                                            if (!opening) setOpening({ study, opener });
                                         }}
                                     />
                                 </li>

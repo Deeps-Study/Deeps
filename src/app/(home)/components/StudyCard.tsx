@@ -4,9 +4,14 @@ import Link from 'next/link';
 import cn from 'classnames';
 import { StudyResponse, mapServerStatusToUI } from '@/types/study';
 import { ArrowRightIcon, CalendarDaysIcon, UsersIcon } from '@/components/icons';
-import { PrivateBadge, StatusBadge, formatPeriod, tagClass } from '@/components/studyParts';
-
-const MAX_VISIBLE_TAGS = 3;
+import {
+    MAX_VISIBLE_TAGS,
+    PrivateBadge,
+    RestTags,
+    StatusBadge,
+    formatPeriod,
+    tagClass,
+} from '@/components/studyParts';
 
 interface StudyCardProps {
     study: StudyResponse;
@@ -22,7 +27,6 @@ function StudyCard({ study, onOpen }: StudyCardProps) {
     const uiStatus = mapServerStatusToUI(study.status);
     const isEnded = uiStatus === 'end';
     const visibleTags = study.tags.slice(0, MAX_VISIBLE_TAGS);
-    const restTags = study.tags.slice(MAX_VISIBLE_TAGS);
 
     return (
         <article
@@ -79,24 +83,7 @@ function StudyCard({ study, onOpen }: StudyCardProps) {
                             {`# ${tag}`}
                         </li>
                     ))}
-                    {restTags.length > 0 && (
-                        <li className="relative">
-                            {/* 나머지 태그는 +N에 마우스를 올리거나 포커스를 두면 툴팁으로 보인다 */}
-                            <span
-                                tabIndex={0}
-                                aria-label={`나머지 태그: ${restTags.join(', ')}`}
-                                className={cn(tagClass, 'peer relative z-10')}
-                            >
-                                +{restTags.length}
-                            </span>
-                            <span
-                                aria-hidden="true"
-                                className="pointer-events-none invisible absolute bottom-[calc(100%+7px)] left-1/2 z-20 w-max max-w-56 -translate-x-1/2 wrap-anywhere rounded-lg bg-inverse px-2.5 py-1.5 text-[10px] font-bold text-surface opacity-0 shadow-lg transition-opacity peer-hover:visible peer-hover:opacity-100 peer-focus:visible peer-focus:opacity-100"
-                            >
-                                {restTags.map((tag) => `# ${tag}`).join(' ')}
-                            </span>
-                        </li>
-                    )}
+                    <RestTags tags={study.tags.slice(MAX_VISIBLE_TAGS)} />
                 </ul>
             )}
 
