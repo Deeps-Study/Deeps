@@ -72,6 +72,8 @@ export interface FakeState {
     checkDelays: Record<string, number>;
     /** 켜면 닉네임 저장(user.nickname 변경, 남의 닉네임이면 409)·탈퇴를 백엔드 규칙대로 흉내 낸다 */
     usersBackend: boolean;
+    /** #194: 로그아웃은 받은 refresh token 하나, 탈퇴는 모두 폐기한다(실제 백엔드처럼). 세션 저장소는 그대로 */
+    authRevokes: boolean;
     redisFailure: {
         commands: string[];
         mode: 'http' | 'command' | 'invalid' | 'drop';
