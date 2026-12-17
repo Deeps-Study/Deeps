@@ -189,7 +189,7 @@ export function AllTags({ tags }: { tags: string[] }) {
 export const MAX_VISIBLE_TAGS = 3;
 
 /** "+N" 가운데 위에 둔 말풍선이 태그 줄 밖으로 나가면(좁은 화면에서 잘림) 그만큼 옆으로 민다 */
-function fitBubble(plus: HTMLElement) {
+function placeBubble(plus: HTMLElement) {
     const bubble = plus.nextElementSibling;
     const row = plus.closest('ul');
     if (!(bubble instanceof HTMLElement) || !row) return;
@@ -198,6 +198,24 @@ function fitBubble(plus: HTMLElement) {
     const r = row.getBoundingClientRect();
     const shift = Math.max(r.left - b.left, Math.min(0, r.right - b.right));
     bubble.style.marginLeft = `${shift}px`;
+}
+
+const refitting = new WeakSet<HTMLElement>();
+
+/** 말풍선을 맞추고, 보이는 동안 창 폭이 바뀌면 다시 맞춘다(숨으면 그만 듣는다) */
+function fitBubble(plus: HTMLElement) {
+    placeBubble(plus);
+    if (refitting.has(plus)) return;
+    refitting.add(plus);
+    const onResize = () => {
+        if (plus.isConnected && plus.matches(':hover, :focus')) {
+            placeBubble(plus);
+            return;
+        }
+        refitting.delete(plus);
+        window.removeEventListener('resize', onResize);
+    };
+    window.addEventListener('resize', onResize);
 }
 
 /**
