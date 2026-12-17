@@ -512,6 +512,28 @@ test.describe('5. 태그 최대 3개와 +N', () => {
             }
         });
     }
+
+    // #192(2026-12-17): 말풍선이 보이는 채로 폭이 바뀌면(휴대폰을 돌림) 옛 위치에 남아 화면 밖으로 나갔다.
+    test('말풍선이 보이는 채로 폭을 바꿔도 화면 안에 있거나 숨고, 문서가 넘치지 않는다', async ({ page }) => {
+        const rest = [...Array.from({ length: 5 }, (_, i) => `긴태그이름긴태그이름${i}`), 'longtagname'.repeat(5)];
+        const study = inProgress('study-tags', '태그가 많은 스터디 (테스트)', { tags: ['algorithm', 'typescript', 'nextjs', ...rest] });
+        await resetFakes(fakes([study]));
+        await openHome(page, 320);
+        const plus = card(page, study.title).getByText(`+${rest.length}`, { exact: true });
+        const bubble = page.getByText(rest.map((tag) => `# ${tag}`).join(' '), { exact: true });
+        await plus.focus();
+        await expect.poll(() => anyShown(bubble), '처음 포커스').toBe(true);
+        for (const width of [1024, 320, 360, 1440, 320]) {
+            await page.setViewportSize({ width, height: 900 });
+            await page.waitForTimeout(500);
+            const view = await page.evaluate(() => [document.documentElement.clientWidth, document.documentElement.scrollWidth]);
+            expect(view[1], `폭 ${width}: 문서 폭`).toBeLessThanOrEqual(view[0]);
+            if (!(await anyShown(bubble))) continue;
+            const b = await box(bubble);
+            expect(b.x, `폭 ${width}: 왼쪽 끝`).toBeGreaterThanOrEqual(0);
+            expect(b.x + b.width, `폭 ${width}: 오른쪽 끝`).toBeLessThanOrEqual(view[0]);
+        }
+    });
 });
 
 test.describe('6. 카드 누르기와 화살표', () => {

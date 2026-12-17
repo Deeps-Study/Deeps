@@ -943,6 +943,25 @@ test.describe('25. 폭 320px·1024px에서 가로로 넘치지 않는다', () =>
     }
 });
 
+// #192(2026-12-17): 말풍선이 보이는 채로 폭이 바뀌면(휴대폰을 돌림) 옛 위치에 남아 화면 밖으로 나갔다.
+test('25. 말풍선이 보이는 채로 폭을 바꿔도 화면 안에 있거나 숨고, 문서가 넘치지 않는다', async ({ page }) => {
+    await X.openList(page, { rows: [LEFT, ...BASE], width: 320 });
+    const plus = X.restTags(page, LEFT);
+    const bubble = X.restBubble(page, LEFT);
+    await plus.focus();
+    await expect.poll(() => anyShown(bubble), '처음 포커스').toBe(true);
+    for (const width of [1024, 320, 360, 1440, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.waitForTimeout(500);
+        const view = await page.evaluate(() => [document.documentElement.clientWidth, document.documentElement.scrollWidth]);
+        expect(view[1], `폭 ${width}: 문서 폭`).toBeLessThanOrEqual(view[0]);
+        if (!(await anyShown(bubble))) continue;
+        const b = await X.rect(bubble);
+        expect(b.x, `폭 ${width}: 왼쪽 끝`).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.width, `폭 ${width}: 오른쪽 끝`).toBeLessThanOrEqual(view[0]);
+    }
+});
+
 test.describe('26. 키보드와 구조', () => {
     test('검색 랜드마크, ul/li, 카드마다 여는 요소 하나(이름은 제목으로 시작, 배지·기간·인원은 설명)', async ({ page }) => {
         const rows = [...BASE, SECRET];
