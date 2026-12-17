@@ -31,7 +31,8 @@ export async function GET() {
 }
 
 export async function DELETE() {
-    const { accessToken, refreshTokens } = await prepareSessionEnd();
+    const { accessToken, refreshTokens, rotatingTokens } =
+        await prepareSessionEnd();
     if (!accessToken) {
         return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
@@ -50,6 +51,6 @@ export async function DELETE() {
             { status: backendErrorStatus(error) },
         );
     }
-    await endSession(refreshTokens);
+    await endSession(refreshTokens, rotatingTokens);
     return NextResponse.json({ message: '회원 탈퇴가 완료되었습니다.' });
 }

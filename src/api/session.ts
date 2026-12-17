@@ -11,11 +11,16 @@ export interface TokenPair {
 const ACCESS_TOKEN_TTL_SEC = 50 * 60; // 50분 (3000초)
 // 갱신 직전의 Refresh Token을 받아 주는 시간
 const GRACE_TTL_SEC = 30;
+// 갱신 중 표시와, 갱신 중에 로그아웃·탈퇴했다는 종료 표시
+const ROTATING_TTL_SEC = 5 * 60;
+const ENDED_TTL_SEC = 60;
 
 const tokenKey = (refreshToken: string) => `token:${refreshToken}`;
 // 유예 동안 이전·새 Refresh Token을 서로 찾는 키
 const nextKey = (refreshToken: string) => `next:${refreshToken}`;
 const prevKey = (refreshToken: string) => `prev:${refreshToken}`;
+const rotatingKey = (refreshToken: string) => `rotating:${refreshToken}`;
+const endedKey = (refreshToken: string) => `ended:${refreshToken}`;
 
 // 단일 인스턴스 내에서 찰나의 순간에 백엔드 /auth/token 중복 호출을 막아주는 Promise 홀더
 const inFlightRotations = new Map<string, Promise<TokenPair | null>>();
@@ -44,6 +49,30 @@ export async function clearSession(refreshToken: string): Promise<void> {
         );
     } catch (error) {
         console.error('Redis 세션 삭제 실패:', errorSummary(error));
+    }
+}
+
+/* 지금 백엔드에 갱신을 요청 중인 Refresh Token - 로그아웃·탈퇴용 */
+export async function rotatingRefreshTokens(
+    refreshTokens: string[],
+): Promise<string[]> {
+    try {
+        const marks = await Promise.all(
+            refreshTokens.map((token) => redis.get(rotatingKey(token))),
+        );
+        return refreshTokens.filter((_, i) => marks[i] !== null);
+    } catch (error) {
+        console.error('Redis 캐시 조회 실패:', errorSummary(error));
+        return [];
+    }
+}
+
+/* 늦게 오는 갱신 응답이 로그인을 되살리지 않게 종료 표시를 남긴다(#194). */
+export async function markSessionEnded(refreshToken: string): Promise<void> {
+    try {
+        await redis.set(endedKey(refreshToken), '1', { ex: ENDED_TTL_SEC });
+    } catch (error) {
+        console.error('Redis 캐시 저장 실패:', errorSummary(error));
     }
 }
 
@@ -105,11 +134,72 @@ export async function getAccessToken(
     const inFlight = inFlightRotations.get(refreshToken);
     if (inFlight) return inFlight;
 
-    const rotation = rotate(refreshToken).finally(() => {
+    const rotation = trackedRotate(refreshToken).finally(() => {
         inFlightRotations.delete(refreshToken);
     });
     inFlightRotations.set(refreshToken, rotation);
     return rotation;
+}
+
+/* 갱신하는 동안 표시를 남겨, 로그아웃·탈퇴가 겹쳤는지 알 수 있게 한다. */
+async function trackedRotate(refreshToken: string): Promise<TokenPair | null> {
+    let isOwner = false;
+    try {
+        // 같은 토큰을 여러 인스턴스가 갱신하면 처음 표시한 쪽만 지운다.
+        isOwner = !!(await redis.set(rotatingKey(refreshToken), '1', {
+            nx: true,
+            ex: ROTATING_TTL_SEC,
+        }));
+    } catch (error) {
+        console.error('Redis 캐시 저장 실패:', errorSummary(error));
+    }
+
+    try {
+        return await rotate(refreshToken);
+    } finally {
+        if (isOwner) {
+            try {
+                await redis.del(rotatingKey(refreshToken));
+            } catch (error) {
+                console.error('Redis 세션 삭제 실패:', errorSummary(error));
+            }
+        }
+    }
+}
+
+/* 조회에 실패하면 로그인을 유지한다. */
+async function isSessionEnded(refreshToken: string): Promise<boolean> {
+    try {
+        return (await redis.get(endedKey(refreshToken))) !== null;
+    } catch (error) {
+        console.error('Redis 캐시 조회 실패:', errorSummary(error));
+        return false;
+    }
+}
+
+/* 끝난 세션에 새로 발급된 토큰을 폐기하고 캐시를 지운다. */
+async function discardRotation(
+    refreshToken: string,
+    issued: TokenPair,
+): Promise<void> {
+    await Promise.all([
+        clearSession(refreshToken),
+        clearSession(issued.refreshToken),
+        api
+            .post(
+                '/auth/logout',
+                { refreshToken: issued.refreshToken },
+                {
+                    headers: {
+                        Authorization: `Bearer ${issued.accessToken}`,
+                    },
+                },
+            )
+            .catch((error) => {
+                // 탈퇴한 경우에는 백엔드가 이미 지워 실패할 수 있다.
+                console.error('끝난 세션의 토큰 폐기 실패:', errorSummary(error));
+            }),
+    ]);
 }
 
 /* 백엔드 /auth/token 호출 및 회전 */
@@ -137,6 +227,12 @@ async function rotate(refreshToken: string): Promise<TokenPair | null> {
             } catch (e) {
                 console.error('Grace token 저장 실패:', errorSummary(e));
             }
+        }
+
+        // 캐시를 쓴 뒤에 확인해야, 그 사이의 로그아웃이 남긴 값까지 지운다.
+        if (await isSessionEnded(refreshToken)) {
+            await discardRotation(refreshToken, data);
+            return null;
         }
 
         return data;
