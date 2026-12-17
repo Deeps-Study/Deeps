@@ -502,6 +502,7 @@ test.describe('#192 탐색 목록 BFF: 쿼리·상태·message 전달', () => {
         currentMemberCount: 2,
         maxMemberCount: 4,
         isMember: false,
+        hasPassword: true,
         createdAt: '2030-02-01T00:00:00.000Z',
     };
     const get = async (request: APIRequestContext, query: string, extra: object = {}) => {

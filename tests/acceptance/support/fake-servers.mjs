@@ -184,7 +184,7 @@ const initialState = () => ({
     imageUploads: 0,
     // 이슈 #192(3-10) 스터디 탐색과 "탐색에 공개"(deeps-server#64). 모양과 아래 상태의 뜻은 support/explore-shape.mjs 한 곳에 있다.
     // 켜면: GET /explore/studies(검색·커서·400), GET /users/me에 exploreSupported: true, GET·PATCH /studies/:id에 exploreVisible,
-    // 만들기·수정의 exploreVisible 확인(비밀번호와 함께면 400). 끄면(기본) 지금 운영 백엔드처럼 목록 404·신호 없음·모르는 필드 400.
+    // 만들기·수정의 exploreVisible 확인(boolean, 비밀번호와 함께 보낼 수 있음). 끄면(기본) 지금 운영 백엔드처럼 목록 404·신호 없음·모르는 필드 400.
     explore: false,
     exploreStudies: [],
     exploreOmit: [],
@@ -684,10 +684,7 @@ const withExplore = (detail) =>
 function exploreBodyError(call) {
     const patch = call.method === 'PATCH' && /^\/studies\/[^/]+$/.test(call.path);
     if (!patch && !(call.method === 'POST' && call.path === '/studies')) return null;
-    const body = call.body ?? {};
-    const saved = patch ? state.responses[call.path]?.hasPassword : false;
-    const hasPassword = body.password !== undefined ? Boolean(body.password) : Boolean(saved);
-    const message = checkExploreVisible(body, { on: state.explore, hasPassword });
+    const message = checkExploreVisible(call.body, { on: state.explore });
     return message ? nest(400, message) : null;
 }
 
@@ -1010,9 +1007,7 @@ async function business(call, res) {
         call.body &&
         typeof call.body === 'object'
     ) {
-        // #192: 비밀번호를 걸면 공개 값도 꺼진다
-        const closed = state.explore && call.body.password ? { exploreVisible: false } : {};
-        state.responses[call.path] = { ...state.responses[call.path], ...call.body, ...closed };
+        state.responses[call.path] = { ...state.responses[call.path], ...call.body };
         return send(res, 200, withExplore(state.responses[call.path]));
     }
     if (call.method !== 'GET' && mutation in state.mutations) {

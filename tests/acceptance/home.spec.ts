@@ -481,6 +481,37 @@ test.describe('5. 태그 최대 3개와 +N', () => {
         await expect.poll(() => anyShown(page.getByText(/tagfour/))).toBe(true);
         await expect.poll(() => anyShown(page.getByText(/tagfive/))).toBe(true);
     });
+
+    // #192(2026-12-17): 말풍선을 "+N" 가운데에 맞추면 좁은 화면에서 화면 밖으로 나가고 문서도 넓어졌다.
+    for (const [side, tags] of [
+        ['왼쪽', ['algorithm', 'typescript', 'nextjs']],
+        ['오른쪽', ['react', 'redux', 'css']],
+    ] as const) {
+        test(`320px: "+N"이 ${side}에 있어도 말풍선이 화면 안에 있고 문서가 넘치지 않는다`, async ({ page }) => {
+            const rest = [...Array.from({ length: 5 }, (_, i) => `긴태그이름긴태그이름${i}`), 'longtagname'.repeat(5)];
+            const study = inProgress('study-tags', '태그가 많은 스터디 (테스트)', { tags: [...tags, ...rest] });
+            await resetFakes(fakes([study]));
+            await openHome(page, 320);
+            const documentWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+            expect(await documentWidth(), '말풍선이 숨어 있을 때 문서 폭').toBeLessThanOrEqual(320);
+            const plus = card(page, study.title).getByText(`+${rest.length}`, { exact: true });
+            const bubble = page.getByText(rest.map((tag) => `# ${tag}`).join(' '), { exact: true });
+            const p = await box(plus);
+            expect(p.x + p.width / 2 > 160 ? '오른쪽' : '왼쪽', '"+N" 자리(검사 전제)').toBe(side);
+            for (const how of ['마우스', '포커스']) {
+                if (how === '마우스') await plus.hover();
+                else await plus.focus();
+                await expect.poll(() => anyShown(bubble), `${how}: 말풍선`).toBe(true);
+                const b = await box(bubble);
+                expect(b.x, `${how}: 왼쪽 끝`).toBeGreaterThanOrEqual(0);
+                expect(b.x + b.width, `${how}: 오른쪽 끝`).toBeLessThanOrEqual(320);
+                const now = await box(plus);
+                expect(b.y + b.height, `${how}: "+N"을 가리지 않고 그 위`).toBeLessThanOrEqual(now.y + 1);
+                expect(await documentWidth(), `${how}: 문서 폭`).toBeLessThanOrEqual(320);
+                await page.mouse.move(0, 0);
+            }
+        });
+    }
 });
 
 test.describe('6. 카드 누르기와 화살표', () => {

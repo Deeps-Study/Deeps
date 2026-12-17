@@ -16,7 +16,7 @@ import { patchFakes, resetFakes, type FakeState } from './support/fakes';
 import { cardHeading, clickUntilVisible, homeHeading } from './support/home';
 import { expectSessionExpiredOnTop } from './support/session-expired';
 
-const { BASE, REACT, MINE, MINE_FILLED, FILLED, LONG } = X;
+const { BASE, REACT, MINE, MINE_FILLED, FILLED, SECRET, LONG } = X;
 
 const NOT_FOUND = '지금은 볼 수 없는 스터디예요.';
 const PREVIEW_FAILED = '스터디 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -54,6 +54,27 @@ test.describe('13. 카드를 누르면 미리보기를 새로 읽고 모달을 �
         await expect(dialog.getByLabel('스터디 비밀번호 입력')).toHaveCount(0);
         expect(await previews(REACT)).toHaveLength(1);
         expect(page.url(), '주소는 그대로').toBe(`${BROWSER_URL}/explore`);
+    });
+
+    test('비밀번호가 있으면 비밀번호 칸이 있는 참여 모달이고, 넣은 값으로 참여한다', async ({ page }) => {
+        await X.openList(page, { rows: [...BASE, SECRET] });
+        const dialog = await openDialog(page, SECRET);
+        await expect(X.text(dialog, X.PRIVATE)).toBeVisible();
+        const password = dialog.getByLabel('스터디 비밀번호 입력');
+        await expect(password).toBeVisible();
+        await expect(X.button(dialog, X.JOIN), '비밀번호를 넣기 전').toBeDisabled();
+        await password.fill('test-join-pass');
+        await X.button(dialog, X.JOIN).click();
+        await expect(page).toHaveURL(studyUrl(SECRET), { timeout: 15_000 });
+        expect((await joins(SECRET)).map((c) => c.body)).toEqual([{ password: 'test-join-pass' }]);
+    });
+
+    test('비밀번호가 있어도 참여 중이면 비밀번호 칸 없는 상세 모달이다', async ({ page }) => {
+        const mine = { ...SECRET, isMember: true };
+        await X.openList(page, { rows: [mine] });
+        const dialog = await openDialog(page, mine);
+        await expect(X.button(dialog, X.ENTER)).toBeVisible();
+        await expect(dialog.getByLabel('스터디 비밀번호 입력')).toHaveCount(0);
     });
 
     for (const r of [MINE, MINE_FILLED]) {

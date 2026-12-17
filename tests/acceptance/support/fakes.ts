@@ -180,6 +180,8 @@ export interface FakeExploreStudy {
     currentMemberCount: number;
     maxMemberCount: number;
     isMember: boolean;
+    /** 비밀번호가 있는지. undefined면 응답에 없다(값을 주지 않는 백엔드) */
+    hasPassword?: boolean;
     createdAt: string | null;
     [extra: string]: unknown;
 }
