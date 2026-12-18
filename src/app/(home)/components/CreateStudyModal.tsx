@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import cn from 'classnames';
 import Dialog from '@/components/Dialog';
@@ -23,6 +23,7 @@ import { triggerAlertModal } from '@/utils/alertModalStore';
 const MIN_MEMBERS = 2;
 const MAX_MEMBERS = 10;
 const DEFAULT_MEMBERS = String(MAX_MEMBERS);
+const MIN_PASSWORD = 4;
 
 const labelClass = 'block text-sm font-extrabold text-foreground-label';
 const subClass = 'text-xs font-medium text-foreground-subtle';
@@ -70,6 +71,8 @@ export default function CreateStudyModal({
         members: useId(),
         membersHelp: useId(),
         password: useId(),
+        passwordHelp: useId(),
+        passwordError: useId(),
         tags: useId(),
         periodHint: useId(),
         error: useId(),
@@ -87,6 +90,8 @@ export default function CreateStudyModal({
     const [tags, setTags] = useState<string[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState('');
+    const [passwordChecked, setPasswordChecked] = useState(false);
+    const passwordRef = useRef<HTMLInputElement>(null);
 
     const memberCount = Number(members);
     const isMembersValid =
@@ -94,6 +99,11 @@ export default function CreateStudyModal({
         Number.isInteger(memberCount) &&
         memberCount >= MIN_MEMBERS &&
         memberCount <= MAX_MEMBERS;
+
+    // 비어 있으면(공백만 포함) 비밀번호 없는 스터디라 검사하지 않는다.
+    const passwordLength = password.trim().length;
+    const isPasswordValid = passwordLength === 0 || passwordLength >= MIN_PASSWORD;
+    const showPasswordError = passwordChecked && !isPasswordValid;
 
     const isFormValid = Boolean(
         title.trim() &&
@@ -123,6 +133,11 @@ export default function CreateStudyModal({
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
         if (!isFormValid || isSubmitting) return;
+        if (!isPasswordValid) {
+            setPasswordChecked(true);
+            passwordRef.current?.focus();
+            return;
+        }
 
         setIsSubmitting(true);
         setSubmitError('');
@@ -321,6 +336,7 @@ export default function CreateStudyModal({
                             비밀번호 <span className={subClass}>(선택)</span>
                         </label>
                         <input
+                            ref={passwordRef}
                             id={ids.password}
                             type="password"
                             value={password}
@@ -328,9 +344,31 @@ export default function CreateStudyModal({
                             placeholder="비공개 스터디"
                             maxLength={255}
                             autoComplete="new-password"
+                            aria-invalid={showPasswordError}
+                            aria-describedby={cn(
+                                ids.passwordHelp,
+                                showPasswordError && ids.passwordError,
+                            )}
                             disabled={isSubmitting}
-                            className={inputClass}
+                            className={cn(
+                                inputClass,
+                                showPasswordError && 'border-error',
+                            )}
                         />
+                        <small
+                            id={ids.passwordHelp}
+                            className="mt-2 block text-xs font-medium text-foreground-subtle"
+                        >
+                            {MIN_PASSWORD}자 이상
+                        </small>
+                        {showPasswordError && (
+                            <small
+                                id={ids.passwordError}
+                                className="mt-1 block text-xs font-medium text-error"
+                            >
+                                비밀번호는 {MIN_PASSWORD}자 이상이어야 해요.
+                            </small>
+                        )}
                     </div>
 
                     <div className="sm:col-span-2">
