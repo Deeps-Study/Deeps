@@ -23,7 +23,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         return NextResponse.json(data);
     } catch (error) {
         return NextResponse.json(
-            { message: backendErrorMessage(error, 'Failed to create deeps') },
+            {
+                message: backendErrorMessage(
+                    error,
+                    '문제를 출제하지 못했어요. 잠시 후 다시 시도해 주세요.',
+                ),
+            },
             { status: backendErrorStatus(error) },
         );
     }

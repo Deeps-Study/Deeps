@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { api } from '@/api';
 import { cacheAccessToken } from '@/api/session';
-import { REFRESH_COOKIE } from '@/api/authSession';
+import {
+    REFRESH_COOKIE,
+    refreshCookieOptions,
+} from '@/api/refreshCookie';
 import { errorSummary } from '@/utils/errorSummary';
 import { resolveRedirectPath } from '@/utils/redirectPath';
 
@@ -11,8 +14,6 @@ interface ExchangeResult {
     nickname: string | null;
     isNewUser: boolean;
 }
-
-const REFRESH_MAX_AGE = 60 * 60 * 24 * 30;
 
 export async function GET(request: NextRequest) {
     const code = request.nextUrl.searchParams.get('code');
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
         const savedRedirect = request.cookies.get('auth_redirect')?.value;
         const targetPath = data.nickname
             ? resolveRedirectPath(savedRedirect)
-            : '/nickname';
+            : '/onboarding';
 
         // 리다이렉트 응답 객체를 먼저 생성
         const response = NextResponse.redirect(
@@ -42,13 +43,11 @@ export async function GET(request: NextRequest) {
         );
 
         // 응답 객체(response)의 헤더에 Set-Cookie를 직접 심어서 브라우저로 전송
-        response.cookies.set(REFRESH_COOKIE, data.refreshToken, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax',
-            maxAge: REFRESH_MAX_AGE,
-            path: '/',
-        });
+        response.cookies.set(
+            REFRESH_COOKIE,
+            data.refreshToken,
+            refreshCookieOptions,
+        );
 
         if (data.nickname) {
             response.cookies.delete('auth_redirect');

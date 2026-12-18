@@ -1,25 +1,22 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { api } from '@/api';
-import {
-    requireAccessToken,
-    endSession,
-    REFRESH_COOKIE,
-} from '@/api/authSession';
+import { prepareSessionEnd, endSession } from '@/api/authSession';
 
 export async function POST() {
-    const accessToken = await requireAccessToken();
+    const { accessToken, refreshTokens, rotatingTokens } =
+        await prepareSessionEnd();
     if (accessToken) {
-        const cookieStore = await cookies();
-        const refreshToken = cookieStore.get(REFRESH_COOKIE)?.value;
-        try {
-            await api.post(
-                '/auth/logout',
-                { refreshToken },
-                { headers: { Authorization: `Bearer ${accessToken}` } },
-            );
-        } catch {}
+        // 갱신 직후에는 이전 토큰도 잠깐 통하므로 둘 다 폐기한다.
+        await Promise.allSettled(
+            refreshTokens.map((refreshToken) =>
+                api.post(
+                    '/auth/logout',
+                    { refreshToken },
+                    { headers: { Authorization: `Bearer ${accessToken}` } },
+                ),
+            ),
+        );
     }
-    await endSession();
+    await endSession(refreshTokens, rotatingTokens);
     return NextResponse.json({ message: '로그아웃 되었습니다.' });
 }

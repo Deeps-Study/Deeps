@@ -26,7 +26,7 @@ export async function POST(
         return NextResponse.json(data);
     } catch (error) {
         return NextResponse.json(
-            { message: backendErrorMessage(error, 'Failed to toggle like') },
+            { message: backendErrorMessage(error, '추천하지 못했어요. 잠시 후 다시 시도해 주세요.') },
             { status: backendErrorStatus(error) },
         );
     }

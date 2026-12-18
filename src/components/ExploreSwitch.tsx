@@ -1,0 +1,87 @@
+import { useId } from 'react';
+import cn from 'classnames';
+
+/*
+ * "탐색에 공개" 스위치(#192, docs/stage3-10-design.md 7절). 스터디 만들기 모달과 설정 탭이 함께 쓴다.
+ * 크기와 모양은 Figma "코인 현상금 모드" 스위치, 색은 PM 결정(꺼짐 #64748B, 켜짐 #059669).
+ */
+
+interface ExploreSwitchProps {
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+    /** 비밀번호가 있는 스터디: 켜고 끄는 것은 같고 안내가 한 줄 더 보인다 */
+    hasPassword: boolean;
+    disabled: boolean;
+}
+
+export default function ExploreSwitch({
+    checked,
+    onChange,
+    hasPassword,
+    disabled,
+}: ExploreSwitchProps) {
+    const switchId = useId();
+    const helpId = useId();
+    const noteId = useId();
+
+    return (
+        <div className="flex items-start justify-between gap-4 rounded-xl border border-border p-4">
+            <div className="min-w-0">
+                <label
+                    htmlFor={switchId}
+                    className="block text-sm font-extrabold text-foreground-label"
+                >
+                    탐색에 공개
+                </label>
+                <p
+                    id={helpId}
+                    className="mt-1 text-xs leading-5 break-keep wrap-anywhere text-foreground-muted"
+                >
+                    켜면 로그인한 누구나 탐색에서 이 스터디의
+                    제목·설명·태그·기간·인원을 보고 참여할 수 있어요.
+                </p>
+                <p
+                    id={noteId}
+                    aria-live="polite"
+                    className={cn(
+                        'text-xs leading-5 font-bold break-keep text-foreground-secondary',
+                        hasPassword && 'mt-2',
+                    )}
+                >
+                    {hasPassword &&
+                        '비밀번호가 있는 스터디는 비밀번호를 아는 사람만 참여할 수 있어요.'}
+                </p>
+            </div>
+            <button
+                type="button"
+                role="switch"
+                id={switchId}
+                aria-checked={checked}
+                aria-describedby={`${helpId} ${noteId}`}
+                disabled={disabled}
+                onClick={() => onChange(!checked)}
+                className={cn(
+                    // before: 누르는 영역을 64×44px로 넓힌다
+                    'relative h-6 w-11 shrink-0 rounded-full before:absolute before:-inset-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+                    checked ? 'bg-primary-hover' : 'bg-foreground-muted',
+                    disabled
+                        ? 'opacity-60'
+                        : [
+                              'hover:cursor-pointer',
+                              checked
+                                  ? 'hover:bg-primary-strong'
+                                  : 'hover:bg-foreground-secondary',
+                          ],
+                )}
+            >
+                <span
+                    aria-hidden="true"
+                    className={cn(
+                        'absolute top-1 left-1 size-4 rounded-full bg-surface shadow-sm transition-transform motion-reduce:transition-none',
+                        checked && 'translate-x-5',
+                    )}
+                />
+            </button>
+        </div>
+    );
+}

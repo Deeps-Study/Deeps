@@ -1,7 +1,8 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 import cn from 'classnames';
 
 interface SquareButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+    ref?: Ref<HTMLButtonElement>;
     variant?: 'primary' | 'cancel' | 'leave' | 'edit';
 }
 

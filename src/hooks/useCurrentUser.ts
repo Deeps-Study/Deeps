@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CurrentUserModel } from '@/types/user';
+import { setCoinBalance } from '@/utils/coinStore';
 
 interface UseCurrentUserResult {
     currentUser: CurrentUserModel | null;
@@ -28,7 +29,10 @@ export function useCurrentUser(): UseCurrentUserResult {
                 }
                 if (!res.ok) return;
                 const data: CurrentUserModel = await res.json();
-                if (!isStale) setCurrentUser(data);
+                if (isStale) return;
+                // 헤더 코인 배지(#176)는 내 정보의 coinBalance를 쓴다(없으면 배지 없음).
+                setCoinBalance(data.coinBalance);
+                setCurrentUser(data);
             } finally {
                 if (!isStale) setIsLoading(false);
             }
