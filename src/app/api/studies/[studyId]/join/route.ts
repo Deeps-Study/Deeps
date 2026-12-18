@@ -40,7 +40,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
         if (isAxiosError<{ message?: string }>(error)) {
             status = error.response?.status ?? 500;
-            message = error.response?.data?.message ?? message;
+            // 429(참여 막힘)는 백엔드 문구만 전달한다. 없으면 모달이 기본 문구를 쓴다.
+            message =
+                status === 429
+                    ? (error.response?.data?.message ?? '')
+                    : (error.response?.data?.message ?? message);
         }
 
         return NextResponse.json({ message }, { status });

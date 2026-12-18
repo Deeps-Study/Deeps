@@ -21,9 +21,13 @@ interface StudyJoinModalProps {
     onClose: () => void;
 }
 
+const JOIN_BLOCKED_TITLE = '잠시 후 다시 시도해 주세요';
+const JOIN_BLOCKED_MESSAGE =
+    '비밀번호를 여러 번 틀려 잠시 참여할 수 없습니다. 잠시 후 다시 시도해 주세요.';
+
 /*
  * 초대 링크(/?joinStudy=…)와 탐색 카드(#192)에서 여는 참여 모달. 상세 모달 틀 + 비공개면 비밀번호 칸.
- * 참여 오류(403·400·그 밖·네트워크)는 알림 창으로 보이고, 409는 스터디로 이동, 401은 세션 만료 흐름이다.
+ * 참여 오류(403·429·400·그 밖·네트워크)는 알림 창으로 보이고, 409는 스터디로 이동, 401은 세션 만료 흐름이다.
  * 내 정보를 읽는 동안에는 "로그인" 대신 누를 수 없는 "스터디 입장하기"를 보인다.
  */
 export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) {
@@ -74,6 +78,11 @@ export default function StudyJoinModal({ study, onClose }: StudyJoinModalProps) 
                     message:
                         backendMessage ||
                         '스터디 비밀번호가 일치하지 않습니다. 다시 확인해 주세요.',
+                });
+            } else if (res.status === 429) {
+                triggerAlertModal({
+                    title: JOIN_BLOCKED_TITLE,
+                    message: backendMessage || JOIN_BLOCKED_MESSAGE,
                 });
             } else if (res.status === 400) {
                 triggerAlertModal({
