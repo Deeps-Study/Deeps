@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import Modal from './Modal';
-import SquareButton from './SquareButton';
+import cn from 'classnames';
+import Dialog from './Dialog';
+import { primaryButtonClass } from './studyParts';
 import { registerAlertModal } from '@/utils/alertModalStore';
 
 export default function AlertModal() {
@@ -13,10 +14,12 @@ export default function AlertModal() {
 
     const titleId = useId();
     const messageId = useId();
+    const openerRef = useRef<Element | null>(null);
     const confirmRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         registerAlertModal((payload) => {
+            openerRef.current = document.activeElement;
             setTitle(payload.title);
             setMessage(payload.message);
             setOnConfirm(() => payload.onConfirm ?? (() => {}));
@@ -31,7 +34,7 @@ export default function AlertModal() {
     useEffect(() => {
         const confirm = confirmRef.current;
         if (!isOpen || !confirm) return;
-        let returnTo: Element | null = document.activeElement;
+        let returnTo: Element | null = openerRef.current;
         confirm.focus();
 
         const onFocusIn = (event: FocusEvent) => {
@@ -59,37 +62,37 @@ export default function AlertModal() {
         onConfirm();
     }
 
+    if (!isOpen) return null;
+
     return (
-        <Modal
-            isOpen={isOpen}
+        <Dialog
+            role="alertdialog"
             labelledBy={titleId}
             describedBy={messageId}
             onClose={handleConfirm}
-            className="max-w-90 w-full"
+            layerClassName="z-[55]"
+            className="max-w-sm"
         >
-            <Modal.Body>
-                <div className="flex flex-col items-center text-center pt-4 pb-2 px-3">
-                    <h2
-                        id={titleId}
-                        className="text-xl font-bold text-gray-800 mb-4"
-                    >
-                        {title}
-                    </h2>
-
-                    <p
-                        id={messageId}
-                        className="text-sm font-medium text-gray-600 leading-relaxed whitespace-pre-line"
-                    >
-                        {message}
-                    </p>
-                </div>
-            </Modal.Body>
-
-            <Modal.Footer className="pt-0 mt-0">
-                <SquareButton ref={confirmRef} onClick={handleConfirm}>
-                    확인
-                </SquareButton>
-            </Modal.Footer>
-        </Modal>
+            <h2
+                id={titleId}
+                className="min-w-0 text-xl font-black text-foreground-strong wrap-anywhere"
+            >
+                {title}
+            </h2>
+            <p
+                id={messageId}
+                className="mt-3 max-h-[60vh] min-w-0 overflow-y-auto text-sm leading-6 whitespace-pre-line text-foreground-secondary wrap-anywhere"
+            >
+                {message}
+            </p>
+            <button
+                ref={confirmRef}
+                type="button"
+                onClick={handleConfirm}
+                className={cn(primaryButtonClass, 'mt-6 min-h-11 w-full')}
+            >
+                확인
+            </button>
+        </Dialog>
     );
 }
