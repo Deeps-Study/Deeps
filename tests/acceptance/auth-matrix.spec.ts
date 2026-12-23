@@ -118,6 +118,11 @@ const matrix: Row[] = [
     // 이슈 #176(3-4) 퀘스트·코인 내역 읽기. BFF 경로는 백엔드(deeps-server#50)와 같은 꼴로 본다.
     { route: 'GET /api/users/me/quests', backend: 'GET /users/me/quests' },
     { route: 'GET /api/users/me/coin-transactions', backend: 'GET /users/me/coin-transactions' },
+    // 이슈 #203(3-11) 연속 학습·복구(10코인)·배지·대표 배지(백엔드 3-11과 같은 꼴)
+    { route: 'GET /api/users/me/streak', backend: 'GET /users/me/streak' },
+    { route: 'POST /api/users/me/streak/recovery', backend: 'POST /users/me/streak/recovery' },
+    { route: 'GET /api/users/me/badges', backend: 'GET /users/me/badges' },
+    { route: 'PUT /api/users/me/badges/pinned', backend: 'PUT /users/me/badges/pinned', body: { code: null } },
     { route: 'DELETE /api/users/me', backend: 'DELETE /users/me' },
     // 이슈 #190(3-9) 프로필 이미지 올리기·지우기(완료 조건 19, 백엔드 deeps-server#62와 같은 꼴)
     { route: 'PUT /api/users/me/image', backend: 'PUT /users/me/image', multipart: 'image' },
@@ -206,6 +211,10 @@ const validSession = {
     imageEditable: true,
     // #192: 탐색 목록도 켜야 200(끄면 그 API가 없는 옛 백엔드처럼 404)
     explore: true,
+    // #203: 연속 학습·배지 경로도 켜야 200(복구는 복구 대기 + 잔액 10 이상이어야 200)
+    streakApi: true,
+    streak: { state: 'RECOVERABLE' as const, days: 1 },
+    user: { id: 'user-1', nickname: 'tester', coinBalance: 50 },
 };
 
 test.describe('라우트 목록', () => {
@@ -289,6 +298,9 @@ for (const row of matrix) {
                 learningDeeps: LEARNING_DEEPS,
                 imageEditable: true,
                 explore: true,
+                streakApi: true,
+                streak: { state: 'RECOVERABLE', days: 1 },
+                user: { id: 'user-1', nickname: 'tester', coinBalance: 50 },
             });
             const res = await call(request, row, 'refresh-old');
             expect(res.ok()).toBe(true);

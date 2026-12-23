@@ -841,7 +841,8 @@ test.describe('10. 정보 칸(hover·포커스·누름)', () => {
         await badgeBtn(card, 'BEST_TUTOR').focus();
         await expect(panel).toContainText(conditionOf('BEST_TUTOR'));
         await expect(panel).toContainText(NOT_EARNED);
-        await badgeBtn(card, 'POLYMATH').click();
+        // aria-disabled 칸은 Playwright 기본 클릭이 막히므로 force로 사용자의 눌러 보기를 흉내 낸다
+        await badgeBtn(card, 'POLYMATH').click({ force: true });
         await expect(panel).toContainText(conditionOf('POLYMATH'));
         await expect(panel).toContainText(NOT_EARNED);
         await page.waitForTimeout(500);
