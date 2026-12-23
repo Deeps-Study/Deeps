@@ -15,7 +15,7 @@ export default function NotFound() {
                 </h1>
                 <Link
                     href="/"
-                    className="mt-6 inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-surface shadow-[0_5px_14px_rgb(16_185_129/0.2)] transition hover:bg-primary-hover"
+                    className="mt-6 inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-on-primary shadow-[0_5px_14px_var(--color-primary-glow)] transition hover:bg-primary-hover"
                 >
                     홈으로 돌아가기
                 </Link>
