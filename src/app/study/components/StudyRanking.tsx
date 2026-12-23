@@ -82,6 +82,7 @@ export default function StudyRanking({
                                     <ProfileButton
                                         nickname={member.nickname}
                                         imageUrl={member.profileImageUrl}
+                                        pinnedBadge={member.pinnedBadge}
                                     />
                                     {isMe && <span className="sr-only"> (나)</span>}
                                 </div>

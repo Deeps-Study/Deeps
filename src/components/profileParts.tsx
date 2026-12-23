@@ -6,7 +6,14 @@ import Image from 'next/image';
 import cn from 'classnames';
 import Dialog from './Dialog';
 import { XIcon } from './icons';
+import { BadgeIcon } from './BadgeIcon';
 import { iconButtonClass } from './studyParts';
+
+/** 대표 배지(#203): 프로필 모달에 이름만 보인다 */
+export interface PinnedBadge {
+    code: string;
+    name: string;
+}
 
 /* 아바타와 프로필 모달(#190). 사람의 아바타·닉네임을 누르는 자리는 모두 ProfileButton을 쓴다. */
 
@@ -100,10 +107,12 @@ const focusRing =
 function ProfileDialog({
     nickname,
     imageUrl,
+    pinnedBadge,
     onClose,
 }: {
     nickname: string;
     imageUrl?: string | null;
+    pinnedBadge?: PinnedBadge | null;
     onClose: () => void;
 }) {
     const titleId = useId();
@@ -121,6 +130,18 @@ function ProfileDialog({
                 >
                     {nickname}
                 </h2>
+                {pinnedBadge && typeof pinnedBadge.name === 'string' && pinnedBadge.name && (
+                    <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-primary-subtle px-3 py-1 text-xs font-bold text-primary-strong">
+                        <BadgeIcon
+                            code={pinnedBadge.code}
+                            className="size-3.5"
+                        />
+                        <span className="sr-only">대표 배지: </span>
+                        <span className="min-w-0 truncate">
+                            {pinnedBadge.name}
+                        </span>
+                    </span>
+                )}
             </div>
             {/* iconButtonClass에 relative가 있어 자리는 감싼 상자로 잡는다 */}
             <div className="absolute top-4 right-4">
@@ -156,11 +177,14 @@ const profileButtonClass = {
 export function ProfileButton({
     nickname,
     imageUrl,
+    pinnedBadge,
     variant = 'row',
     className = 'text-foreground-body',
 }: {
     nickname: string;
     imageUrl?: string | null;
+    /** 프로필 모달에 보일 대표 배지(없으면 지금 모양 그대로) */
+    pinnedBadge?: PinnedBadge | null;
     variant?: keyof typeof profileButtonClass;
     /** 글자색과 자리별 여백 */
     className?: string;
@@ -209,6 +233,7 @@ export function ProfileButton({
                     <ProfileDialog
                         nickname={nickname}
                         imageUrl={imageUrl}
+                        pinnedBadge={pinnedBadge}
                         onClose={() => setOpen(false)}
                     />,
                     document.body,

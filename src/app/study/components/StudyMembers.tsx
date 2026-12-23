@@ -82,6 +82,7 @@ export default function StudyMembers({
                                     <ProfileButton
                                         nickname={member.nickname}
                                         imageUrl={member.profileImageUrl}
+                                        pinnedBadge={member.pinnedBadge}
                                     />
                                     {isHost && (
                                         <span className="shrink-0 text-[10px] font-bold text-primary-strong">
