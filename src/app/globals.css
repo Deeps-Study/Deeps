@@ -93,12 +93,113 @@
     --color-nick-candy-pink: #be185d;
     --color-nick-mint-cyan: #0f766e;
 
+    /* 서비스 테마용 토큰(#207). 기본값은 지금 화면과 같은 결과다. 테마별 값은 아래 [data-theme] 블록 */
+    --color-on-primary: #ffffff; /* primary 바탕 위 글자 */
+    --color-primary-glow: rgb(16 185 129 / 0.2); /* 기본 버튼 그림자색 */
+    --color-primary-edge: transparent; /* 활성 메뉴 테두리(Midnight만 보임) */
+
     /* 커스텀 이펙트 */
     --shadow-mint: 0 0 10px 0 #cceedd;
     --shadow-green: 0 0 10px 0 #55ae8399;
 
     /* 토스트 애니메이션 */
     --animate-toast: toast-fade 4s ease forwards;
+}
+
+/*
+ * 서비스 테마(#207, designer 5절). 초록 계열 토큰 묶음만 다시 정하고 중립색·의미색은 고정이다.
+ * 요소 선택자라 html(전체 화면)에도, 모달 미리보기 견본(<div data-theme>)에도 같은 값이 쓰인다.
+ * 기본(Mint Terminal)은 위 @theme 값과 같고, 다른 테마를 쓰는 사용자가 Mint를 미리볼 때를 위해 블록을 둔다.
+ * 새 테마는 src/constants/serviceThemes.ts 표에도 더한다.
+ */
+[data-theme='mint-terminal'] {
+    --color-primary: #10b981;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #059669;
+    --color-primary-strong: #047857;
+    --color-primary-subtle: #ecfdf5;
+    --color-primary-border: #d1fae5;
+    --color-primary-soft: #a7f3d0;
+    --color-primary-ink: #064e3b;
+    --color-primary-deep: #065f46;
+    --color-focus: #059669;
+    --color-primary-glow: rgb(16 185 129 / 0.2);
+    --color-primary-edge: transparent;
+}
+
+[data-theme='sky-breeze'] {
+    --color-primary: #38bdf8;
+    --color-on-primary: #0f172a;
+    --color-primary-hover: #0ea5e9;
+    --color-primary-strong: #0369a1;
+    --color-primary-subtle: #f0f9ff;
+    --color-primary-border: #e0f2fe;
+    --color-primary-soft: #bae6fd;
+    --color-primary-ink: #0c4a6e;
+    --color-primary-deep: #075985;
+    --color-focus: #0369a1;
+    --color-primary-glow: rgb(56 189 248 / 0.25);
+    --color-primary-edge: transparent;
+}
+
+[data-theme='midnight-coder'] {
+    --color-primary: #1e293b;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #0f172a;
+    --color-primary-strong: #1e293b;
+    --color-primary-subtle: #f1f5f9;
+    --color-primary-border: #cbd5e1;
+    --color-primary-soft: #94a3b8;
+    --color-primary-ink: #020617;
+    --color-primary-deep: #0f172a;
+    --color-focus: #1e293b;
+    --color-primary-glow: rgb(30 41 59 / 0.2);
+    --color-primary-edge: #cbd5e1;
+}
+
+[data-theme='lavender-study'] {
+    --color-primary: #7c3aed;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #6d28d9;
+    --color-primary-strong: #6d28d9;
+    --color-primary-subtle: #f5f3ff;
+    --color-primary-border: #ede9fe;
+    --color-primary-soft: #ddd6fe;
+    --color-primary-ink: #4c1d95;
+    --color-primary-deep: #5b21b6;
+    --color-focus: #7c3aed;
+    --color-primary-glow: rgb(124 58 237 / 0.2);
+    --color-primary-edge: transparent;
+}
+
+[data-theme='peach-blossom'] {
+    --color-primary: #fb7185;
+    --color-on-primary: #0f172a;
+    --color-primary-hover: #f43f5e;
+    --color-primary-strong: #be123c;
+    --color-primary-subtle: #fff1f2;
+    --color-primary-border: #ffe4e6;
+    --color-primary-soft: #fecdd3;
+    --color-primary-ink: #881337;
+    --color-primary-deep: #9f1239;
+    --color-focus: #be123c;
+    --color-primary-glow: rgb(251 113 133 / 0.25);
+    --color-primary-edge: transparent;
+}
+
+[data-theme='cyber-yellow'] {
+    --color-primary: #fbbf24;
+    --color-on-primary: #0f172a;
+    --color-primary-hover: #f59e0b;
+    --color-primary-strong: #b45309;
+    --color-primary-subtle: #fffbeb;
+    --color-primary-border: #fef3c7;
+    --color-primary-soft: #fde68a;
+    --color-primary-ink: #713f12;
+    --color-primary-deep: #854d0e;
+    --color-focus: #b45309;
+    --color-primary-glow: rgb(251 191 36 / 0.3);
+    --color-primary-edge: transparent;
 }
 
 @keyframes toast-fade {

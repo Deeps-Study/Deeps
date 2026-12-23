@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CurrentUserModel } from '@/types/user';
 import { setCoinBalance } from '@/utils/coinStore';
+import { syncServiceTheme } from '@/utils/themeStore';
 
 interface UseCurrentUserResult {
     currentUser: CurrentUserModel | null;
@@ -32,6 +33,8 @@ export function useCurrentUser(): UseCurrentUserResult {
                 if (isStale) return;
                 // 헤더 코인 배지(#176)는 내 정보의 coinBalance를 쓴다(없으면 배지 없음).
                 setCoinBalance(data.coinBalance);
+                // 서비스 테마(#207): 서버 값으로 화면 색을 맞춘다.
+                syncServiceTheme(data.serviceTheme);
                 setCurrentUser(data);
             } finally {
                 if (!isStale) setIsLoading(false);

@@ -94,6 +94,9 @@ function reasonText({ reason, amount }: CoinTransaction) {
         // #206: 닉네임 컬러 구매(1코인)
         case 'NICKNAME_COLOR_PURCHASE':
             return '닉네임 컬러 구매';
+        // #207: 서비스 테마 구매(5코인)
+        case 'THEME_PURCHASE':
+            return '서비스 테마 구매';
         default:
             return amount >= 0 ? '코인 받음' : '코인 사용';
     }

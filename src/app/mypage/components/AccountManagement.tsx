@@ -10,6 +10,7 @@ import {
     secondaryButtonClass,
 } from '@/components/studyParts';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
+import { resetServiceTheme } from '@/utils/themeStore';
 
 const DELETE_FAILED = '회원 탈퇴를 하지 못했어요. 잠시 후 다시 시도해 주세요.';
 
@@ -48,6 +49,8 @@ export function AccountManagement() {
         } catch {
             // 세션 쿠키는 BFF가 지운다. 요청이 끊겨도 로그인 화면으로 보낸다.
         } finally {
+            // 다음 사용자에게 이 테마가 남지 않게 지운다(#207).
+            resetServiceTheme();
             router.replace('/login');
         }
     };

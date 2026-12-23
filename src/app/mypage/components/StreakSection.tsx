@@ -215,8 +215,8 @@ function RecoveryBanner({ onRecovered }: { onRecovered: (data: unknown) => void 
 }
 
 /**
- * 타일 줄과 복구 배너. grid는 이 컴포넌트가 그리고, 앞 칸(lead: 닉네임 컬러 타일, #206)은 연속 학습이
- * 사라져도(읽기 404) 남는다. 컬러 타일이 있으면 연속 학습은 2칸이다.
+ * 타일 줄과 복구 배너. grid는 이 컴포넌트가 그리고, 앞 칸(lead: 닉네임 컬러·서비스 테마 타일, #206·#207)은
+ * 연속 학습이 사라져도(읽기 404) 남는다. 앞 칸이 둘이면 연속 학습은 1칸, 하나(테마 부분 없음)면 2칸, 없으면 3칸이다.
  */
 export function StreakSection({ lead }: { lead?: ReactNode }) {
     const streak = useStreak();
@@ -247,7 +247,10 @@ export function StreakSection({ lead }: { lead?: ReactNode }) {
         triggerToast('연속 학습을 복구했어요.');
     };
 
-    const span = withLead ? 'md:col-span-2' : 'md:col-span-3';
+    // 컬러 타일이 있으면 테마 타일도 있다(읽는 중·실패 포함). 구버전 백엔드가 테마만 모르면 한 칸 더 넓다.
+    const leadCount =
+        !withLead ? 0 : cosmetics.status === 'ready' && !cosmetics.theme ? 1 : 2;
+    const span = ['md:col-span-3', 'md:col-span-2', ''][leadCount];
 
     let value: React.ReactNode;
     if (streak.status === 'loading' || streak.status === 'hidden') {

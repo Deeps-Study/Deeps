@@ -9,6 +9,7 @@ import { secondaryButtonClass } from '@/components/studyParts';
 import type { ActivityDay, CurrentUserModel } from '@/types/user';
 import { setCoinBalance, useCoinBalance } from '@/utils/coinStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
+import { syncServiceTheme } from '@/utils/themeStore';
 import { AccountManagement } from './components/AccountManagement';
 import { BadgesCard } from './components/BadgesCard';
 import { CoinHistory } from './components/CoinHistory';
@@ -20,6 +21,7 @@ import {
 import { NicknameColorTile } from './components/NicknameColorTile';
 import { ProfileCard } from './components/ProfileCard';
 import { ProfileInfo } from './components/ProfileInfo';
+import { ServiceThemeTile } from './components/ServiceThemeTile';
 import { StreakSection } from './components/StreakSection';
 
 /*
@@ -96,7 +98,11 @@ export function MyPageClient({
                 next = { status: 'error' };
             }
             if (isStale) return;
-            if (next.status === 'ready') setCoinBalance(next.user.coinBalance);
+            if (next.status === 'ready') {
+                setCoinBalance(next.user.coinBalance);
+                // 서비스 테마(#207): 서버 값으로 화면 색을 맞춘다.
+                syncServiceTheme(next.user.serviceTheme);
+            }
             setUserState(next);
             if (next.status === 'unauthorized') triggerSessionExpired();
         })();
@@ -220,10 +226,13 @@ export function MyPageClient({
                                 >
                                     <StreakSection
                                         lead={
-                                            <NicknameColorTile
-                                                nickname={nickname}
-                                                onApplied={handleColorApplied}
-                                            />
+                                            <>
+                                                <NicknameColorTile
+                                                    nickname={nickname}
+                                                    onApplied={handleColorApplied}
+                                                />
+                                                <ServiceThemeTile />
+                                            </>
                                         }
                                     />
                                 </ProfileInfo>
