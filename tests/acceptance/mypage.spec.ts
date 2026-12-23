@@ -78,7 +78,7 @@ const WITHDRAW = '회원 탈퇴';
 const DIALOG_TITLE = '정말 탈퇴하시겠어요?';
 const DIALOG_DESC = '탈퇴하면 출석 기록과 계정 정보가 모두 삭제되고 복구할 수 없습니다.';
 // #176 완료 조건 23: 탈퇴 모달의 코인 안내. 설명(aria-describedby)이 두 문단을 함께 가리킨다(디자인 안 6절).
-const DIALOG_COIN_NOTE = '남은 코인과 코인 내역은 함께 사라지고 환불되지 않아요.';
+const DIALOG_COIN_NOTE = '남은 코인, 코인 내역, 구매한 컬러·테마는 함께 사라지고 환불되지 않아요.';
 const DIALOG_CANCEL = '취소';
 const DIALOG_CONFIRM = '탈퇴하기';
 const DELETE_FAILED = '회원 탈퇴를 하지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -92,7 +92,7 @@ const FORBIDDEN_WORDS = [
     '프로필 및 설정',
     // #176(3-4): 코인 배지·월간 퀘스트·코인 내역이 범위 안이 되어 '코인'·'월간 퀘스트'를 뺐다(coins.spec.ts).
     // #203(3-11): 내 배지·연속 학습이 범위 안이 되어 '내 배지'·'연속 학습'을 뺐다. 옛 백엔드에서 안 보이는 것은 streak-badges.spec.ts 16이 본다.
-    '닉네임 컬러',
+    // #206(3-12a): 닉네임 컬러가 범위 안이 되어 '닉네임 컬러'를 뺐다. 옛 백엔드에서 안 보이는 것은 nickname-color.spec.ts 12가 본다. 서비스 테마는 3-12b.
     '서비스 테마',
     '변경',
     '회원탈퇴',
