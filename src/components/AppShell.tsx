@@ -200,7 +200,7 @@ function NavItem({
                 collapsed ? 'w-11' : 'w-full'
             } ${
                 active
-                    ? 'bg-primary-subtle text-primary-strong'
+                    ? 'bg-primary-subtle text-primary-strong ring-1 ring-primary-edge'
                     : 'text-foreground-muted hover:bg-canvas hover:text-foreground'
             }`}
         >

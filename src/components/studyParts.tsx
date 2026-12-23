@@ -267,7 +267,7 @@ export function tabLinkClass(selected: boolean) {
 }
 
 export const primaryButtonClass =
-    'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-surface shadow-[0_5px_14px_rgb(16_185_129/0.2)] transition hover:bg-primary-hover hover:cursor-pointer disabled:cursor-default disabled:bg-border disabled:text-foreground-muted disabled:shadow-none';
+    'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-on-primary shadow-[0_5px_14px_var(--color-primary-glow)] transition hover:bg-primary-hover hover:cursor-pointer disabled:cursor-default disabled:bg-border disabled:text-foreground-muted disabled:shadow-none';
 
 export const secondaryButtonClass =
     'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-extrabold text-foreground-secondary transition hover:cursor-pointer hover:border-border-strong hover:bg-canvas disabled:cursor-default disabled:bg-canvas disabled:text-foreground-muted';

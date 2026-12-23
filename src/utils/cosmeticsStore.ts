@@ -2,12 +2,18 @@
 
 import { useSyncExternalStore } from 'react';
 import { NICKNAME_COLOR_CODES } from '@/constants/nicknameColors';
+import {
+    DEFAULT_THEME_CODE,
+    SERVICE_THEME_CODES,
+    serviceThemeOf,
+} from '@/constants/serviceThemes';
+import { applyServiceTheme } from '@/utils/themeStore';
 
 /*
- * 보유한 닉네임 컬러(#206). 마이페이지 타일과 모달이 같은 값을 보고, 구매·적용에 성공하면 새로고침 없이 함께 바뀐다.
+ * 보유한 닉네임 컬러(#206)와 서비스 테마(#207). 마이페이지 타일과 모달이 같은 값을 보고, 구매·적용에 성공하면 새로고침 없이 함께 바뀐다.
  * - GET /api/users/me/cosmetics → { nicknameColor: { selected, price, owned }, theme: {…} }
  * - 404(백엔드에 아직 없음)는 'hidden'(타일을 그리지 않음), 그 밖의 실패는 'error'.
- * - 모르는 코드는 색 없음·보유 아님으로 본다.
+ * - 모르는 코드는 색 없음·보유 아님으로 본다. 테마 부분의 모양이 틀리면 테마 타일만 그리지 않는다(theme null).
  */
 
 export interface ColorModel {
@@ -17,9 +23,16 @@ export interface ColorModel {
     owned: string[];
 }
 
+export interface ThemeModel {
+    /** 지금 쓰는 테마(모르는 코드면 기본 테마) */
+    selected: string;
+    /** 보유한 테마(기본 테마는 항상 보유) */
+    owned: string[];
+}
+
 export type CosmeticsState =
     | { status: 'loading' }
-    | { status: 'ready'; color: ColorModel }
+    | { status: 'ready'; color: ColorModel; theme: ThemeModel | null }
     | { status: 'hidden' }
     | { status: 'error' };
 
@@ -75,6 +88,24 @@ export function parseCosmetics(data: unknown): ColorModel | null {
     };
 }
 
+/** 테마 부분의 모양이 맞을 때만(틀리면 null → 테마 타일을 그리지 않는다) */
+export function parseTheme(data: unknown): ThemeModel | null {
+    const theme = (data as { theme?: unknown } | null)?.theme as
+        | { selected?: unknown; owned?: unknown }
+        | null
+        | undefined;
+    if (!theme || typeof theme !== 'object' || !Array.isArray(theme.owned)) {
+        return null;
+    }
+    const selected = serviceThemeOf(theme.selected)?.code;
+    if (!selected) return null;
+    const have: unknown[] = theme.owned;
+    const owned = SERVICE_THEME_CODES.filter(
+        (code) => code === DEFAULT_THEME_CODE || have.includes(code),
+    );
+    return { selected, owned };
+}
+
 let seq = 0;
 
 /** 읽는다. 이미 받은 값이 있으면 읽는 동안 그대로 보이고, 겹친 요청은 마지막 것만 반영한다. */
@@ -90,8 +121,9 @@ export async function loadCosmetics() {
         if (res.status === 404) {
             next = { status: 'hidden' };
         } else if (res.ok) {
-            const color = parseCosmetics(await res.json().catch(() => null));
-            if (color) next = { status: 'ready', color };
+            const data: unknown = await res.json().catch(() => null);
+            const color = parseCosmetics(data);
+            if (color) next = { status: 'ready', color, theme: parseTheme(data) };
         }
     } catch {
         next = { status: 'error' };
@@ -110,9 +142,29 @@ export function applyColor(code: string | null, purchased = false) {
     const { owned } = store.color;
     update({
         status: 'ready',
+        theme: store.theme,
         color: {
             selected: code,
             owned: code && !owned.includes(code) ? [...owned, code] : owned,
+        },
+    });
+}
+
+/** 적용(구매 포함)에 성공한 테마를 반영한다. 산 테마는 보유에 더하고, 화면 색도 바로 바꾼다. */
+export function applyTheme(code: string, purchased = false) {
+    applyServiceTheme(code);
+    if (purchased) {
+        purchaseVersion += 1;
+        listeners.forEach((listener) => listener());
+    }
+    if (store.status !== 'ready' || !store.theme) return;
+    seq += 1;
+    const { owned } = store.theme;
+    update({
+        ...store,
+        theme: {
+            selected: code,
+            owned: owned.includes(code) ? owned : [...owned, code],
         },
     });
 }

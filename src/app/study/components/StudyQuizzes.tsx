@@ -407,7 +407,7 @@ export function SubmissionBanner({
                     // 배너 버튼만 Figma 원본 그림자(#158 8단계 ST2). 공용 버튼 그림자를 덮는다.
                     className={cn(
                         primaryButtonClass,
-                        'shrink-0 shadow-[0_5px_7px_rgb(16_185_129/0.2)]!',
+                        'shrink-0 shadow-[0_5px_7px_var(--color-primary-glow)]!',
                     )}
                 >
                     <PlusIcon className="size-4" />
