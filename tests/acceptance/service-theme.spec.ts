@@ -700,7 +700,7 @@ test.describe('4. 구매·적용', () => {
         await applyOf(d).click();
         await expect(d).toHaveCount(0, { timeout: 10_000 });
         await page.evaluate(() => ((window as unknown as { __qaMark: number }).__qaMark = 1));
-        await page.getByRole('banner').locator('a[href="/my-learning"]').filter({ visible: true }).first().click();
+        await page.getByRole('navigation').locator('a[href="/my-learning"]').filter({ visible: true }).first().click();
         await expect(page).toHaveURL(/\/my-learning/);
         expect(await page.evaluate(() => (window as unknown as { __qaMark?: number }).__qaMark), '새로고침 없음').toBe(1);
         await expectTheme(page, defOf('LAVENDER_STUDY'), '내 학습(새로고침 없이)');
@@ -894,7 +894,15 @@ test.describe('8. 모든 로그인 후 화면에 적용', () => {
     ];
     for (const def of DEFS) {
         test(`${def.name}: ${ROUTES.map(([n]) => n).join('·')} 모두 같은 테마, 고정색은 그대로`, async ({ page }) => {
-            await resetFakes(myFakes({ theme: def.code, extra: { ...editorState, studies: [FAKE_STUDY] } }));
+            await resetFakes(myFakes({ theme: def.code, extra: {
+                        ...editorState,
+                        studies: [FAKE_STUDY],
+                        responses: {
+                            ...editorState.responses,
+                            '/studies/study-1/members': [{ id: 'user-1', nickname: ME.nickname, profileImageUrl: '', isHost: false, totalLikesReceived: 0, activityLogs: [] }],
+                            '/studies/study-1/deeps': [],
+                        },
+                    } }));
             await page.setViewportSize({ width: 1280, height: 900 });
             await signIn(page);
             for (const [name, path] of ROUTES) {
