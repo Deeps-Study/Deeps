@@ -248,7 +248,7 @@ export function OxResult({
                                 className={cn(
                                     'text-xl font-black',
                                     isCorrect
-                                        ? 'text-primary-strong'
+                                        ? 'text-primary-strong in-data-[theme=midnight-coder]:underline in-data-[theme=midnight-coder]:decoration-2 in-data-[theme=midnight-coder]:underline-offset-4'
                                         : isPicked && known
                                           ? 'text-error-hover'
                                           : isPicked

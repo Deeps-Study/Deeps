@@ -688,7 +688,7 @@ function OxSubmissions({
                                 className={cn(
                                     'text-4xl font-black',
                                     correct
-                                        ? 'text-primary-strong'
+                                        ? 'text-primary-strong in-data-[theme=midnight-coder]:underline in-data-[theme=midnight-coder]:decoration-2 in-data-[theme=midnight-coder]:underline-offset-4'
                                         : 'text-foreground-body',
                                 )}
                             >

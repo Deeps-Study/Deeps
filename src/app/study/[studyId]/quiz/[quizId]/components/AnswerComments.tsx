@@ -197,7 +197,10 @@ function CommentBox({
 }) {
     const nickname = comment.author?.nickname ?? '';
     const creator = comment.byDeepsCreator;
-    const nameColor = creator ? 'text-primary-strong' : 'text-foreground-body';
+    // Midnight Coder에서는 primary-strong이 본문색과 같아 색으로 구분되지 않는다(5-5절): 그 테마에서만 밑줄을 더한다
+    const nameColor = creator
+        ? 'text-primary-strong in-data-[theme=midnight-coder]:underline in-data-[theme=midnight-coder]:decoration-2 in-data-[theme=midnight-coder]:underline-offset-2'
+        : 'text-foreground-body';
     return (
         <div className="grid grid-cols-[28px_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 rounded-xl bg-canvas p-3">
             {/* 왼쪽 여백 36px(아바타 28 + 간격 8)을 두고 작성자만 당긴다: 시각이 다음 줄로 꺾여도 닉네임 아래에서 시작한다 */}
