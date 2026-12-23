@@ -53,6 +53,7 @@ import {
 } from './my-learning-shape.mjs';
 import { IMAGE_PATH, checkImageBody, multipartSummary, uploadedUrl } from './profile-image-shape.mjs';
 import { EXPLORE_PATH, checkExploreVisible, explorePage, parseQuery as parseExploreQuery } from './explore-shape.mjs';
+import { STREAK_PATHS, badgesBody, pin, recover, REASON as STREAK_REASON, streakBody } from './streak-shape.mjs';
 import { randomUUID } from 'node:crypto';
 
 const backendUrl = assertLoopback('BACKEND_URL');
@@ -196,6 +197,15 @@ const initialState = () => ({
     exploreOmit: [],
     exploreDelays: {},
     exploreOverlap: 0,
+    // 이슈 #203(3-11) 연속 학습·복구·배지(백엔드 3-11). 모양은 support/streak-shape.mjs 한 곳에 있다.
+    // 켜면: GET /users/me/streak, POST /users/me/streak/recovery(잔액 10코인, 원장 STREAK_RECOVERY), GET /users/me/badges,
+    // PUT /users/me/badges/pinned를 흉내 낸다. 끄면(기본) 그 API가 없는 옛 백엔드처럼 Nest 기본 404.
+    // errors·delays·failures가 있으면 그쪽이 먼저다(경로 키는 쿼리 없이).
+    streakApi: false,
+    // { state: 'ACTIVE'|'RECOVERABLE'|'NONE', days, recoverableUntil?, recoveredDays?(복구 뒤 일수, 없으면 days + 1) }
+    streak: { state: 'NONE', days: 0 },
+    // { earned: { [BadgeCode]: awardedAt ISO }, pinned: BadgeCode | null }
+    badges: { earned: {}, pinned: null },
 });
 let state = initialState();
 
@@ -694,6 +704,41 @@ function exploreBodyError(call) {
     return message ? nest(400, message) : null;
 }
 
+// ─── #203 연속 학습·복구·배지(streak-shape.mjs) ───────────────────
+function streakRoute(call, res) {
+    const notFound = () => send(res, 404, { statusCode: 404, message: `Cannot ${call.method} ${call.path}`, error: 'Not Found' });
+    if (!state.streakApi) return notFound();
+    if (call.method === 'GET' && call.path === STREAK_PATHS.streak) return send(res, 200, streakBody(state.streak));
+    if (call.method === 'GET' && call.path === STREAK_PATHS.badges) return send(res, 200, badgesBody(state.badges));
+    if (call.method === 'POST' && call.path === STREAK_PATHS.recovery) {
+        const out = recover(state.streak, state.user?.coinBalance);
+        if (out.status === 200) {
+            state.streak = out.next;
+            state.user = { ...(state.user ?? {}), coinBalance: out.balance };
+            if (state.coins) {
+                const tx = state.coinTransactions;
+                state.coinTransactions = [
+                    ...tx,
+                    { id: `tx-${tx.length + 1}`, amount: -10, balanceAfter: out.balance, reason: STREAK_REASON, createdAt: new Date().toISOString(), seq: tx.length + 1 },
+                ];
+            }
+        }
+        return send(res, out.status, out.body);
+    }
+    if (call.method === 'PUT' && call.path === STREAK_PATHS.pinned) {
+        const out = pin(state.badges, call.body);
+        if (out.status === 200) state.badges = { ...state.badges, pinned: out.pinned };
+        return send(res, out.status, out.body);
+    }
+    return notFound();
+}
+const STREAK_ROUTES = [
+    ['GET', STREAK_PATHS.streak],
+    ['POST', STREAK_PATHS.recovery],
+    ['GET', STREAK_PATHS.badges],
+    ['PUT', STREAK_PATHS.pinned],
+];
+
 /** #176: 코인 흉내가 켜져 있으면 보상을 주고 { coinReward }를, 아니면 {}를 돌려준다 */
 function coinRewardFor(kind) {
     if (!state.coins) return {};
@@ -974,6 +1019,7 @@ async function business(call, res) {
     if (mine) return myAnswersRoute(mine[1], call, res);
     if (call.method === 'GET' && (call.path === LEARNING_PATH || LEARNING_DEEPS_RE.test(call.path))) return learningRoute(call, res);
     if (call.method === 'GET' && call.path === EXPLORE_PATH) return exploreRoute(call, res);
+    if (STREAK_ROUTES.some(([m, p]) => m === call.method && p === call.path)) return streakRoute(call, res);
     const exploreError = exploreBodyError(call);
     if (exploreError) return sendError(res, exploreError);
     if (state.answerComments && !(mutation in state.mutations) && (await commentsRoute(call, res))) return;
