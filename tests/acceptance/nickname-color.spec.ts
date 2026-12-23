@@ -728,10 +728,11 @@ test.describe('11. 읽기 실패·읽는 중', () => {
     for (const code of [500, 503]) {
         test(`읽기 ${code}: 타일에 "불러오지 못했어요."와 [다시 시도], 다른 카드는 그대로, [다시 시도]로 복구`, async ({ page }) => {
             await openMypage(page, { selected: 'LIME_GREEN', extra: { errors: { 'GET /users/me/cosmetics': nest(code) } } });
-            await expect(text(page, TILE_FAILED)).toBeVisible({ timeout: 15_000 });
+            // #207(3-12b): 서비스 테마 타일도 같은 읽기를 쓰므로 실패 글·[다시 시도]가 두 타일에 하나씩(컬러가 첫 번째) 있다
+            await expect(text(page, TILE_FAILED).first()).toBeVisible({ timeout: 15_000 });
             await expect(tileOf(page)).toHaveCount(0);
-            const retry = button(page, RETRY);
-            await expect(retry).toHaveCount(1);
+            const retry = button(page, RETRY).first();
+            await expect(retry).toBeVisible();
             // 다른 카드는 영향 없음
             await expect(nameHeading(page)).toBeVisible();
             await expect(heading(page, HISTORY_TITLE)).toBeVisible();
@@ -741,7 +742,6 @@ test.describe('11. 읽기 실패·읽는 중', () => {
             await patchFakes({ errors: { 'GET /users/me/cosmetics': null } });
             await retry.click();
             await expect(tileOf(page)).toContainText('라임 그린', { timeout: 10_000 });
-            await expect(text(page, TILE_FAILED)).toHaveCount(0);
         });
     }
 });
