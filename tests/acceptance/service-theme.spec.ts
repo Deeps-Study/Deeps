@@ -1422,12 +1422,14 @@ test.describe('3-2. 미리보기 견본 v2', () => {
         const { d } = await openModal(page);
         const preview = previewOf(d);
         const slugs: Record<string, string> = { MINT_TERMINAL: 'mint-terminal', SKY_BREEZE: 'sky-breeze', MIDNIGHT_CODER: 'midnight-coder', LAVENDER_STUDY: 'lavender-study', PEACH_BLOSSOM: 'peach-blossom', CYBER_YELLOW: 'cyber-yellow' };
+        let firstPostBg: string | undefined;
+        let firstPostColor: string | undefined;
         for (const def of DEFS) {
             await radioOf(d, def.name).click();
             await expect(preview, `${def.name} data-theme`).toHaveAttribute('data-theme', slugs[def.code]);
             await expectTheme(preview, def, `견본(${def.name})`);
             const t = (n: string) => tok(preview, n);
-            const [primary, strong, subtle, soft, on, surface, err, errSubtle, errHover] = await Promise.all(['primary', 'primary-strong', 'primary-subtle', 'primary-soft', 'on-primary', 'surface', 'error', 'error-subtle', 'error-hover'].map(t));
+            const [primary, strong, subtle, soft, on, surface, err, errSubtle, errHover, inverse] = await Promise.all(['primary', 'primary-strong', 'primary-subtle', 'primary-soft', 'on-primary', 'surface', 'error', 'error-subtle', 'error-hover', 'inverse'].map(t));
             const at = `${def.name}`;
             // 문제 패널
             await tabClick(preview, '문제');
@@ -1462,7 +1464,10 @@ test.describe('3-2. 미리보기 견본 v2', () => {
             expect(oCell, `${at} O 칸`).not.toBeNull();
             expect(sameStr(oCell!.bc, soft) && sameStr(oCell!.bg, subtle) && sameStr(oChain[0].color, strong), `${at} O 칸: 테두리 ${oCell!.bc} 배경 ${oCell!.bg} 글 ${oChain[0].color}`).toBe(true);
             const post = (await paint(preview, '댓글 등록'))[0];
-            expect(sameStr(bgOf(post), primary) && sameStr(post[0].color, on), `${at} 댓글 등록 배경 ${bgOf(post)} 글 ${post[0].color}`).toBe(true);
+            // 실제 스터디 화면 AnswerComments의 "댓글 등록"은 테마 primary가 아니라 inverse 배경 + surface 글자라 6테마에서 같은 색이다
+            expect(sameStr(bgOf(post), inverse) && sameStr(post[0].color, surface), `${at} 댓글 등록 배경 ${bgOf(post)} 기대 inverse ${inverse}, 글 ${post[0].color} 기대 surface ${surface}(테마와 상관없음)`).toBe(true);
+            if (def !== DEFS[0]) expect(sameStr(bgOf(post), firstPostBg!) && sameStr(post[0].color, firstPostColor!), `${at} 댓글 등록은 첫 테마와 같은 색(배경 ${bgOf(post)}, 글 ${post[0].color})`).toBe(true);
+            if (def === DEFS[0]) [firstPostBg, firstPostColor] = [bgOf(post), post[0].color];
         }
     });
 
@@ -1563,13 +1568,13 @@ test.describe('3-2. 미리보기 견본 v2', () => {
 
     // 문서는 "7개 테마 모두 4.5 이상"이라 했지만 이 저장소 테마는 6종이고, Mint(흰 글자 on #10B981)는 대비가 2.54라 문서의 전제("on-primary가 보장")가 맞지 않는다.
     // Mint는 실제 화면 주 버튼과 같은 토큰 쌍(조건 6에서 확인)이므로 이 검사에서 뺀다. 팀장 확인 필요.
-    test('조건 13: Mint를 뺀 5종은 "저장하기"·"댓글 등록" 글자와 배경 대비가 4.5 이상이다', async ({ page }) => {
+    test('조건 13: Mint를 뺀 5종은 "저장하기" 글자와 배경 대비가 4.5 이상이다("댓글 등록"은 테마와 무관한 inverse/surface라 조건 6에서 본다)', async ({ page }) => {
         const { d } = await openModal(page);
         const preview = previewOf(d);
         for (const def of DEFS.slice(1)) {
             await radioOf(d, def.name).click();
             await expectTheme(preview, def, def.name);
-            for (const [tab, label] of [['문제', '저장하기'], ['답변', '댓글 등록']]) {
+            for (const [tab, label] of [['문제', '저장하기']]) {
                 await tabClick(preview, tab);
                 await expectShowing(preview, tab as '문제' | '답변');
                 const c = await contrastOf(text(preview, label).first());
