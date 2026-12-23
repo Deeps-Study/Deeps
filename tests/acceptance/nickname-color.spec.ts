@@ -1035,19 +1035,10 @@ const oldColor = (who: Who) => (WORLD_COLORS[who.nickname] === null ? null : WOR
 const colored = (...who: Who[]) => Object.fromEntries(who.map((w) => [w.nickname, oldColor(w)]));
 /** 답변 항목: 답변 글에서 가장 가까운 li, 없으면 테두리 있는 조상 */
 async function itemOf(page: Page, content: string): Promise<Locator> {
-    const key = `qa-nick-item-${++boxSeq}`;
-    const anchor = text(page, content);
-    await expect(anchor.first()).toBeVisible({ timeout: 10_000 });
-    await anchor.first().evaluate((el, key) => {
-        const li = el.parentElement?.closest('li');
-        if (li) return li.setAttribute('data-qa-box', key);
-        for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
-            const s = getComputedStyle(e);
-            if (parseFloat(s.borderTopWidth) > 0 && parseFloat(s.borderTopLeftRadius) > 0) return e.setAttribute('data-qa-box', key);
-        }
-        throw new Error('답변 항목을 찾지 못함');
-    }, key);
-    return page.locator(`[data-qa-box="${key}"]`);
+    // 오른쪽 aside 카드에도 같은 글이 있을 수 있어 li 안의 글로 한정한다(바깥 li가 답변 항목)
+    const li = page.locator('li').filter({ has: page.getByText(content, { exact: true }) }).filter({ visible: true }).first();
+    await expect(li).toBeVisible({ timeout: 10_000 });
+    return li;
 }
 
 test.describe('8. 헤더·마이페이지', () => {
@@ -1161,6 +1152,6 @@ test.describe('8. 문제 화면', () => {
         await openWorld(page, QUIZ, '멤버 답변과 댓글', { old: true });
         const itemA = await itemOf(page, A_TEXT);
         await expectNicknames(itemA, { [A.nickname]: null, [HOST.nickname]: null, [B.nickname]: null, [ME.nickname]: null }, {}, '옛 응답');
-        await expectNicknames(page.locator('main'), { [HOST.nickname]: null, [ME.nickname]: null }, {}, '옛 응답(본문)');
+        await expectNicknames(page.locator('body'), { [HOST.nickname]: null, [ME.nickname]: null }, {}, '옛 응답(본문)');
     });
 });
