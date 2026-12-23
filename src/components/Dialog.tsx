@@ -111,10 +111,11 @@ export default function Dialog({
                 layerClassName,
             )}
             onMouseDown={(event) => {
-                if (closeOnBackdrop && event.target === event.currentTarget) {
+                if (event.target === event.currentTarget) {
                     // 기본 동작(누른 곳으로 포커스 이동)이 닫힌 뒤 돌려준 포커스를 body로 빼지 않게 막는다.
+                    // 바깥을 눌러도 닫지 않는 모달(#203 복구 확인)은 모달 안 포커스가 body로 빠지지 않게 한다.
                     event.preventDefault();
-                    onCloseRef.current();
+                    if (closeOnBackdrop) onCloseRef.current();
                 }
             }}
         >

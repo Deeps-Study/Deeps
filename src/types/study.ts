@@ -41,4 +41,6 @@ export interface StudyMemberResponse {
     isHost: boolean;
     totalLikesReceived: number;
     activityLogs: ActivityLog[];
+    /** 대표 배지(#203). 없으면 null·필드 없음 */
+    pinnedBadge?: { code: string; name: string } | null;
 }

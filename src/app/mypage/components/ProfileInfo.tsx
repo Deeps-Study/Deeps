@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import cn from 'classnames';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { CheckIcon, PencilLineIcon, XIcon } from '@/components/icons';
@@ -25,10 +25,16 @@ interface ProfileInfoProps {
     nickname: string;
     /** 저장한 닉네임을 화면(프로필 Card·헤더)에 바로 반영한다. */
     onNicknameSaved: (nickname: string) => void;
+    /** 닉네임 아래 칸(연속 학습 타일·복구 배너, #203) */
+    children?: ReactNode;
 }
 
 /** "프로필 정보" Card: 닉네임 보기 ↔ 수정 */
-export function ProfileInfo({ nickname, onNicknameSaved }: ProfileInfoProps) {
+export function ProfileInfo({
+    nickname,
+    onNicknameSaved,
+    children,
+}: ProfileInfoProps) {
     const headingId = useId();
     const [isEditing, setIsEditing] = useState(false);
     const editButtonRef = useRef<HTMLButtonElement>(null);
@@ -85,6 +91,7 @@ export function ProfileInfo({ nickname, onNicknameSaved }: ProfileInfoProps) {
                     </>
                 )}
             </div>
+            {children}
         </section>
     );
 }

@@ -5,6 +5,7 @@ import cn from 'classnames';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { secondaryButtonClass } from '@/components/studyParts';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
+import { useRecoveryVersion } from '@/utils/streakStore';
 
 /*
  * 마이페이지 "코인 내역"(#176, 디자인 안 5절). 새것부터 날짜·이유·증감만 보인다(PM 결정: 대상 없음).
@@ -86,6 +87,9 @@ function reasonText({ reason, amount }: CoinTransaction) {
             return '힌트 열람';
         case 'LATE_SOLVE':
             return '마감 후 풀기';
+        // #203: 연속 학습 복구(10코인)
+        case 'STREAK_RECOVERY':
+            return '연속 학습 복구';
         default:
             return amount >= 0 ? '코인 받음' : '코인 사용';
     }
@@ -135,6 +139,8 @@ export function CoinHistory() {
     const headingId = useId();
     const [state, setState] = useState<LoadState>({ status: 'loading' });
     const [loadKey, setLoadKey] = useState(0);
+    // 연속 학습을 복구하면 새로고침 없이 다시 읽는다(#203)
+    const recoveryVersion = useRecoveryVersion();
     const [loadingMore, setLoadingMore] = useState(false);
     const loadingMoreRef = useRef(false);
     const [moreFailed, setMoreFailed] = useState(false);
@@ -157,7 +163,7 @@ export function CoinHistory() {
         return () => {
             isStale = true;
         };
-    }, [loadKey]);
+    }, [loadKey, recoveryVersion]);
 
     useEffect(() => {
         if (focusIndex === null) return;
