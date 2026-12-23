@@ -32,12 +32,13 @@ import {
 } from '@/utils/cosmeticsStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { triggerToast } from '@/utils/toastStore';
+import { ServiceThemePreview } from './ServiceThemePreview';
 
 /*
  * 마이페이지 "서비스 테마" 타일과 테마 모달(#207, designer 1·4절). 구조는 닉네임 컬러 타일(#206)과 같다.
  * - 보유 읽기는 컬러 타일이 한다(같은 cosmeticsStore). 테마 타일은 그 값만 본다.
- * - 미리보기는 모달 안 견본 하나다: <div data-theme>가 고른 칸의 실제 토큰을 쓴다(globals.css [data-theme] 블록).
- *   견본은 inert + aria-hidden이고, 바로 앞 sr-only 문장이 aria-live로 고른 칸을 알린다. 미리보기는 요청을 보내지 않는다.
+ * - 미리보기는 모달 안 견본 하나다(ServiceThemePreview, 견본 v2): <div data-theme>가 고른 칸의 실제 토큰을 쓴다.
+ *   견본은 aria-hidden이고, 바로 앞 sr-only 문장이 aria-live로 고른 칸을 알린다. 미리보기는 요청을 보내지 않는다.
  * - 요청은 ref로 한 번만 보낸다. radio는 div + roving tabindex(Dialog의 Tab 순환 때문, 컬러 모달과 같음).
  */
 
@@ -73,36 +74,6 @@ function Swatch({
                 PALE.has(theme.code) && 'ring-1 ring-foreground/15 ring-inset',
             )}
         />
-    );
-}
-
-/** 고른 테마의 토큰으로 그린 작은 견본. 눌리지 않는 그림이라 button을 쓰지 않는다. */
-function ThemePreview({ theme }: { theme: ServiceThemeOption }) {
-    return (
-        <div
-            data-theme={theme.slug}
-            inert
-            aria-hidden="true"
-            className="rounded-xl border border-border bg-surface p-3"
-        >
-            <div className="flex gap-4 border-b border-border text-sm font-extrabold">
-                <span className="relative pb-2 text-primary-strong after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary">
-                    문제
-                </span>
-                <span className="pb-2 text-foreground-muted">답변</span>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-                <span className="inline-flex min-h-10 items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-on-primary shadow-[0_5px_14px_var(--color-primary-glow)]">
-                    저장하기
-                </span>
-                <span className="inline-flex items-center rounded-lg border border-primary-border bg-primary-subtle px-2 py-1 text-[11px] font-extrabold text-primary-strong">
-                    획득
-                </span>
-            </div>
-            <p className="mt-3 text-sm font-black text-primary-strong">
-                이렇게 보여요
-            </p>
-        </div>
     );
 }
 
@@ -246,11 +217,14 @@ function ThemeDialog({
                 내 화면의 색을 바꿔요. 다른 멤버에게는 보이지 않아요.
             </p>
             <p className="sr-only" aria-live="polite">
-                {`미리보기: ${chosenTheme.name} 테마의 버튼·탭·배지 모양이에요.`}
+                {`미리보기: ${chosenTheme.name} 테마의 문제·답변 화면 색이에요.`}
             </p>
             <div className="mt-4">
-                <ThemePreview theme={chosenTheme} />
+                <ServiceThemePreview theme={chosenTheme} />
             </div>
+            <p className="mt-2 text-xs text-foreground-muted">
+                탭을 눌러 문제·답변 화면 모양을 볼 수 있어요.
+            </p>
             <div
                 role="radiogroup"
                 aria-label={LABEL}
