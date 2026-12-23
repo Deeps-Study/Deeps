@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import cn from 'classnames';
 import Dialog from '@/components/Dialog';
+import { NicknameText } from '@/components/NicknameText';
 import {
     dangerButtonClass,
     secondaryButtonClass,
@@ -141,7 +142,10 @@ export default function ExitStudyModal({
                                     imageUrl={member.profileImageUrl}
                                 />
                                 <span className="flex-1 text-sm font-bold text-foreground-body">
-                                    {member.nickname}
+                                    <NicknameText
+                                        nickname={member.nickname}
+                                        color={member.nicknameColor}
+                                    />
                                 </span>
                             </label>
                         ))}

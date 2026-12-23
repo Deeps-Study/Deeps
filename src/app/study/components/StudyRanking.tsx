@@ -81,6 +81,7 @@ export default function StudyRanking({
                                 <div className="flex min-w-0 flex-1 items-center">
                                     <ProfileButton
                                         nickname={member.nickname}
+                                        nicknameColor={member.nicknameColor}
                                         imageUrl={member.profileImageUrl}
                                         pinnedBadge={member.pinnedBadge}
                                     />

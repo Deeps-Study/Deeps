@@ -81,6 +81,18 @@
     --color-grass-2: #93e7a2;
     --color-grass-3: #00d169;
 
+    /* 닉네임 글자용 진한 값(#206, designer 3절). 모달 견본은 6-1 밝은 값이라 따로 둔다. 흰·연한 바탕에서 4.5:1 이상 */
+    --color-nick-crimson-pink: #9f1239;
+    --color-nick-tangerine-orange: #c2410c;
+    --color-nick-sunshine-yellow: #854d0e;
+    --color-nick-lime-green: #3f6212;
+    --color-nick-bright-emerald: #047857;
+    --color-nick-clear-sky: #0369a1;
+    --color-nick-soft-indigo: #4338ca;
+    --color-nick-light-violet: #6d28d9;
+    --color-nick-candy-pink: #be185d;
+    --color-nick-mint-cyan: #0f766e;
+
     /* 커스텀 이펙트 */
     --shadow-mint: 0 0 10px 0 #cceedd;
     --shadow-green: 0 0 10px 0 #55ae8399;

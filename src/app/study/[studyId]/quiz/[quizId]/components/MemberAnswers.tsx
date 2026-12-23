@@ -9,6 +9,7 @@ import {
     XIcon,
 } from '@/components/icons';
 import { Avatar, ProfileButton } from '@/components/profileParts';
+import { NicknameText } from '@/components/NicknameText';
 import { ResultBadge, resultOf } from '@/components/studyParts';
 import { TiptapViewer } from '@/components/TiptapViewer';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
@@ -71,6 +72,8 @@ export interface AnswerList {
 /** 멤버 답변 맨 위에 보일 내 답변(풀이자) */
 export interface MyAnswerItem {
     nickname: string;
+    /** 닉네임 컬러 코드(#206) */
+    nicknameColor?: string | null;
     image?: string | null;
     content: string;
     recommendCount?: number;
@@ -316,6 +319,7 @@ export function MembersCard({
                         <div className="flex flex-wrap items-center gap-2">
                             <ProfileButton
                                 nickname={mine.nickname}
+                                nicknameColor={mine.nicknameColor}
                                 imageUrl={mine.image}
                             />
                             {mine.lateSolved && <LateTag />}
@@ -346,6 +350,7 @@ export function MembersCard({
                         <div className="flex flex-wrap items-center gap-2">
                             <ProfileButton
                                 nickname={answer.author.nickname}
+                                nicknameColor={answer.author.nicknameColor}
                                 imageUrl={answer.author.image}
                             />
                             {answer.lateSolved === true && <LateTag />}
@@ -636,6 +641,7 @@ function OxPickers({ members }: { members: OtherAnswerModel[] }) {
                         >
                             <ProfileButton
                                 nickname={answer.author.nickname}
+                                nicknameColor={answer.author.nicknameColor}
                                 imageUrl={answer.author.image}
                                 className="text-foreground-label"
                             />
@@ -764,6 +770,7 @@ function ChoiceSubmissions({
                                             <ProfileButton
                                                 variant="chip"
                                                 nickname={answer.author.nickname}
+                                                nicknameColor={answer.author.nicknameColor}
                                                 imageUrl={answer.author.image}
                                                 className={cn(
                                                     'text-foreground-label',
@@ -839,7 +846,10 @@ function SubmissionItem({
                         imageUrl={answer.author.image}
                     />
                     <span className="min-w-0 truncate text-xs font-bold text-foreground-body">
-                        {answer.author.nickname}
+                        <NicknameText
+                            nickname={answer.author.nickname}
+                            color={answer.author.nicknameColor}
+                        />
                     </span>
                     {answer.lateSolved === true && <LateTag />}
                     <SubmissionBadge

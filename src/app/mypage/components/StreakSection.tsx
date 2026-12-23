@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import cn from 'classnames';
 import {
@@ -17,6 +17,7 @@ import {
 import { applySpentBalance, refreshCoinBalance, useCoinBalance } from '@/utils/coinStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { triggerToast } from '@/utils/toastStore';
+import { useCosmetics } from '@/utils/cosmeticsStore';
 import { applyRecovered, loadStreak, useStreak } from '@/utils/streakStore';
 
 /*
@@ -213,8 +214,14 @@ function RecoveryBanner({ onRecovered }: { onRecovered: (data: unknown) => void 
     );
 }
 
-export function StreakSection() {
+/**
+ * 타일 줄과 복구 배너. grid는 이 컴포넌트가 그리고, 앞 칸(lead: 닉네임 컬러 타일, #206)은 연속 학습이
+ * 사라져도(읽기 404) 남는다. 컬러 타일이 있으면 연속 학습은 2칸이다.
+ */
+export function StreakSection({ lead }: { lead?: ReactNode }) {
     const streak = useStreak();
+    const cosmetics = useCosmetics();
+    const withLead = cosmetics.status !== 'hidden';
     const valueRef = useRef<HTMLDivElement>(null);
     // 복구하면 배너·버튼이 사라져 Dialog가 포커스를 돌려줄 곳이 없다. 타일 값 줄로 옮긴다.
     const focusValueRef = useRef(false);
@@ -231,7 +238,7 @@ export function StreakSection() {
         }
     });
 
-    if (streak.status === 'hidden') return null;
+    if (streak.status === 'hidden' && !withLead) return null;
 
     const handleRecovered = (data: unknown) => {
         focusValueRef.current = true;
@@ -240,8 +247,10 @@ export function StreakSection() {
         triggerToast('연속 학습을 복구했어요.');
     };
 
+    const span = withLead ? 'md:col-span-2' : 'md:col-span-3';
+
     let value: React.ReactNode;
-    if (streak.status === 'loading') {
+    if (streak.status === 'loading' || streak.status === 'hidden') {
         value = null;
     } else if (streak.status === 'error') {
         value = (
@@ -279,15 +288,21 @@ export function StreakSection() {
     return (
         <>
             <div className="mt-6 grid gap-3 md:grid-cols-3">
-                {streak.status === 'loading' ? (
+                {lead}
+                {streak.status === 'hidden' ? null : streak.status === 'loading' ? (
                     <div
                         aria-busy="true"
-                        className={cn(skeletonBlock, 'h-[76px] md:col-span-3')}
+                        className={cn(skeletonBlock, 'h-[76px]', span)}
                     >
                         <span className="sr-only">불러오는 중</span>
                     </div>
                 ) : (
-                    <div className="rounded-2xl border border-border bg-canvas p-4 md:col-span-3">
+                    <div
+                        className={cn(
+                            'rounded-2xl border border-border bg-canvas p-4',
+                            span,
+                        )}
+                    >
                         <p className="text-[11px] font-bold text-foreground-muted">
                             연속 학습
                         </p>

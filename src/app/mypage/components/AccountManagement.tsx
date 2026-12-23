@@ -154,7 +154,7 @@ export function AccountManagement() {
                         id={coinNoteId}
                         className="mt-2 text-sm leading-6 text-foreground-muted"
                     >
-                        남은 코인과 코인 내역은 함께 사라지고 환불되지 않아요.
+                        남은 코인, 코인 내역, 구매한 컬러·테마는 함께 사라지고 환불되지 않아요.
                     </p>
                     {deleteError && (
                         <p role="alert" className="mt-4 text-xs text-error">

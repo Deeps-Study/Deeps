@@ -24,6 +24,7 @@ export default function HomeLayoutClient({
         ? {
               nickname: currentUser.nickname ?? '닉네임 없음',
               profileImageUrl: currentUser.image ?? undefined,
+              nicknameColor: currentUser.nicknameColor,
           }
         : undefined;
 

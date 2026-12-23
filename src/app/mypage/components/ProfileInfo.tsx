@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import cn from 'classnames';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { CheckIcon, PencilLineIcon, XIcon } from '@/components/icons';
+import { NicknameText } from '@/components/NicknameText';
 import { iconButtonClass } from '@/components/studyParts';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useNicknameCheckButton } from '@/hooks/useNicknameCheckButton';
@@ -23,6 +24,8 @@ const actionClass = cn(
 
 interface ProfileInfoProps {
     nickname: string;
+    /** 닉네임 컬러 코드(#206) */
+    nicknameColor?: string | null;
     /** 저장한 닉네임을 화면(프로필 Card·헤더)에 바로 반영한다. */
     onNicknameSaved: (nickname: string) => void;
     /** 닉네임 아래 칸(연속 학습 타일·복구 배너, #203) */
@@ -32,6 +35,7 @@ interface ProfileInfoProps {
 /** "프로필 정보" Card: 닉네임 보기 ↔ 수정 */
 export function ProfileInfo({
     nickname,
+    nicknameColor,
     onNicknameSaved,
     children,
 }: ProfileInfoProps) {
@@ -76,7 +80,10 @@ export function ProfileInfo({
                         <p className={labelClass}>닉네임</p>
                         <div className={rowClass}>
                             <p className="min-w-0 text-xl font-black break-all text-foreground-body">
-                                {nickname}
+                                <NicknameText
+                                    nickname={nickname}
+                                    color={nicknameColor}
+                                />
                             </p>
                             <button
                                 ref={editButtonRef}
