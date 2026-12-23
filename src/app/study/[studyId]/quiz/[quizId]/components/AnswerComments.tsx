@@ -62,6 +62,10 @@ export function parseComment(raw: unknown): AnswerCommentModel | null {
                 : {
                       nickname: typeof a.nickname === 'string' ? a.nickname : '',
                       image: typeof a.image === 'string' ? a.image : '',
+                      nicknameColor:
+                          typeof a.nicknameColor === 'string'
+                              ? a.nicknameColor
+                              : null,
                   },
         byDeepsCreator: !deleted && r.byDeepsCreator === true,
         isMine: !deleted && r.isMine === true,
@@ -207,6 +211,7 @@ function CommentBox({
                 >
                     <ProfileButton
                         nickname={nickname}
+                        nicknameColor={comment.author?.nicknameColor}
                         imageUrl={comment.author?.image || null}
                         className={nameColor}
                     />

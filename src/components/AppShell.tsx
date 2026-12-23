@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { UserProfileModel } from '@/types/user';
 import { formatCoins, loadQuests, useCoinBalance } from '@/utils/coinStore';
+import { NicknameText } from './NicknameText';
 import { Avatar } from './profileParts';
 import { CoinBadge, QuestSidebarNote } from './coinParts';
 import { SearchIcon } from './icons';
@@ -258,7 +259,11 @@ function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
 // 헤더 프로필(#158 8단계 L1~L3): 40px 상자, 28px 첫 글자 Avatar(PM 화면 확인 뒤 원본 48·36에서 줄임), 굵은 닉네임.
 // 640px 미만은 아바타만 보이고(좌우 padding 6px로 가운데), 링크 이름(aria-label)에는 닉네임을 둔다.
 // #176: 닉네임 뒤에 보유 코인 배지(잔액을 모르면 없음). 좁으면 닉네임이 먼저 줄어든다(배지는 shrink-0).
-function ProfileLink({ profileImageUrl, nickname }: UserProfileModel) {
+function ProfileLink({
+    profileImageUrl,
+    nickname,
+    nicknameColor,
+}: UserProfileModel) {
     const balance = useCoinBalance();
     return (
         <Link
@@ -272,7 +277,7 @@ function ProfileLink({ profileImageUrl, nickname }: UserProfileModel) {
         >
             <Avatar nickname={nickname} imageUrl={profileImageUrl} />
             <span className="hidden max-w-40 truncate text-sm font-bold sm:inline">
-                {nickname}
+                <NicknameText nickname={nickname} color={nicknameColor} />
             </span>
             {balance !== null && <CoinBadge balance={balance} />}
         </Link>
@@ -406,6 +411,7 @@ export default function AppShell({
                         <ProfileLink
                             profileImageUrl={userProfile.profileImageUrl}
                             nickname={userProfile.nickname}
+                            nicknameColor={userProfile.nicknameColor}
                         />
                     )}
                 </div>

@@ -7,6 +7,7 @@ import cn from 'classnames';
 import Dialog from './Dialog';
 import { XIcon } from './icons';
 import { BadgeIcon } from './BadgeIcon';
+import { NicknameText } from './NicknameText';
 import { iconButtonClass } from './studyParts';
 
 /** 대표 배지(#203): 프로필 모달에 이름만 보인다 */
@@ -106,11 +107,13 @@ const focusRing =
 /** 프로필 모달: 이미지와 닉네임만 보인다. 화면이 이미 받은 값을 쓰고 요청을 보내지 않는다. */
 function ProfileDialog({
     nickname,
+    nicknameColor,
     imageUrl,
     pinnedBadge,
     onClose,
 }: {
     nickname: string;
+    nicknameColor?: string | null;
     imageUrl?: string | null;
     pinnedBadge?: PinnedBadge | null;
     onClose: () => void;
@@ -128,7 +131,7 @@ function ProfileDialog({
                     id={titleId}
                     className="mt-4 max-w-full text-xl font-black break-all text-foreground-body"
                 >
-                    {nickname}
+                    <NicknameText nickname={nickname} color={nicknameColor} />
                 </h2>
                 {pinnedBadge && typeof pinnedBadge.name === 'string' && pinnedBadge.name && (
                     <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-primary-subtle px-3 py-1 text-xs font-bold text-primary-strong">
@@ -176,12 +179,15 @@ const profileButtonClass = {
  */
 export function ProfileButton({
     nickname,
+    nicknameColor,
     imageUrl,
     pinnedBadge,
     variant = 'row',
     className = 'text-foreground-body',
 }: {
     nickname: string;
+    /** 닉네임 컬러 코드(#206). 버튼의 닉네임과 프로필 모달 제목에 입힌다 */
+    nicknameColor?: string | null;
     imageUrl?: string | null;
     /** 프로필 모달에 보일 대표 배지(없으면 지금 모양 그대로) */
     pinnedBadge?: PinnedBadge | null;
@@ -220,11 +226,14 @@ export function ProfileButton({
                     <>
                         <Avatar nickname={nickname} imageUrl={imageUrl} />
                         <span className="min-w-0 truncate underline-offset-2 group-hover/profile:underline">
-                            {nickname}
+                            <NicknameText
+                                nickname={nickname}
+                                color={nicknameColor}
+                            />
                         </span>
                     </>
                 ) : (
-                    nickname
+                    <NicknameText nickname={nickname} color={nicknameColor} />
                 )}
             </button>
             {/* 문제 화면 aside(sticky) 안에서도 헤더 아래로 깔리지 않게 body에 그린다 */}
@@ -232,6 +241,7 @@ export function ProfileButton({
                 createPortal(
                     <ProfileDialog
                         nickname={nickname}
+                        nicknameColor={nicknameColor}
                         imageUrl={imageUrl}
                         pinnedBadge={pinnedBadge}
                         onClose={() => setOpen(false)}

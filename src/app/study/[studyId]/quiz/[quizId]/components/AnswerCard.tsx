@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import cn from 'classnames';
 import MarkdownEditor from '@/components/Editor/MarkdownEditor';
+import { NicknameText } from '@/components/NicknameText';
 import { TiptapViewer } from '@/components/TiptapViewer';
 import { CheckIcon, Clock3Icon } from '@/components/icons';
 import {
@@ -90,6 +91,7 @@ export function AnswerCard({
     onSubmitted,
     lateSolving = false,
     nickname,
+    nicknameColor,
     autoFocusHeading = false,
 }: {
     studyId: string;
@@ -106,6 +108,8 @@ export function AnswerCard({
     lateSolving?: boolean;
     /** 내 닉네임("마감 후 풀이" 꼬리표 줄) */
     nickname?: string;
+    /** 내 닉네임 컬러 코드(#206) */
+    nicknameColor?: string | null;
     /** 처음 그릴 때 제목으로 포커스(마감 후 풀기를 고른 직후) */
     autoFocusHeading?: boolean;
 }) {
@@ -602,7 +606,14 @@ export function AnswerCard({
                 </div>
                 {my.status === 'ready' && my.lateSolved && (
                     <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-foreground-body">
-                        {nickname && <span>{nickname}</span>}
+                        {nickname && (
+                            <span>
+                                <NicknameText
+                                    nickname={nickname}
+                                    color={nicknameColor}
+                                />
+                            </span>
+                        )}
                         <LateTag />
                     </p>
                 )}

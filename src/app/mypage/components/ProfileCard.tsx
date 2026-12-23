@@ -7,6 +7,7 @@ import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { secondaryOffClass } from '@/app/study/[studyId]/quiz/[quizId]/components/hintParts';
 import { failureMessage } from '@/app/study/[studyId]/quiz/[quizId]/components/quizParts';
 import { CoinBadge } from '@/components/coinParts';
+import { NicknameText } from '@/components/NicknameText';
 import Dialog from '@/components/Dialog';
 import { ImagePlusIcon, LoaderCircleIcon } from '@/components/icons';
 import { Avatar } from '@/components/profileParts';
@@ -35,6 +36,8 @@ const resetButtonClass =
 
 interface ProfileCardProps {
     nickname: string;
+    /** 닉네임 컬러 코드(#206) */
+    nicknameColor?: string | null;
     imageUrl: string | null;
     /** 이미지를 바꿀 수 있는지(#190). 옛 백엔드면 false이고 이미지 버튼이 없다. */
     imageEditable: boolean;
@@ -48,6 +51,7 @@ interface ProfileCardProps {
 
 export function ProfileCard({
     nickname,
+    nicknameColor,
     imageUrl,
     imageEditable,
     onImageChanged,
@@ -165,7 +169,7 @@ export function ProfileCard({
                 </p>
             )}
             <h2 className="mt-4 text-lg font-black break-all text-foreground-body">
-                {nickname}
+                <NicknameText nickname={nickname} color={nicknameColor} />
             </h2>
             {email && (
                 // PM 2026-12-16: 이 카드의 이메일만 foreground-muted(대비 4.5 이상)

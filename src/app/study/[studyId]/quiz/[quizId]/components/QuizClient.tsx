@@ -486,6 +486,7 @@ function QuizDetail({
         !isCreator && my.status === 'ready'
             ? {
                   nickname: profile?.nickname ?? '',
+                  nicknameColor: profile?.nicknameColor,
                   image: profile?.profileImageUrl,
                   content: my.content,
                   recommendCount: my.recommendCount,
@@ -764,6 +765,7 @@ function QuizDetail({
                             <ProfileButton
                                 variant="name"
                                 nickname={deeps.creator.nickname}
+                                nicknameColor={deeps.creator.nicknameColor}
                                 imageUrl={deeps.creator.profileImageUrl}
                                 className="text-foreground-secondary"
                             />
@@ -832,6 +834,7 @@ function QuizDetail({
                                     onSubmitted={submitted}
                                     lateSolving={lateSolving}
                                     nickname={profile?.nickname}
+                                    nicknameColor={profile?.nicknameColor}
                                     autoFocusHeading={focusAfterChoice === 'write'}
                                 />
                             )}

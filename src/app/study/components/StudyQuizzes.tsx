@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import Link from 'next/link';
 import cn from 'classnames';
+import { NicknameText } from '@/components/NicknameText';
 import type { DeepsItemResponse } from '@/types/deeps';
 import type { StudyResponse } from '@/types/study';
 import {
@@ -77,7 +78,15 @@ function RowIcon({ state }: { state: RowState }) {
 function QuizMeta({ quiz }: { quiz: DeepsItemResponse }) {
     return (
         <p className="mt-1 truncate text-xs text-foreground-muted">
-            출제자 {quiz.creator?.nickname ?? '탈퇴한 사용자'}
+            출제자{' '}
+            {quiz.creator?.nickname ? (
+                <NicknameText
+                    nickname={quiz.creator.nickname}
+                    color={quiz.creator.nicknameColor}
+                />
+            ) : (
+                '탈퇴한 사용자'
+            )}
         </p>
     );
 }
