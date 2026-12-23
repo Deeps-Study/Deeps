@@ -170,6 +170,15 @@ export interface FakeState {
     exploreDelays: Record<string, number>;
     /** #192 다음 쪽이 앞쪽과 겹치는 개수 */
     exploreOverlap: number;
+    /**
+     * #203(3-11): 켜면 연속 학습(GET /users/me/streak)·복구(POST …/recovery, 10코인)·배지(GET /users/me/badges)·대표 배지(PUT …/pinned)를 흉내 낸다.
+     * 끄면(기본) 그 API가 없는 옛 백엔드처럼 404. 모양은 support/streak-shape.mjs.
+     */
+    streakApi: boolean;
+    /** #203 연속 학습 상태. recoveredDays는 복구 성공 뒤 일수(없으면 days + 1) */
+    streak: { state: 'ACTIVE' | 'RECOVERABLE' | 'NONE'; days: number; recoverableUntil?: string; recoveredDays?: number };
+    /** #203 획득한 배지(코드 -> 획득 시각 ISO)와 대표 배지 */
+    badges: { earned: Record<string, string>; pinned: string | null };
 }
 
 /** #192 탐색 목록 행. createdAt은 정렬에만 쓰고 응답에는 없다. 그 밖의 필드는 응답에 그대로 나간다 */

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import type { StudyResponse, StudyMemberResponse } from '@/types/study';
 import type { DeepsItemResponse } from '@/types/deeps';
 import { MonthlyQuestCard } from '@/components/coinParts';
+import { StreakAsideCard } from '@/components/streakParts';
 import { LockIcon } from '@/components/icons';
 import { tabLinkClass } from '@/components/studyParts';
 import { useNow } from '@/hooks/useNow';
@@ -343,6 +344,7 @@ export default function StudyClient({
                 </div>
                 <aside className="space-y-4">
                     <MonthlyQuestCard />
+                    <StreakAsideCard />
                     <StudyRanking members={members} />
                 </aside>
             </div>

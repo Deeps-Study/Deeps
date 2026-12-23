@@ -10,6 +10,7 @@ import type { ActivityDay, CurrentUserModel } from '@/types/user';
 import { setCoinBalance, useCoinBalance } from '@/utils/coinStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
 import { AccountManagement } from './components/AccountManagement';
+import { BadgesCard } from './components/BadgesCard';
 import { CoinHistory } from './components/CoinHistory';
 import {
     LearningGrass,
@@ -18,6 +19,7 @@ import {
 } from './components/LearningGrass';
 import { ProfileCard } from './components/ProfileCard';
 import { ProfileInfo } from './components/ProfileInfo';
+import { StreakSection } from './components/StreakSection';
 
 /*
  * 마이페이지(#158 7단계): 왼쪽 프로필·월간 퀘스트·학습 잔디, 오른쪽 프로필 정보·코인 내역·계정 관리.
@@ -203,7 +205,10 @@ export function MyPageClient({
                                 <ProfileInfo
                                     nickname={nickname}
                                     onNicknameSaved={handleNicknameSaved}
-                                />
+                                >
+                                    <StreakSection />
+                                </ProfileInfo>
+                                <BadgesCard />
                                 <CoinHistory />
                                 <AccountManagement />
                             </div>

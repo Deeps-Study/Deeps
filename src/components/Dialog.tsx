@@ -5,7 +5,7 @@ import cn from 'classnames';
 
 /*
  * 개편 2차 모달 틀.
- * - role="dialog" aria-modal, 제목은 aria-labelledby로 연결한다.
+ * - role={role} aria-modal, 제목은 aria-labelledby로 연결한다.
  * - 열리면 첫 입력칸(없으면 첫 버튼)으로 포커스, Tab은 모달 안에서 돈다, Esc로 닫는다.
  * - 닫히면 연 요소로 포커스를 돌려준다.
  * - 바깥(배경막) 클릭으로 닫을지는 closeOnBackdrop으로 정한다(만들기 모달은 닫지 않는다).
@@ -23,6 +23,10 @@ interface DialogProps {
     closeOnBackdrop?: boolean;
     /** 처음 포커스: 'auto'(첫 입력칸, 없으면 첫 버튼) / 'panel'(패널) */
     initialFocus?: 'auto' | 'panel';
+    /** 안내창처럼 확인만 받는 모달은 'alertdialog' */
+    role?: 'dialog' | 'alertdialog';
+    /** 바깥 층 클래스(기본 z-50). 다른 모달 위에 뜨는 안내창이 쓴다. */
+    layerClassName?: string;
     className?: string;
     children: ReactNode;
 }
@@ -33,6 +37,8 @@ export default function Dialog({
     onClose,
     closeOnBackdrop = true,
     initialFocus = 'auto',
+    role = 'dialog',
+    layerClassName = 'z-50',
     className,
     children,
 }: DialogProps) {
@@ -100,18 +106,22 @@ export default function Dialog({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-inverse/35 p-4 backdrop-blur-[2px]"
+            className={cn(
+                'fixed inset-0 flex items-center justify-center bg-inverse/35 p-4 backdrop-blur-[2px]',
+                layerClassName,
+            )}
             onMouseDown={(event) => {
-                if (closeOnBackdrop && event.target === event.currentTarget) {
+                if (event.target === event.currentTarget) {
                     // 기본 동작(누른 곳으로 포커스 이동)이 닫힌 뒤 돌려준 포커스를 body로 빼지 않게 막는다.
+                    // 바깥을 눌러도 닫지 않는 모달(#203 복구 확인)은 모달 안 포커스가 body로 빠지지 않게 한다.
                     event.preventDefault();
-                    onCloseRef.current();
+                    if (closeOnBackdrop) onCloseRef.current();
                 }
             }}
         >
             <div
                 ref={panelRef}
-                role="dialog"
+                role={role}
                 aria-modal="true"
                 aria-labelledby={labelledBy}
                 aria-describedby={describedBy}
