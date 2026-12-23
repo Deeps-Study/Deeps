@@ -53,6 +53,7 @@ import {
 } from './my-learning-shape.mjs';
 import { IMAGE_PATH, checkImageBody, multipartSummary, uploadedUrl } from './profile-image-shape.mjs';
 import { EXPLORE_PATH, checkExploreVisible, explorePage, parseQuery as parseExploreQuery } from './explore-shape.mjs';
+import { COSMETIC_PATHS, apply as applyCosmetic, cosmeticsBody, emptyCosmetics, purchase as purchaseCosmetic } from './cosmetics-shape.mjs';
 import { STREAK_PATHS, badgesBody, pin, recover, REASON as STREAK_REASON, streakBody } from './streak-shape.mjs';
 import { randomUUID } from 'node:crypto';
 
@@ -206,6 +207,12 @@ const initialState = () => ({
     streak: { state: 'NONE', days: 0 },
     // { earned: { [BadgeCode]: awardedAt ISO }, pinned: BadgeCode | null }
     badges: { earned: {}, pinned: null },
+    // 이슈 #206(3-12a) 닉네임 컬러(백엔드 3-12). 모양은 support/cosmetics-shape.mjs 한 곳에 있다.
+    // 켜면: GET /users/me/cosmetics, PUT …/nickname-color, PUT …/theme, POST …/purchase(잔액 1·5코인, 원장 NICKNAME_COLOR_PURCHASE·THEME_PURCHASE)를 흉내 낸다.
+    // 끄면(기본) 그 API가 없는 옛 백엔드처럼 Nest 기본 404. 적용·구매는 state.user.nicknameColor·serviceTheme도 바꾼다.
+    cosmeticsApi: false,
+    // { color: { selected: 코드|null, owned: [코드] }, theme: { selected: 코드, owned: [코드] } }
+    cosmetics: emptyCosmetics(),
 });
 let state = initialState();
 
@@ -739,6 +746,50 @@ const STREAK_ROUTES = [
     ['PUT', STREAK_PATHS.pinned],
 ];
 
+// ─── #206 닉네임 컬러·서비스 테마(cosmetics-shape.mjs) ───────────────
+function cosmeticsRoute(call, res) {
+    const notFound = () => send(res, 404, { statusCode: 404, message: `Cannot ${call.method} ${call.path}`, error: 'Not Found' });
+    if (!state.cosmeticsApi) return notFound();
+    const syncUser = () => {
+        state.user = { ...(state.user ?? {}), nicknameColor: state.cosmetics.color.selected, serviceTheme: state.cosmetics.theme.selected };
+    };
+    if (call.method === 'GET' && call.path === COSMETIC_PATHS.list) return send(res, 200, cosmeticsBody(state.cosmetics));
+    if (call.method === 'PUT' && (call.path === COSMETIC_PATHS.color || call.path === COSMETIC_PATHS.theme)) {
+        const out = applyCosmetic(state.cosmetics, call.path === COSMETIC_PATHS.color ? 'NICKNAME_COLOR' : 'THEME', call.body);
+        if (out.next) {
+            state.cosmetics = out.next;
+            syncUser();
+        }
+        return send(res, out.status, out.body);
+    }
+    if (call.method === 'POST' && call.path === COSMETIC_PATHS.purchase) {
+        const out = purchaseCosmetic(state.cosmetics, state.user?.coinBalance, call.body);
+        if (out.next) {
+            state.cosmetics = out.next;
+            state.user = { ...(state.user ?? {}), coinBalance: out.balance };
+            syncUser();
+            if (state.coins && out.charged) {
+                const tx = state.coinTransactions;
+                state.coinTransactions = [
+                    ...tx,
+                    { id: `tx-${tx.length + 1}`, amount: -out.price, balanceAfter: out.balance, reason: out.reason, createdAt: new Date().toISOString(), seq: tx.length + 1 },
+                ];
+            }
+        }
+        return send(res, out.status, out.body);
+    }
+    return notFound();
+}
+const COSMETIC_ROUTES = [
+    ['GET', COSMETIC_PATHS.list],
+    ['PUT', COSMETIC_PATHS.color],
+    ['PUT', COSMETIC_PATHS.theme],
+    ['POST', COSMETIC_PATHS.purchase],
+];
+
+/** #206: 테스트가 author에 넣은 nicknameColor(코드|null)를 그대로 내보낸다. 없으면 필드 없음(옛 백엔드) */
+const nickColorField = (author) => (author && 'nicknameColor' in author ? { nicknameColor: author.nicknameColor } : {});
+
 /** #176: 코인 흉내가 켜져 있으면 보상을 주고 { coinReward }를, 아니면 {}를 돌려준다 */
 function coinRewardFor(kind) {
     if (!state.coins) return {};
@@ -817,7 +868,7 @@ async function answersRoute(call, res) {
                 .sort(byCreatedAt)
                 .map((a) => ({
                     answerId: a.answerId,
-                    author: { nickname: a.author?.nickname ?? '닉네임 없음', image: a.author?.image ?? '' },
+                    author: { nickname: a.author?.nickname ?? '닉네임 없음', image: a.author?.image ?? '', ...nickColorField(a.author) },
                     content: a.content,
                     recommendCount: (a.likedBy ?? []).length,
                     recommended: (a.likedBy ?? []).includes(userId),
@@ -1020,6 +1071,7 @@ async function business(call, res) {
     if (call.method === 'GET' && (call.path === LEARNING_PATH || LEARNING_DEEPS_RE.test(call.path))) return learningRoute(call, res);
     if (call.method === 'GET' && call.path === EXPLORE_PATH) return exploreRoute(call, res);
     if (STREAK_ROUTES.some(([m, p]) => m === call.method && p === call.path)) return streakRoute(call, res);
+    if (COSMETIC_ROUTES.some(([m, p]) => m === call.method && p === call.path)) return cosmeticsRoute(call, res);
     const exploreError = exploreBodyError(call);
     if (exploreError) return sendError(res, exploreError);
     if (state.answerComments && !(mutation in state.mutations) && (await commentsRoute(call, res))) return;
