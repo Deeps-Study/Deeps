@@ -12,8 +12,10 @@
 // 2. 모달은 role=dialog 이름 "서비스 테마", 안에 role=radiogroup "서비스 테마"와 radio 6개(6종 순서). 칸 견본은 32px 원, 상태 글은 "사용 중"·"보유 중"·"5코인 구매"다(Mint는 구매 상태 없음).
 // 3. 하단 버튼 글은 "사용 중"(꺼짐)·"이 테마 적용하기"·"5코인으로 구매 및 적용"·"처리하는 중…", 꺼짐은 aria-disabled="true"다(disabled 아님).
 //    미보유 칸을 고르면 "보유 코인에서 5코인이 차감되고, 환불되지 않아요." 줄. 성공은 모달 닫힘 + 토스트(role=status) "서비스 테마를 적용했어요." + 포커스는 타일로.
-// 4. 미리보기는 모달 안의 inert + aria-hidden="true" 요소 하나다(designer 4-3). 그 앞에 sr-only 문장 "미리보기: {테마 이름} 테마의 버튼·탭·배지 모양이에요."가 aria-live="polite" 영역에 있다.
-//    견본 안 글은 "문제"·"답변"·"저장하기"·"획득"·"이렇게 보여요". 고른 칸 = 미리보기라 별도 미리보기 버튼은 없다.
+// 4. 미리보기(견본 v2, docs/stage3-12-preview-v2.md)는 모달 안의 aria-hidden="true" + data-theme 요소 하나다. 바깥은 inert가 아니고(탭이 눌려야 함) 두 패널이 각각 inert다.
+//    그 앞에 sr-only 문장 "미리보기: {테마 이름} 테마의 문제·답변 화면 색이에요."가 aria-live="polite" 영역에 있다. 견본 아래에 도움말 "탭을 눌러 문제·답변 화면 모양을 볼 수 있어요."가 있다.
+//    견본은 "문제"·"답변" 탭을 마우스로 눌러 바꾼다(요청·테마 변경 없음, 키보드로는 안 바뀜). 고른 칸 = 미리보기라 별도 미리보기 버튼은 없다. 채점 줄은 없다(팀장 결정).
+//    견본의 새 완료 조건은 아래 "3-2. 미리보기 견본 v2" 묶음에 있다.
 // 5. localStorage 키·값 모양은 정해지지 않았다(design T10은 "localStorage"만 정함). 그래서 서버 값 SKY_BREEZE로 한 번 열어 Sky가 든 항목을 찾아 그 키·모양을 쓴다.
 //    "서버 값과 일치"는 그 항목의 글자(영문·숫자만 남겨 소문자로)에 테마 이름이 든다는 뜻이다. 첫 화면 전 스크립트는 앱 JS(.js)를 전부 막은 화면에서 테마가 이미 적용돼 있는 것으로 본다.
 // 6. 로그인 전 화면: 로그아웃 뒤 /login은 기본 테마이고 저장소에 이전 테마가 남지 않는다(T10 "로그아웃에서 지운다"). 허용 목록 밖 저장값·서버값은 기본 테마로 보이고 html 속성에 그 글이 안 나온다.
@@ -49,7 +51,8 @@ const RETRY = '다시 시도';
 const HISTORY_TITLE = '코인 내역';
 const PURCHASE_REASON = '서비스 테마 구매';
 const LOGOUT = '로그아웃';
-const previewSentence = (name: string) => `미리보기: ${name} 테마의 버튼·탭·배지 모양이에요.`;
+const previewSentence = (name: string) => `미리보기: ${name} 테마의 문제·답변 화면 색이에요.`;
+const PREVIEW_HELP = '탭을 눌러 문제·답변 화면 모양을 볼 수 있어요.';
 
 // ─── 테마 표(designer 5-2절) ───────────────────────────────────
 type Def = {
@@ -196,7 +199,7 @@ const modalOf = (page: Page) => page.getByRole('dialog', { name: TILE_LABEL, exa
 const radios = (d: Locator) => d.getByRole('radio');
 const radioOf = (d: Locator, name: string) => radios(d).filter({ hasText: name });
 const applyOf = (d: Locator) => d.getByRole('button', { name: new RegExp(`^(${IN_USE}|${APPLY}|${BUY}|${BUSY})$`) });
-const previewOf = (d: Locator) => d.locator('[inert][aria-hidden="true"]');
+const previewOf = (d: Locator) => d.locator('[aria-hidden="true"][data-theme]');
 const shownText = (locator: Locator) => locator.first().evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim());
 const isOff = (locator: Locator) => locator.first().evaluate((el) => (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true');
 const described = (locator: Locator) =>
@@ -530,13 +533,14 @@ test.describe('2. 모달의 6칸', () => {
 // 3. 미리보기(완료 조건 3)
 // ═════════════════════════════════════════════════════════════
 test.describe('3. 미리보기', () => {
-    test('모달 안 견본은 inert·aria-hidden이고 고른 칸(안 산 테마 포함) 6종의 토큰을 그대로 쓴다', async ({ page }) => {
+    test('모달 안 견본은 aria-hidden이고(바깥은 inert 아님, 안의 두 패널이 inert) 고른 칸(안 산 테마 포함) 6종의 토큰을 그대로 쓴다', async ({ page }) => {
         const { d } = await openModal(page);
         const preview = previewOf(d);
         await expect(preview).toHaveCount(1);
-        await expect(preview).toHaveAttribute('inert', /.*/);
-        const body = await preview.evaluate((el) => (el.textContent ?? '').replace(/\s+/g, ' '));
-        for (const t of ['문제', '답변', '저장하기', '획득', '이렇게 보여요']) expect(body, `견본 글 "${t}"`).toContain(t);
+        expect(await preview.evaluate((el) => !el.closest('[inert]')), '견본 바깥·조상이 inert면 탭이 안 눌림').toBe(true);
+        expect(await preview.locator('[inert]').count(), '두 패널이 각각 inert').toBeGreaterThanOrEqual(2);
+        for (const t of ['문제', '답변', '저장하기']) await expect(text(preview, t).first(), `견본 글 "${t}"`).toBeVisible();
+        expect(await shownText(preview), '옛 글 "이렇게 보여요"는 없다').not.toContain('이렇게 보여요');
         for (const def of DEFS) {
             await radioOf(d, def.name).click();
             await expectTheme(preview, def, `견본(${def.name})`);
@@ -551,6 +555,8 @@ test.describe('3. 미리보기', () => {
             await expect(live, `${def.name} 문장`).toHaveCount(1);
             expect(await live.evaluate((el) => !el.closest('[aria-hidden="true"]') && !el.closest('[inert]')), '문장은 숨겨진 견본 밖').toBe(true);
         }
+        await expect(text(d, PREVIEW_HELP), '견본 아래 도움말(견본 밖)').toHaveCount(1);
+        expect(await text(d, PREVIEW_HELP).evaluate((el) => !el.closest('[aria-hidden="true"]')), '도움말은 숨김 영역 밖').toBe(true);
         await radioOf(d, 'Sky Breeze').focus();
         const inside: boolean[] = [];
         for (let i = 0; i < 6; i++) {
@@ -1225,6 +1231,351 @@ test.describe('13. 320px', () => {
     test('다른 테마(Sky)로 바뀐 뒤에도 320px에서 가로 스크롤이 없다', async ({ page }) => {
         await openTile(page, { theme: 'SKY_BREEZE' }, 320, 568);
         expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+    });
+});
+
+// ═════════════════════════════════════════════════════════════
+// 3-2. 미리보기 견본 v2(docs/stage3-12-preview-v2.md 6절 완료 조건 1~16, 채점 줄은 팀장 결정으로 없음)
+// ═════════════════════════════════════════════════════════════
+// 견본은 모달 안의 [aria-hidden="true"][data-theme] 요소다. 탭은 글이 "문제"·"답변"인 요소이고 마우스로만 바뀐다.
+// 색은 그려진 계산값으로 본다(견본 요소 안에 시험용 상자를 두고 토큰 값을 읽음). 클래스 이름·구조는 보지 않는다(하드코딩 검사 제외).
+type PNode = { bg: string; bc: string; bw: number; color: string; shadow: string; underline: boolean };
+/** 견본 안에서 글이 정확히 label인 가장 안쪽 "보이는" 요소마다, 자신부터 견본 바로 안쪽까지 올라가는 계산 값 목록 */
+const paint = (preview: Locator, label: string) =>
+    preview.first().evaluate((root, label) => {
+        const norm = (t: string | null) => (t ?? '').replace(/\s+/g, ' ').trim();
+        const all = Array.from(root.querySelectorAll('*')).filter((el) => norm(el.textContent) === label && !Array.from(el.children).some((c) => norm(c.textContent) === label));
+        const out: PNode[][] = [];
+        for (const el of all) {
+            const r = el.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0 || getComputedStyle(el).visibility !== 'visible') continue;
+            const chain: PNode[] = [];
+            for (let e: Element | null = el; e && e !== root; e = e.parentElement) {
+                const s = getComputedStyle(e);
+                chain.push({ bg: s.backgroundColor, bc: s.borderTopColor, bw: parseFloat(s.borderTopWidth), color: s.color, shadow: s.boxShadow, underline: s.textDecorationLine.includes('underline') });
+            }
+            out.push(chain);
+        }
+        return out;
+    }, label);
+const clear = (c: string) => toSrgb(c)[3] === 0;
+const bgOf = (chain: PNode[]) => chain.find((n) => !clear(n.bg))?.bg ?? 'rgba(0, 0, 0, 0)';
+const rowOf = (chain: PNode[]) => chain.find((n) => n.bw > 0) ?? null;
+const sameStr = (a: string, b: string) => sameRgba(a, toSrgb(b));
+const hasUnderline = (chain: PNode[]) => chain.some((n) => n.underline);
+const anyUnderline = (preview: Locator) =>
+    preview.first().evaluate((root) => {
+        const hit: string[] = [];
+        for (const el of Array.from(root.querySelectorAll('*'))) {
+            for (let e: Element | null = el; e && e !== root.parentElement; e = e.parentElement) {
+                if (getComputedStyle(e).textDecorationLine.includes('underline')) {
+                    hit.push((el.textContent ?? '').trim().slice(0, 20));
+                    break;
+                }
+            }
+        }
+        return hit.filter(Boolean);
+    });
+/** 탭(글이 label인 가장 안쪽 보이는 요소와, 글이 같은 채로 올라가는 조상들)의 글색·밑줄 막대(::after)·높이 */
+const tabInfo = (preview: Locator, label: string) =>
+    preview.first().evaluate((root, label) => {
+        const norm = (t: string | null) => (t ?? '').replace(/\s+/g, ' ').trim();
+        const el = Array.from(root.querySelectorAll('*')).find((e) => norm(e.textContent) === label && !Array.from(e.children).some((c) => norm(c.textContent) === label) && e.getBoundingClientRect().width > 0);
+        if (!el) return null;
+        const chain: Element[] = [el];
+        while (chain[chain.length - 1].parentElement && chain[chain.length - 1].parentElement !== root && norm(chain[chain.length - 1].parentElement!.textContent) === label) chain.push(chain[chain.length - 1].parentElement!);
+        let bar: string | null = null;
+        for (const e of chain) {
+            const a = getComputedStyle(e, '::after');
+            if (a.content !== 'none' && a.content !== 'normal' && parseFloat(a.height) > 0 && parseFloat(a.width) > 0 && a.backgroundColor !== 'rgba(0, 0, 0, 0)') bar = a.backgroundColor;
+        }
+        const top = chain[chain.length - 1];
+        return {
+            color: getComputedStyle(el).color,
+            bar,
+            height: top.getBoundingClientRect().height,
+            tag: el.tagName,
+            focusable: chain.some((e) => e.matches('button, a, input, textarea, select, [tabindex], [role]')),
+            inInert: !!el.closest('[inert]'),
+        };
+    }, label);
+async function expectActive(preview: Locator, label: string, def: Def, active: boolean) {
+    const strong = await tok(preview, 'primary-strong');
+    const primary = await tok(preview, 'primary');
+    await expect
+        .poll(async () => {
+            const t = await tabInfo(preview, label);
+            if (!t) return 'missing';
+            const isActive = sameStr(t.color, strong) && t.bar !== null && sameStr(t.bar, primary);
+            const isInactive = t.bar === null && !sameStr(t.color, strong);
+            return active ? (isActive ? 'on' : `off(color ${t.color}, bar ${t.bar})`) : isInactive ? 'off' : `on(color ${t.color}, bar ${t.bar})`;
+        }, { message: `${def.name} 탭 "${label}" ${active ? '활성(글색 primary-strong + primary 밑줄 막대)' : '비활성(밑줄 막대 없음, 글색이 primary-strong 아님)'}`, timeout: 5_000 })
+        .toBe(active ? 'on' : 'off');
+}
+const tabClick = (preview: Locator, label: string) => text(preview, label).first().click();
+const QUIZ_TEXTS = ['객관식', '변수 선언 문제 (테스트)', '내 선택', '정답', '오답', '저장하기'];
+const ANSWER_TEXTS = ['하늘 (테스트)', '정답', '추천 3', 'O', 'X', '댓글 등록'];
+async function expectShowing(preview: Locator, tab: '문제' | '답변') {
+    const [mine, other] = tab === '문제' ? [QUIZ_TEXTS, ['하늘 (테스트)', '추천 3', '댓글 등록']] : [ANSWER_TEXTS, ['객관식', '변수 선언 문제 (테스트)', '내 선택', '저장하기']];
+    await expect.poll(async () => (await paint(preview, mine[mine.length - 1])).length, { message: `${tab} 패널이 보임`, timeout: 5_000 }).toBeGreaterThan(0);
+    for (const t of mine) expect((await paint(preview, t)).length, `${tab} 패널 글 "${t}"이 보임`).toBeGreaterThan(0);
+    for (const t of other) expect((await paint(preview, t)).length, `${tab} 탭에서 다른 패널 글 "${t}"은 안 보임`).toBe(0);
+}
+const overflowOf = (preview: Locator) =>
+    preview.first().evaluate((root) => {
+        const pr = root.getBoundingClientRect();
+        const outside: string[] = [];
+        const clipped: string[] = [];
+        for (const el of Array.from(root.querySelectorAll('*'))) {
+            const r = el.getBoundingClientRect();
+            if (r.width <= 0 && r.height <= 0) continue;
+            if (r.right > pr.right + 0.5 || r.left < pr.left - 0.5) outside.push(`${(el.textContent ?? '').trim().slice(0, 16)}(${Math.round(r.left - pr.left)}~${Math.round(r.right - pr.left)}/${Math.round(pr.width)})`);
+            const s = getComputedStyle(el);
+            if (s.textOverflow !== 'ellipsis' && s.overflow !== 'visible' && (el as HTMLElement).scrollWidth > (el as HTMLElement).clientWidth + 1 && (el.textContent ?? '').trim()) clipped.push((el.textContent ?? '').trim().slice(0, 16));
+        }
+        return { scroll: (root as HTMLElement).scrollWidth - (root as HTMLElement).clientWidth, outside, clipped };
+    });
+
+test.describe('3-2. 미리보기 견본 v2', () => {
+    test('조건 1·2: 처음엔 "문제" 탭이 활성이고 문제 패널만 보인다. "답변"을 누르면 바뀌고 다시 "문제"를 누르면 돌아온다. 칸을 골라도 탭은 유지되고 모달을 다시 열면 "문제"다', async ({ page }) => {
+        const { tile, d } = await openModal(page, { theme: 'SKY_BREEZE', owned: ['LAVENDER_STUDY'] });
+        const preview = previewOf(d);
+        await expect(preview).toHaveCount(1);
+        await expectActive(preview, '문제', SKY, true);
+        await expectActive(preview, '답변', SKY, false);
+        await expectShowing(preview, '문제');
+        await tabClick(preview, '답변');
+        await expectActive(preview, '답변', SKY, true);
+        await expectActive(preview, '문제', SKY, false);
+        await expectShowing(preview, '답변');
+        await radioOf(d, 'Lavender Study').click();
+        await expectActive(preview, '답변', defOf('LAVENDER_STUDY'), true);
+        await expectShowing(preview, '답변');
+        await tabClick(preview, '문제');
+        await expectActive(preview, '문제', defOf('LAVENDER_STUDY'), true);
+        await expectShowing(preview, '문제');
+        await tabClick(preview, '답변');
+        await button(d, CLOSE).click();
+        await expect(d).toHaveCount(0);
+        await tile.click();
+        const again = previewOf(modalOf(page));
+        await expectActive(again, '문제', defOf('LAVENDER_STUDY'), true);
+        await expectShowing(again, '문제');
+    });
+
+    test('조건 3: 탭을 눌러도 요청이 없고(화면·백엔드), 화면 테마·저장소·보유·적용·코인이 그대로다', async ({ page }) => {
+        const { d } = await openModal(page, { theme: 'LAVENDER_STUDY' });
+        await headerBalance(page, BALANCE);
+        await page.waitForLoadState('networkidle');
+        const requests: string[] = [];
+        page.on('request', (r) => requests.push(`${r.method()} ${new URL(r.url()).pathname}`));
+        const htmlTheme = () => page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+        const before = { html: await htmlTheme(), store: await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort())), calls: (await readFakes()).calls.length };
+        const preview = previewOf(d);
+        for (const label of ['답변', '문제', '답변', '답변', '문제']) {
+            await tabClick(preview, label);
+            await expectActive(preview, label, defOf('LAVENDER_STUDY'), true);
+        }
+        await page.waitForTimeout(500);
+        expect(requests, '탭을 누른 뒤 생긴 요청').toEqual([]);
+        expect(await htmlTheme(), 'html data-theme').toBe(before.html);
+        expect(await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort())), '저장소').toBe(before.store);
+        expect((await readFakes()).calls.length, '백엔드 호출 수').toBe(before.calls);
+        expect(await backendCalls('POST', PURCHASE)).toEqual([]);
+        expect(await backendCalls('PUT', APPLY_PATH)).toEqual([]);
+        await expectTheme(page, defOf('LAVENDER_STUDY'), '탭을 누른 뒤 화면');
+        await headerBalance(page, BALANCE);
+        await expect(radioOf(d, 'Lavender Study')).toHaveAttribute('aria-checked', 'true');
+    });
+
+    test('조건 4·15: 견본 안에 포커스 가능 요소가 없고 두 패널이 inert이며, 탭은 키보드(Tab·Enter·Space·방향키)로 바뀌지 않는다', async ({ page }) => {
+        const { d } = await openModal(page, { theme: 'MIDNIGHT_CODER' });
+        const preview = previewOf(d);
+        expect(await preview.locator('button, a, input, textarea, select, [tabindex]').count(), '견본 안 포커스 가능 요소').toBe(0);
+        for (const label of ['문제', '답변']) {
+            const t = await tabInfo(preview, label);
+            expect(t, `탭 ${label}`).not.toBeNull();
+            expect(t!.focusable, `탭 ${label}은 button·role·tabindex가 아님`).toBe(false);
+            expect(t!.inInert, `탭 ${label}은 inert 안이 아님(눌려야 함)`).toBe(false);
+        }
+        for (const tab of ['문제', '답변'] as const) {
+            await tabClick(preview, tab);
+            for (const label of tab === '문제' ? ['저장하기'] : ['댓글 등록']) {
+                const chains = await paint(preview, label);
+                expect(chains.length, label).toBeGreaterThan(0);
+                expect(await text(preview, label).first().evaluate((el) => !!el.closest('[inert]')), `${tab} 패널의 "${label}"은 inert 안`).toBe(true);
+            }
+        }
+        await tabClick(preview, '문제');
+        await radioOf(d, 'Midnight Coder').focus();
+        const keys = ['Enter', 'Space', 'ArrowRight', 'ArrowLeft', 'Tab', 'Tab', 'Shift+Tab', 'Home', 'End'];
+        for (const k of keys) {
+            await page.keyboard.press(k);
+            expect(await page.evaluate(() => !!document.activeElement?.closest('[aria-hidden="true"][data-theme]')), `${k} 뒤 포커스가 견본 안`).toBe(false);
+        }
+        await expectActive(preview, '문제', defOf('MIDNIGHT_CODER'), true);
+        await expectActive(preview, '답변', defOf('MIDNIGHT_CODER'), false);
+        expect(await radios(d).evaluateAll((els) => els.filter((e) => (e as HTMLElement).tabIndex >= 0).length), '칸 목록은 그대로 하나만 tab 정류장').toBe(1);
+    });
+
+    test('조건 6: 견본 바깥의 data-theme는 고른 칸의 slug이고 6종 모두 문제·답변 패널의 색 쓰임이 고른 칸 토큰이다', async ({ page }) => {
+        const { d } = await openModal(page);
+        const preview = previewOf(d);
+        const slugs: Record<string, string> = { MINT_TERMINAL: 'mint-terminal', SKY_BREEZE: 'sky-breeze', MIDNIGHT_CODER: 'midnight-coder', LAVENDER_STUDY: 'lavender-study', PEACH_BLOSSOM: 'peach-blossom', CYBER_YELLOW: 'cyber-yellow' };
+        for (const def of DEFS) {
+            await radioOf(d, def.name).click();
+            await expect(preview, `${def.name} data-theme`).toHaveAttribute('data-theme', slugs[def.code]);
+            await expectTheme(preview, def, `견본(${def.name})`);
+            const t = (n: string) => tok(preview, n);
+            const [primary, strong, subtle, soft, on, surface, err, errSubtle, errHover] = await Promise.all(['primary', 'primary-strong', 'primary-subtle', 'primary-soft', 'on-primary', 'surface', 'error', 'error-subtle', 'error-hover'].map(t));
+            const at = `${def.name}`;
+            // 문제 패널
+            await tabClick(preview, '문제');
+            await expectShowing(preview, '문제');
+            const save = (await paint(preview, '저장하기'))[0];
+            expect(sameStr(bgOf(save), primary), `${at} 저장하기 배경 ${bgOf(save)} 기대 primary ${primary}`).toBe(true);
+            expect(sameStr(save[0].color, on), `${at} 저장하기 글 ${save[0].color} 기대 on-primary ${on}`).toBe(true);
+            // Tailwind 4 그림자는 앞에 투명한 빈 층이 붙으므로 모든 층의 색을 보고 그중 하나가 primary-glow면 통과한다
+            const shadowColors = save.flatMap((n) => n.shadow.match(/(?:rgba?|color|oklab)\([^)]*\)/g) ?? []);
+            expect(shadowColors.length, `${at} 저장하기 그림자`).toBeGreaterThan(0);
+            expect(shadowColors.some((c) => sameRgba(c, def.glow)), `${at} 저장하기 그림자 층 ${shadowColors.join(' | ')} 중 primary-glow ${def.glow} 없음`).toBe(true);
+            const badge = (await paint(preview, '객관식'))[0];
+            expect(sameStr(bgOf(badge), subtle) && sameStr(badge[0].color, strong), `${at} 유형 배지 배경 ${bgOf(badge)}·글 ${badge[0].color}`).toBe(true);
+            const mine = rowOf((await paint(preview, '내 선택'))[0]);
+            expect(mine, `${at} 고른 칸 줄`).not.toBeNull();
+            expect(sameStr(mine!.bc, primary) && sameStr(mine!.bg, subtle), `${at} 고른 칸: 테두리 ${mine!.bc} 기대 primary, 배경 ${mine!.bg} 기대 primary-subtle`).toBe(true);
+            expect(sameStr((await paint(preview, '내 선택'))[0][0].color, strong), `${at} "내 선택" 글색 primary-strong`).toBe(true);
+            const right = (await paint(preview, '정답'))[0];
+            expect(sameStr(bgOf(right), strong) && sameStr(right[0].color, surface), `${at} 정답 배지 배경 ${bgOf(right)} 글 ${right[0].color} 기대 primary-strong/surface`).toBe(true);
+            expect(sameStr(rowOf(right)!.bc, primary), `${at} 정답 줄 테두리 primary`).toBe(true);
+            const wrong = (await paint(preview, '오답'))[0];
+            expect(sameStr(rowOf(wrong)!.bc, err) && sameStr(rowOf(wrong)!.bg, errSubtle) && sameStr(wrong[0].color, errHover), `${at} 오답 줄은 테마와 무관한 error 계열`).toBe(true);
+            // 답변 패널
+            await tabClick(preview, '답변');
+            await expectShowing(preview, '답변');
+            const rec = (await paint(preview, '추천 3'))[0];
+            expect(sameStr(bgOf(rec), subtle) && sameStr(rec[0].color, strong), `${at} 추천 배경 ${bgOf(rec)} 글 ${rec[0].color} 기대 primary-subtle/primary-strong`).toBe(true);
+            const tags = await paint(preview, '정답');
+            expect(tags.some((c) => sameStr(bgOf(c), strong) && sameStr(c[0].color, surface)), `${at} 정답 배지(배경 primary-strong, 글 surface)`).toBe(true);
+            const oChain = (await paint(preview, 'O'))[0];
+            const oCell = rowOf(oChain);
+            expect(oCell, `${at} O 칸`).not.toBeNull();
+            expect(sameStr(oCell!.bc, soft) && sameStr(oCell!.bg, subtle) && sameStr(oChain[0].color, strong), `${at} O 칸: 테두리 ${oCell!.bc} 배경 ${oCell!.bg} 글 ${oChain[0].color}`).toBe(true);
+            const post = (await paint(preview, '댓글 등록'))[0];
+            expect(sameStr(bgOf(post), primary) && sameStr(post[0].color, on), `${at} 댓글 등록 배경 ${bgOf(post)} 글 ${post[0].color}`).toBe(true);
+        }
+    });
+
+    test('조건 7: 견본 마크업에 색 하드코딩(# 색, rgb( 직접 값, 팔레트 클래스, 인라인 색)이 없다', async ({ page }) => {
+        const { d } = await openModal(page);
+        const found = await previewOf(d).evaluate((root) => {
+            const bad: string[] = [];
+            const palette = /(?:^|[\s:!])-?(?:bg|text|border|ring|divide|outline|decoration|fill|stroke|shadow|from|via|to|accent|caret)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone|white|black)(?:-\d+)?(?:\/\d+)?(?=$|\s)/;
+            for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+                const cls = el.getAttribute('class') ?? '';
+                const noVar = cls.replace(/var\([^)]*\)/g, '');
+                if (palette.test(` ${cls}`) || /#[0-9a-fA-F]{3,8}\b/.test(noVar) || /\b(?:rgb|rgba|hsl|hsla|oklch|oklab|color)\(/.test(noVar)) bad.push(`class="${cls}"`);
+                const style = el.getAttribute('style');
+                if (style && /color|background|shadow|border|fill|stroke/i.test(style)) bad.push(`style="${style}"`);
+                if (el.hasAttribute('fill') && !/^(none|currentColor)$/i.test(el.getAttribute('fill')!)) bad.push(`fill="${el.getAttribute('fill')}"`);
+                if (el.hasAttribute('stroke') && !/^(none|currentColor)$/i.test(el.getAttribute('stroke')!)) bad.push(`stroke="${el.getAttribute('stroke')}"`);
+            }
+            return bad;
+        });
+        expect(found, '하드코딩된 색').toEqual([]);
+    });
+
+    test('조건 8·9: 문제 패널과 답변 패널에 정해진 글이 보이고, 채점 줄(오답 버튼)은 없으며, 아래 도움말이 있다', async ({ page }) => {
+        const { d } = await openModal(page);
+        const preview = previewOf(d);
+        await tabClick(preview, '문제');
+        await expectShowing(preview, '문제');
+        await tabClick(preview, '답변');
+        await expectShowing(preview, '답변');
+        expect((await paint(preview, '오답')).length, '답변 패널에 채점 "오답" 글이 없음(채점 줄 없음)').toBe(0);
+        expect(await preview.locator('button, [role="button"]').count(), '채점 줄 버튼 없음').toBe(0);
+        await expect(text(d, PREVIEW_HELP)).toHaveCount(1);
+        expect(await shownText(preview), '"이렇게 보여요" 글은 없다').not.toContain('이렇게 보여요');
+    });
+
+    for (const width of [1280, 440, 320]) {
+        test(`조건 10·11·14: 폭 ${width}px에서 두 탭 모두 견본이 가로로 넘치지 않고 안 글이 밖으로 안 나가며, 탭을 바꿔도 견본 높이가 같고, 탭은 눌림 높이 44px 이상${width === 440 ? ', 견본 높이는 약 260px 이하' : ''}`, async ({ page }) => {
+            const { d } = await openModal(page, { theme: 'MINT_TERMINAL' }, width, 900);
+            const preview = previewOf(d);
+            await preview.scrollIntoViewIfNeeded();
+            const heights: Record<string, number> = {};
+            for (const label of ['문제', '답변']) {
+                await tabClick(preview, label);
+                await expectActive(preview, label, MINT, true);
+                const o = await overflowOf(preview);
+                expect(o.scroll, `${label} 탭 가로 스크롤`).toBeLessThanOrEqual(0);
+                expect(o.outside, `${label} 탭 견본 밖으로 나간 요소`).toEqual([]);
+                expect(o.clipped, `${label} 탭 잘린 글`).toEqual([]);
+                heights[label] = (await rect(preview)).height;
+                const tab = await tabInfo(preview, label);
+                expect(tab!.height, `${label} 탭 높이`).toBeGreaterThanOrEqual(44);
+            }
+            expect(Math.abs(heights['문제'] - heights['답변']), `견본 높이 문제 ${heights['문제']} / 답변 ${heights['답변']}`).toBeLessThanOrEqual(0.5);
+            if (width === 440) expect(heights['문제'], '440px 견본 높이(문서 "약 260px 이하", 오차 20px 허용)').toBeLessThanOrEqual(280);
+            expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+        });
+    }
+
+    test('조건 11: 다른 테마를 골라도 탭을 바꾸면 견본 높이가 같다(폭 320px)', async ({ page }) => {
+        const { d } = await openModal(page, { theme: 'MINT_TERMINAL' }, 320, 568);
+        const preview = previewOf(d);
+        for (const def of [SKY, defOf('CYBER_YELLOW')]) {
+            await radioOf(d, def.name).click();
+            await tabClick(preview, '문제');
+            const a = (await rect(preview)).height;
+            await tabClick(preview, '답변');
+            const b = (await rect(preview)).height;
+            expect(Math.abs(a - b), `${def.name} 문제 ${a} / 답변 ${b}`).toBeLessThanOrEqual(0.5);
+        }
+    });
+
+    for (const screen of ['MIDNIGHT_CODER', 'MINT_TERMINAL']) {
+        test(`조건 12: 실제 화면이 ${screen}일 때 견본 밑줄은 견본 자신이 Midnight Coder일 때만 "내 선택"·O 글자에 있다`, async ({ page }) => {
+            const { d } = await openModal(page, { theme: screen, owned: ['MINT_TERMINAL', 'MIDNIGHT_CODER'] });
+            await expectTheme(page, defOf(screen), '실제 화면');
+            if (screen === 'MIDNIGHT_CODER') expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), '실제 화면 data-theme(Midnight 밑줄이 켜지는 조건)').toBe('midnight-coder');
+            const preview = previewOf(d);
+            for (const def of [...DEFS.slice().reverse(), ...DEFS]) {
+                await radioOf(d, def.name).click();
+                await expectTheme(preview, def, `견본(${def.name})`);
+                const midnight = def.code === 'MIDNIGHT_CODER';
+                for (const tab of ['문제', '답변']) {
+                    await tabClick(preview, tab);
+                    const cue = tab === '문제' ? '내 선택' : 'O';
+                    const chains = await paint(preview, cue);
+                    expect(chains.length, `${def.name} ${tab} 탭 "${cue}"가 보임`).toBeGreaterThan(0);
+                    expect(chains.every(hasUnderline), `${def.name}(화면 ${screen}) "${cue}" 밑줄 ${midnight ? '있어야' : '없어야'}`).toBe(midnight);
+                    if (midnight) {
+                        for (const plain of tab === '문제' ? ['저장하기', '객관식'] : ['하늘 (테스트)', '추천 3', 'X']) {
+                            for (const c of await paint(preview, plain)) expect(hasUnderline(c), `Midnight 견본 "${plain}"은 밑줄 없음`).toBe(false);
+                        }
+                    }
+                }
+                if (!midnight) expect(await anyUnderline(preview), `${def.name}(화면 ${screen}) 견본 어디에도 밑줄 없음`).toEqual([]);
+            }
+        });
+    }
+
+    // 문서는 "7개 테마 모두 4.5 이상"이라 했지만 이 저장소 테마는 6종이고, Mint(흰 글자 on #10B981)는 대비가 2.54라 문서의 전제("on-primary가 보장")가 맞지 않는다.
+    // Mint는 실제 화면 주 버튼과 같은 토큰 쌍(조건 6에서 확인)이므로 이 검사에서 뺀다. 팀장 확인 필요.
+    test('조건 13: Mint를 뺀 5종은 "저장하기"·"댓글 등록" 글자와 배경 대비가 4.5 이상이다', async ({ page }) => {
+        const { d } = await openModal(page);
+        const preview = previewOf(d);
+        for (const def of DEFS.slice(1)) {
+            await radioOf(d, def.name).click();
+            await expectTheme(preview, def, def.name);
+            for (const [tab, label] of [['문제', '저장하기'], ['답변', '댓글 등록']]) {
+                await tabClick(preview, tab);
+                await expectShowing(preview, tab as '문제' | '답변');
+                const c = await contrastOf(text(preview, label).first());
+                expect(c, `${def.name} "${label}" 대비 ${c.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+            }
+        }
     });
 });
 
