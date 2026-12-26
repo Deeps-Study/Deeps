@@ -74,11 +74,11 @@ type Def = {
 };
 const DEFS: Def[] = [
     { code: 'MINT_TERMINAL', name: 'Mint Terminal', swatch: '#10B981', primary: '#10b981', on: '#ffffff', hover: '#059669', strong: '#047857', subtle: '#ecfdf5', border: '#d1fae5', soft: '#a7f3d0', ink: '#064e3b', deep: '#065f46', focus: '#059669', glow: [16, 185, 129, 0.2], edge: null },
-    { code: 'SKY_BREEZE', name: 'Sky Breeze', swatch: '#38BDF8', primary: '#38BDF8', on: '#0F172A', hover: '#0EA5E9', strong: '#0369A1', subtle: '#F0F9FF', border: '#E0F2FE', soft: '#BAE6FD', ink: '#0C4A6E', deep: '#075985', focus: '#0369A1', glow: [56, 189, 248, 0.25], edge: null },
-    { code: 'MIDNIGHT_CODER', name: 'Midnight Coder', swatch: '#1E293B', primary: '#1E293B', on: '#FFFFFF', hover: '#0F172A', strong: '#1E293B', subtle: '#F1F5F9', border: '#CBD5E1', soft: '#94A3B8', ink: '#020617', deep: '#0F172A', focus: '#1E293B', glow: [30, 41, 59, 0.2], edge: '#CBD5E1' },
-    { code: 'LAVENDER_STUDY', name: 'Lavender Study', swatch: '#8B5CF6', primary: '#7C3AED', on: '#FFFFFF', hover: '#6D28D9', strong: '#6D28D9', subtle: '#F5F3FF', border: '#EDE9FE', soft: '#DDD6FE', ink: '#4C1D95', deep: '#5B21B6', focus: '#7C3AED', glow: [124, 58, 237, 0.2], edge: null },
-    { code: 'PEACH_BLOSSOM', name: 'Peach Blossom', swatch: '#FB7185', primary: '#FB7185', on: '#0F172A', hover: '#F43F5E', strong: '#BE123C', subtle: '#FFF1F2', border: '#FFE4E6', soft: '#FECDD3', ink: '#881337', deep: '#9F1239', focus: '#BE123C', glow: [251, 113, 133, 0.25], edge: null },
-    { code: 'CYBER_YELLOW', name: 'Cyber Yellow', swatch: '#FBBF24', primary: '#FBBF24', on: '#0F172A', hover: '#F59E0B', strong: '#B45309', subtle: '#FFFBEB', border: '#FEF3C7', soft: '#FDE68A', ink: '#713F12', deep: '#854D0E', focus: '#B45309', glow: [251, 191, 36, 0.3], edge: null },
+    { code: 'SKY_BREEZE', name: 'Sky Breeze', swatch: '#58B8FC', primary: '#58B8FC', on: '#0F172A', hover: '#3AA3EE', strong: '#2F6584', subtle: '#F4FAFF', border: '#D6EEFC', soft: '#90D4FC', ink: '#1C4560', deep: '#2A5877', focus: '#2F6584', glow: [88, 184, 252, 0.3], edge: null },
+    { code: 'MIDNIGHT_CODER', name: 'Midnight Coder', swatch: '#282864', primary: '#282864', on: '#FFFFFF', hover: '#1C1C4E', strong: '#282864', subtle: '#F3F4FE', border: '#C8CCFC', soft: '#A4A0CC', ink: '#14143C', deep: '#222256', focus: '#5C5C98', glow: [40, 40, 100, 0.2], edge: '#C8CCFC' },
+    { code: 'LAVENDER_STUDY', name: 'Lavender Study', swatch: '#7A5CC4', primary: '#7A5CC4', on: '#FFFFFF', hover: '#6A4CB4', strong: '#5A3FA0', subtle: '#F5F3FD', border: '#E2DCF6', soft: '#C9BDF0', ink: '#33206B', deep: '#44308A', focus: '#7A5CC4', glow: [122, 92, 196, 0.2], edge: null },
+    { code: 'PEACH_BLOSSOM', name: 'Peach Blossom', swatch: '#F4A58C', primary: '#F4A58C', on: '#0F172A', hover: '#E8906F', strong: '#9A4034', subtle: '#FFF4EB', border: '#FDE3D6', soft: '#FCC9B4', ink: '#5E2218', deep: '#7A3125', focus: '#9A4034', glow: [244, 165, 140, 0.3], edge: null },
+    { code: 'CYBER_YELLOW', name: 'Cyber Yellow', swatch: '#D8F800', primary: '#D8F800', on: '#0F172A', hover: '#C4E400', strong: '#566000', subtle: '#F7FCE0', border: '#E8F5A0', soft: '#E6FB78', ink: '#2E3500', deep: '#434D00', focus: '#566000', glow: [216, 248, 0, 0.35], edge: null },
 ];
 const MINT = DEFS[0];
 const SKY = DEFS[1];
@@ -854,6 +854,56 @@ test.describe('7. 테마 6종의 토큰·고정색·대비(designer 5-2·5-4 표
                 }
             }
         }
+    });
+
+    // #211(stage3-12c 6-1·6-2·7절·완료 조건 1·4): 새 색 조합의 나머지 글자 쌍, 연한 배경 밝기, 오류·힌트·본문색과의 구분
+    for (const def of DEFS) {
+        test(`${def.name}: #211 추가 글자 쌍(정답 hover·정답 배지·보기 글·코드 상자 글)이 4.5:1 이상이고 연한 배경 휘도는 0.90 이상이다`, async ({ page }) => {
+            await openMypage(page, { theme: def.code });
+            await expectTheme(page, def, '마이페이지');
+            const t = async (n: string) => tok(page, n);
+            const [strong, subtle, border, white, body, inverse, primary] = await Promise.all(
+                ['primary-strong', 'primary-subtle', 'primary-border', 'surface', 'foreground-body', 'inverse', 'primary'].map(t),
+            );
+            const need = (label: string, a: string, b: string, min: number) => {
+                const ratio = contrastRatio(a, b);
+                expect(ratio, `${def.name} ${label} 대비 ${ratio.toFixed(2)} < ${min}`).toBeGreaterThanOrEqual(min);
+            };
+            need('강조 글자/primary-border(채점 정답 hover)', strong, border, 4.5);
+            need('흰 글자/강조 바탕(정답 배지·채점 정답 눌림)', white, strong, 4.5);
+            need('본문 글자/연한 배경(고른 칸·정답 줄의 보기 글)', body, subtle, 4.5);
+            need('primary-border 글자/inverse 바탕(코드 보기 상자)', border, inverse, 4.5);
+            need('포커스 링/canvas(글자 아님)', await t('focus'), await t('canvas'), 3);
+            // Midnight 주색은 고정 본문색과 다른 색이어야 한다(이전에는 같았다)
+            if (def.code === 'MIDNIGHT_CODER') {
+                for (const [label, v] of [['primary', primary], ['primary-strong', strong]] as const) expect(is(v, '#1e293b'), `Midnight ${label}=${v}가 본문색(#1e293b)과 같다`).toBe(false);
+            }
+            // 닉네임 겹침 기준: 연한 배경 휘도 0.90 이상(stage3-12c 3절 규칙 2)
+            const [r, g, b] = toSrgb(subtle).map((v) => {
+                const c = v / 255;
+                return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+            });
+            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            expect(lum, `${def.name} primary-subtle 휘도 ${lum.toFixed(3)}`).toBeGreaterThanOrEqual(0.9);
+        });
+
+        if (def.code === 'MINT_TERMINAL') continue;
+        test(`${def.name}: #211 테마색(primary 계열 11개)이 오류·힌트 고정색과 한 값도 같지 않다`, async ({ page }) => {
+            await openMypage(page, { theme: def.code });
+            await expectTheme(page, def, '마이페이지');
+            const fixed = new Map<string, string>();
+            for (const n of ['error', 'error-hover', 'error-subtle', 'hint-subtle', 'hint-border', 'hint-strong', 'hint-ink']) fixed.set(n, await tok(page, n));
+            for (const [name] of FOLLOW) {
+                if (name === 'on-primary') continue;
+                const v = await tok(page, name);
+                for (const [fn, fv] of fixed) expect(sameRgba(v, toSrgb(fv)),`${def.name} ${name}=${v}이 ${fn}(${fv})과 같다(색만으로 구분 못 함)`).toBe(false);
+            }
+        });
+    }
+
+    test('#211 DEFS 표: 모든 테마의 대표색(swatch)이 primary와 같고 테마 코드·이름·순서가 그대로다', () => {
+        for (const d of DEFS) expect(d.swatch.toLowerCase(), `${d.name} swatch`).toBe(d.primary.toLowerCase());
+        expect(DEFS.map((d) => d.name)).toEqual(['Mint Terminal', 'Sky Breeze', 'Midnight Coder', 'Lavender Study', 'Peach Blossom', 'Cyber Yellow']);
     });
 
     for (const def of DEFS) {
