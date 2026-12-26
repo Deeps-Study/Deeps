@@ -14,11 +14,11 @@ export interface ServiceThemeOption {
 
 export const SERVICE_THEMES: readonly ServiceThemeOption[] = [
     { code: 'MINT_TERMINAL', slug: 'mint-terminal', name: 'Mint Terminal', swatchClass: 'bg-[#10B981]' },
-    { code: 'SKY_BREEZE', slug: 'sky-breeze', name: 'Sky Breeze', swatchClass: 'bg-[#38BDF8]' },
-    { code: 'MIDNIGHT_CODER', slug: 'midnight-coder', name: 'Midnight Coder', swatchClass: 'bg-[#1E293B]' },
-    { code: 'LAVENDER_STUDY', slug: 'lavender-study', name: 'Lavender Study', swatchClass: 'bg-[#8B5CF6]' },
-    { code: 'PEACH_BLOSSOM', slug: 'peach-blossom', name: 'Peach Blossom', swatchClass: 'bg-[#FB7185]' },
-    { code: 'CYBER_YELLOW', slug: 'cyber-yellow', name: 'Cyber Yellow', swatchClass: 'bg-[#FBBF24]' },
+    { code: 'SKY_BREEZE', slug: 'sky-breeze', name: 'Sky Breeze', swatchClass: 'bg-[#58B8FC]' },
+    { code: 'MIDNIGHT_CODER', slug: 'midnight-coder', name: 'Midnight Coder', swatchClass: 'bg-[#282864]' },
+    { code: 'LAVENDER_STUDY', slug: 'lavender-study', name: 'Lavender Study', swatchClass: 'bg-[#7A5CC4]' },
+    { code: 'PEACH_BLOSSOM', slug: 'peach-blossom', name: 'Peach Blossom', swatchClass: 'bg-[#F4A58C]' },
+    { code: 'CYBER_YELLOW', slug: 'cyber-yellow', name: 'Cyber Yellow', swatchClass: 'bg-[#D8F800]' },
 ];
 
 export const DEFAULT_THEME_CODE = 'MINT_TERMINAL';
