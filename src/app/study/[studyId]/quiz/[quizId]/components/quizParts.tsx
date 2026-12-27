@@ -82,7 +82,7 @@ export function TopBar({
 /** 문제 Card 아래 힌트 상자(줄바꿈 유지) */
 export function HintBox({ title, hint }: { title: string; hint: string }) {
     return (
-        <div className="rounded-xl bg-hint-subtle p-4">
+        <div className="rounded-xl border border-hint-border bg-hint-subtle p-4">
             <p className="text-sm font-black text-hint-ink">{title}</p>
             <p className="mt-2 text-sm leading-6 whitespace-pre-line break-words text-hint-strong">
                 {hint}

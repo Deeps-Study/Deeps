@@ -166,13 +166,13 @@ function RecoveryBanner({ onRecovered }: { onRecovered: (data: unknown) => void 
     return (
         <section
             aria-labelledby={titleId}
-            className="mt-4 flex flex-col gap-3 rounded-2xl border border-hint-border bg-hint-subtle p-4 sm:flex-row sm:items-center sm:justify-between"
+            className="mt-4 flex flex-col gap-3 rounded-2xl border border-streak-border bg-streak-subtle p-4 sm:flex-row sm:items-center sm:justify-between"
         >
             <div className="min-w-0">
-                <h3 id={titleId} className="text-sm font-black text-hint-ink">
+                <h3 id={titleId} className="text-sm font-black text-streak-ink">
                     어제 학습을 하루 놓쳤어요
                 </h3>
-                <p className="mt-1 text-xs leading-5 text-hint-strong">
+                <p className="mt-1 text-xs leading-5 text-streak-strong">
                     오늘 23:59까지 복구권을 구매하면 기존 연속 학습 기록을 이어갈 수 있어요.
                 </p>
             </div>
@@ -188,7 +188,7 @@ function RecoveryBanner({ onRecovered }: { onRecovered: (data: unknown) => void 
                         if (!low) setConfirming(true);
                     }}
                     className={cn(
-                        'min-h-11 w-full rounded-xl bg-hint-strong px-4 text-sm font-black text-white hover:cursor-pointer hover:bg-hint-ink sm:w-auto sm:shrink-0',
+                        'min-h-11 w-full rounded-xl bg-streak-strong px-4 text-sm font-black text-white hover:cursor-pointer hover:bg-streak-ink sm:w-auto sm:shrink-0',
                         primaryOffClass,
                     )}
                 >
@@ -273,7 +273,7 @@ export function StreakSection({ lead }: { lead?: ReactNode }) {
                     className={cn(
                         'size-5',
                         state === 'ACTIVE'
-                            ? 'text-hint-strong'
+                            ? 'text-streak-strong'
                             : 'text-foreground-muted',
                     )}
                 />

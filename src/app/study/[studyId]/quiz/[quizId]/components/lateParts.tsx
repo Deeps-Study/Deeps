@@ -144,7 +144,7 @@ export function LateChoiceDialog({
             </p>
             {balance !== null && (
                 <p className="mt-3">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-hint-subtle px-2 py-1 text-xs font-extrabold whitespace-nowrap tabular-nums text-hint-strong">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-coin-subtle px-2 py-1 text-xs font-extrabold whitespace-nowrap tabular-nums text-coin-strong">
                         <CoinsIcon className="size-3.5" />
                         <span className="sr-only">보유 </span>
                         {`${formatCoins(balance)} 코인`}

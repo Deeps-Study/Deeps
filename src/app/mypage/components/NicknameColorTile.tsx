@@ -293,7 +293,7 @@ function ColorDialog({
                                         ? 'text-primary-strong'
                                         : has
                                           ? 'text-foreground-secondary'
-                                          : 'text-hint-strong',
+                                          : 'text-coin-strong',
                                 )}
                             >
                                 {isCurrent ? (
