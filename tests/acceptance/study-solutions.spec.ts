@@ -764,7 +764,10 @@ test.describe('4·5·8. 카드 목록·배지·추천·머리 줄', () => {
         const [ir, ig, ib] = await tone(B, INCORRECT);
         expect(ir > ig && ir > ib, '오답은 빨강 쪽').toBe(true);
         const [pr, pg, pb] = await tone(C, PENDING);
-        expect(pr > pb && pg > pb, '채점 대기는 노랑 쪽').toBe(true);
+        expect(pr > pb && pg > pb, '채점 대기는 주황·노랑이 아님(이슈 #211 3-12d 힌트 슬레이트: 파랑 ≥ 빨강)').toBe(false);
+        // 이슈 #211 3-12d(완료 조건 10): 채점 대기 배지에 ring(hint-border #CBD5E1)이 있어 중립 회색 배지와 가른다
+        const ring = await text(cardOf(page, C), PENDING).first().evaluate((el) => getComputedStyle(el).boxShadow);
+        expect(ring, '채점 대기 배지 ring(box-shadow)').toContain('rgb(203, 213, 225)');
 
         // 추천 N: 공개 뒤만, 0도, 아이콘 숨김, 고정폭 숫자
         for (const [item, n] of [[A, 12], [B, 0], [C, 5], [E, 2]] as const) {
