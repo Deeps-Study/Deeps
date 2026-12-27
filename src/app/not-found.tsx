@@ -7,7 +7,7 @@ import Link from 'next/link';
  */
 export default function NotFound() {
     return (
-        <main className="grid min-h-dvh place-items-center bg-canvas p-4 text-center">
+        <main className="grid min-h-dvh place-items-center bg-page p-4 text-center">
             <div>
                 <p className="text-7xl font-black text-primary-soft">404</p>
                 <h1 className="mt-4 text-2xl font-black text-foreground">

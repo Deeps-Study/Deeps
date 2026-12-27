@@ -175,7 +175,7 @@ export function MyPageClient({
             }
             initialCollapsed={sidebarCollapsed}
         >
-            <main className="flex-1 bg-canvas">
+            <main className="flex-1 bg-page">
                 {userState.status === 'loading' && <MyPageSkeleton />}
 
                 {userState.status === 'error' && (
