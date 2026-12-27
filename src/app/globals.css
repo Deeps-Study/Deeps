@@ -106,6 +106,7 @@
     --color-header: #ffffff;
     --color-header-border: #e2e8f0;
     --color-page: #f8fafc;
+    --color-tab-indicator: #10b981; /* 활성 탭 밑줄(#213 후속). Mint는 primary와 같은 값 */
 
     /* 서비스 테마용 토큰(#207). 기본값은 지금 화면과 같은 결과다. 테마별 값은 아래 [data-theme] 블록 */
     --color-on-primary: #ffffff; /* primary 바탕 위 글자 */
@@ -153,6 +154,7 @@
     --color-header: #ffffff;
     --color-header-border: #e2e8f0;
     --color-page: #f8fafc;
+    --color-tab-indicator: #10b981;
 }
 
 [data-theme='sky-breeze'] {
@@ -182,6 +184,7 @@
     --color-header: #f0f7fd;
     --color-header-border: #9cc8f5;
     --color-page: #f6fafe;
+    --color-tab-indicator: #20469b;
 }
 
 [data-theme='midnight-coder'] {
@@ -211,6 +214,7 @@
     --color-header: #eef6f3;
     --color-header-border: #6790a1;
     --color-page: #f6fafc;
+    --color-tab-indicator: #354961;
 }
 
 [data-theme='lavender-study'] {
@@ -240,6 +244,7 @@
     --color-header: #f8f5fc;
     --color-header-border: #c2a2dc;
     --color-page: #fbf9f5;
+    --color-tab-indicator: #624384;
 }
 
 [data-theme='peach-blossom'] {
@@ -269,6 +274,7 @@
     --color-header: #fdf4f4;
     --color-header-border: #f0b7c3;
     --color-page: #fef9ee;
+    --color-tab-indicator: #9a4034;
 }
 
 [data-theme='cyber-yellow'] {
@@ -298,6 +304,7 @@
     --color-header: #eef8f8;
     --color-header-border: #d2e29f;
     --color-page: #fdfcd0;
+    --color-tab-indicator: #3a6871;
 }
 
 @keyframes toast-fade {

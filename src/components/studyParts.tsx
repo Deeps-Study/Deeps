@@ -261,7 +261,7 @@ export function tabLinkClass(selected: boolean) {
     return cn(
         'relative flex shrink-0 items-center gap-1.5 rounded-t-lg px-4 py-3.5 text-sm font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:px-5',
         selected
-            ? 'text-primary-strong after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary'
+            ? 'text-primary-strong after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-tab-indicator'
             : 'text-foreground-muted hover:text-foreground-label',
     );
 }
