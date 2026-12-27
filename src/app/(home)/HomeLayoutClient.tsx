@@ -38,7 +38,7 @@ export default function HomeLayoutClient({
                     userProfile={userProfileData}
                     initialCollapsed={sidebarCollapsed}
                 >
-                    <div className="flex flex-1 bg-canvas">{children}</div>
+                    <div className="flex flex-1 bg-page">{children}</div>
                 </AppShell>
             </CreateStudyModalProvider>
         </StudyRefreshProvider>
