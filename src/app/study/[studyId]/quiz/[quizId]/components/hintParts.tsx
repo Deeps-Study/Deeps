@@ -370,7 +370,7 @@ function HintConfirmDialog({
 }
 
 const buyClass =
-    'shrink-0 rounded-lg bg-surface px-3 py-2 text-xs font-black text-hint-strong shadow-sm hover:cursor-pointer aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-foreground-muted aria-disabled:shadow-none aria-disabled:ring-1 aria-disabled:ring-hint-border';
+    'shrink-0 rounded-lg bg-surface px-3 py-2 text-xs font-black text-hint-strong shadow-sm hover:cursor-pointer aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-foreground-secondary aria-disabled:shadow-none aria-disabled:ring-1 aria-disabled:ring-hint-border';
 
 /**
  * 마감 전 풀이자 aside 힌트 Card(디자인 5절). 힌트가 1개면 원본 모양(번호 없음), 여러 개면 Card 하나에 줄.
