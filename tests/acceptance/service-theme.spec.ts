@@ -71,14 +71,26 @@ type Def = {
     focus: string;
     glow: [number, number, number, number];
     edge: string | null;
+    /** #211 3-12d: [coin-subtle, coin-strong, coin-ink] */
+    coin: [string, string, string];
+    /** #211 3-12d: [streak-subtle, streak-border, streak-strong, streak-ink] */
+    streak: [string, string, string, string];
+    /** #211 3-12d: [grass-1, grass-2, grass-3](grass-0은 #f0f0f0 고정) */
+    grass: [string, string, string];
 };
 const DEFS: Def[] = [
-    { code: 'MINT_TERMINAL', name: 'Mint Terminal', swatch: '#10B981', primary: '#10b981', on: '#ffffff', hover: '#059669', strong: '#047857', subtle: '#ecfdf5', border: '#d1fae5', soft: '#a7f3d0', ink: '#064e3b', deep: '#065f46', focus: '#059669', glow: [16, 185, 129, 0.2], edge: null },
-    { code: 'SKY_BREEZE', name: 'Sky Breeze', swatch: '#58B8FC', primary: '#58B8FC', on: '#0F172A', hover: '#3AA3EE', strong: '#2F6584', subtle: '#F4FAFF', border: '#D6EEFC', soft: '#90D4FC', ink: '#1C4560', deep: '#2A5877', focus: '#2F6584', glow: [88, 184, 252, 0.3], edge: null },
-    { code: 'MIDNIGHT_CODER', name: 'Midnight Coder', swatch: '#282864', primary: '#282864', on: '#FFFFFF', hover: '#1C1C4E', strong: '#282864', subtle: '#F3F4FE', border: '#C8CCFC', soft: '#A4A0CC', ink: '#14143C', deep: '#222256', focus: '#5C5C98', glow: [40, 40, 100, 0.2], edge: '#C8CCFC' },
-    { code: 'LAVENDER_STUDY', name: 'Lavender Study', swatch: '#7A5CC4', primary: '#7A5CC4', on: '#FFFFFF', hover: '#6A4CB4', strong: '#5A3FA0', subtle: '#F5F3FD', border: '#E2DCF6', soft: '#C9BDF0', ink: '#33206B', deep: '#44308A', focus: '#7A5CC4', glow: [122, 92, 196, 0.2], edge: null },
-    { code: 'PEACH_BLOSSOM', name: 'Peach Blossom', swatch: '#F4A58C', primary: '#F4A58C', on: '#0F172A', hover: '#E8906F', strong: '#9A4034', subtle: '#FFF4EB', border: '#FDE3D6', soft: '#FCC9B4', ink: '#5E2218', deep: '#7A3125', focus: '#9A4034', glow: [244, 165, 140, 0.3], edge: null },
-    { code: 'CYBER_YELLOW', name: 'Cyber Yellow', swatch: '#D8F800', primary: '#D8F800', on: '#0F172A', hover: '#C4E400', strong: '#566000', subtle: '#F7FCE0', border: '#E8F5A0', soft: '#E6FB78', ink: '#2E3500', deep: '#434D00', focus: '#566000', glow: [216, 248, 0, 0.35], edge: null },
+    { code: 'MINT_TERMINAL', name: 'Mint Terminal', swatch: '#10B981', primary: '#10b981', on: '#ffffff', hover: '#059669', strong: '#047857', subtle: '#ecfdf5', border: '#d1fae5', soft: '#a7f3d0', ink: '#064e3b', deep: '#065f46', focus: '#059669', glow: [16, 185, 129, 0.2], edge: null,
+        coin: ['#d1fae5', '#047857', '#064e3b'], streak: ['#d1fae5', '#a7f3d0', '#047857', '#064e3b'], grass: ['#cceedd', '#93e7a2', '#00d169'] },
+    { code: 'SKY_BREEZE', name: 'Sky Breeze', swatch: '#4994EC', primary: '#4994ec', on: '#0F172A', hover: '#3f87de', strong: '#20469b', subtle: '#f0f7fd', border: '#e6f2fc', soft: '#9cc8f5', ink: '#152e65', deep: '#1a387c', focus: '#20469b', glow: [73, 148, 236, 0.3], edge: null,
+        coin: ['#e6f2fc', '#20469b', '#152e65'], streak: ['#e6f2fc', '#9cc8f5', '#20469b', '#152e65'], grass: ['#9cc8f5', '#4994ec', '#20469b'] },
+    { code: 'MIDNIGHT_CODER', name: 'Midnight Coder', swatch: '#354961', primary: '#354961', on: '#FFFFFF', hover: '#28384e', strong: '#354961', subtle: '#eef6f3', border: '#d4e9e0', soft: '#6790a1', ink: '#151b2a', deep: '#1f2d42', focus: '#6790a1', glow: [53, 73, 97, 0.2], edge: '#d4e9e0',
+        coin: ['#d4e9e0', '#354961', '#151b2a'], streak: ['#d4e9e0', '#6790a1', '#354961', '#151b2a'], grass: ['#d4e9e0', '#6790a1', '#354961'] },
+    { code: 'LAVENDER_STUDY', name: 'Lavender Study', swatch: '#624384', primary: '#624384', on: '#FFFFFF', hover: '#523670', strong: '#624384', subtle: '#f8f5fc', border: '#eee0eb', soft: '#c2a2dc', ink: '#3d2a54', deep: '#4e366a', focus: '#624384', glow: [98, 67, 132, 0.2], edge: null,
+        coin: ['#eee0eb', '#624384', '#3d2a54'], streak: ['#eee0eb', '#c2a2dc', '#624384', '#3d2a54'], grass: ['#eee0eb', '#c2a2dc', '#624384'] },
+    { code: 'PEACH_BLOSSOM', name: 'Peach Blossom', swatch: '#F7D0D8', primary: '#f7d0d8', on: '#0F172A', hover: '#f0b7c3', strong: '#9a4034', subtle: '#fdf4e0', border: '#fbe9c8', soft: '#f9dede', ink: '#5e2218', deep: '#7a3125', focus: '#9a4034', glow: [247, 208, 216, 0.5], edge: null,
+        coin: ['#f9dede', '#9a4034', '#5e2218'], streak: ['#f7d0d8', '#f0b7c3', '#9a4034', '#5e2218'], grass: ['#f9dede', '#ee9fb0', '#b84a66'] },
+    { code: 'CYBER_YELLOW', name: 'Cyber Yellow', swatch: '#FBF889', primary: '#fbf889', on: '#0F172A', hover: '#e9e56a', strong: '#3a6871', subtle: '#f2f6e2', border: '#e4eec5', soft: '#d2e29f', ink: '#1d3439', deep: '#2a4b51', focus: '#3a6871', glow: [251, 248, 137, 0.5], edge: null,
+        coin: ['#e4eec5', '#3a6871', '#1d3439'], streak: ['#e4eec5', '#d2e29f', '#3a6871', '#1d3439'], grass: ['#d2e29f', '#5395a2', '#2a4b51'] },
 ];
 const MINT = DEFS[0];
 const SKY = DEFS[1];
@@ -101,15 +113,13 @@ const FIXED: [string, string][] = [
     ['error', '#e11d48'],
     ['error-hover', '#be123c'],
     ['error-subtle', '#fff1f2'],
-    ['hint-subtle', '#fffbeb'],
-    ['hint-border', '#fde68a'],
-    ['hint-strong', '#92400e'],
-    ['hint-ink', '#78350f'],
+    // #211 3-12d: 힌트는 6테마 공통 중립 슬레이트(질문 4 추천 확정). 주황 값은 어느 테마에도 없다
+    ['hint-subtle', '#f1f5f9'],
+    ['hint-border', '#cbd5e1'],
+    ['hint-strong', '#475569'],
+    ['hint-ink', '#1e293b'],
     ['success', '#047857'],
     ['grass-0', '#f0f0f0'],
-    ['grass-1', '#cceedd'],
-    ['grass-2', '#93e7a2'],
-    ['grass-3', '#00d169'],
     ['surface', '#ffffff'],
     ['canvas', '#f8fafc'],
     ['surface-muted', '#f1f5f9'],
@@ -319,6 +329,15 @@ async function expectTheme(scope: Page | Locator, def: Def, where = '') {
     const glow = await tok(scope, 'primary-glow');
     expect(sameRgba(glow, def.glow), `${where} ${def.name} primary-glow=${glow} 기대 ${def.glow}`).toBe(true);
     const edge = await tok(scope, 'primary-edge');
+    const names = [
+        ...(['subtle', 'strong', 'ink'] as const).map((n, i) => [`coin-${n}`, def.coin[i]] as const),
+        ...(['subtle', 'border', 'strong', 'ink'] as const).map((n, i) => [`streak-${n}`, def.streak[i]] as const),
+        ...([1, 2, 3] as const).map((n, i) => [`grass-${n}`, def.grass[i]] as const),
+    ];
+    for (const [name, hex] of names) {
+        const v = await tok(scope, name);
+        expect(is(v, hex), `${where} ${def.name} ${name}=${v} 기대 ${hex}`).toBe(true);
+    }
     if (def.edge) expect(is(edge, def.edge), `${where} ${def.name} primary-edge=${edge} 기대 ${def.edge}`).toBe(true);
     else expect(toSrgb(edge)[3], `${where} ${def.name} primary-edge 투명 ${edge}`).toBe(0);
 }

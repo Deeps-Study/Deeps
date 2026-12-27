@@ -1049,7 +1049,10 @@ test.describe('4·6. 푼 문제 카드: 모든 스터디 상태, 맨 위 스터�
         const [ir, ig, ib] = await tone(A3, INCORRECT);
         expect(ir > ig && ir > ib, '오답은 빨강 쪽').toBe(true);
         const [pr, pg, pb] = await tone(A4, PENDING);
-        expect(pr > pb && pg > pb, '채점 대기는 노랑 쪽').toBe(true);
+        expect(pr > pb && pg > pb, '채점 대기는 주황·노랑이 아님(이슈 #211 3-12d 힌트 슬레이트: 파랑 ≥ 빨강)').toBe(false);
+        // 이슈 #211 3-12d(완료 조건 10): 채점 대기 배지에 ring(hint-border #CBD5E1)이 있어 중립 회색 배지와 가른다
+        const ring = await text(cardOf(page, A4), PENDING).first().evaluate((el) => getComputedStyle(el).boxShadow);
+        expect(ring, '채점 대기 배지 ring(box-shadow)').toContain('rgb(203, 213, 225)');
     });
 
     test('제목 h3(긴 제목 두 줄 말줄임), 메타 "{유형} · {날짜} 제출"(+ "· 마감 후 풀이", 날짜 없으면 유형만), 미리보기(3-7 유형별 규칙)', async ({ page }) => {

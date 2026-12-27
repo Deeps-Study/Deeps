@@ -55,14 +55,27 @@ const TOKENS: Record<string, { label: string; value: string | null }> = {
     'surface-muted': { label: '태그·구분선·옅은 배경', value: '#F1F5F9' },
     // 이슈 #158 8단계(팀장 결정 2026-12-04, docs/stage8-polish.md C6): Figma 원본 rose-50
     'error-subtle': { label: '연한 오류 배경(Figma rose-50)', value: '#FFF1F2' },
-    'hint-subtle': { label: '힌트 배경', value: '#FFFBEB' },
-    'hint-border': { label: '힌트 테두리', value: '#FDE68A' },
-    'hint-strong': { label: '힌트 글자', value: '#92400E' },
+    // 이슈 #211 3-12d: 힌트는 주황을 버리고 6테마 공통 중립 슬레이트(질문 4 추천 채택)
+    'hint-subtle': { label: '힌트 배경(슬레이트 100)', value: '#F1F5F9' },
+    'hint-border': { label: '힌트 테두리(슬레이트 300)', value: '#CBD5E1' },
+    'hint-strong': { label: '힌트 글자(슬레이트 600)', value: '#475569' },
     // 이슈 #158 8단계 새 토큰(팀장 결정 2026-12-04, docs/stage8-polish.md Q2·Q3·Q4·ST4)
-    'hint-ink': { label: '힌트 제목(Figma amber-900)', value: '#78350F' },
+    'hint-ink': { label: '힌트 제목(슬레이트 800)', value: '#1E293B' },
     'primary-ink': { label: '해설 제목(Figma emerald-900)', value: '#064E3B' },
     'primary-deep': { label: '해설 본문(Figma emerald-800)', value: '#065F46' },
     'error-soft': { label: '오류 버튼 hover 배경(Figma rose-100)', value: '#FFE4E6' },
+    // 이슈 #211 3-12d: 코인 칩·연속 참여 배지·학습 잔디 토큰(기본 Mint 값, 테마별 값은 service-theme.spec.ts)
+    'coin-subtle': { label: '코인 칩 배경', value: '#D1FAE5' },
+    'coin-strong': { label: '코인 칩 글자·월간 퀘스트 안내 제목', value: '#047857' },
+    'coin-ink': { label: '월간 퀘스트 안내 본문', value: '#064E3B' },
+    'streak-subtle': { label: '연속 참여 배지 배경', value: '#D1FAE5' },
+    'streak-border': { label: '연속 참여 배지 테두리', value: '#A7F3D0' },
+    'streak-strong': { label: '연속 참여 불꽃·복구 버튼', value: '#047857' },
+    'streak-ink': { label: '복구 배너 글자', value: '#064E3B' },
+    'grass-0': { label: '학습 잔디 0단계', value: '#F0F0F0' },
+    'grass-1': { label: '학습 잔디 1단계', value: '#CCEEDD' },
+    'grass-2': { label: '학습 잔디 2단계', value: '#93E7A2' },
+    'grass-3': { label: '학습 잔디 3단계', value: '#00D169' },
 };
 
 const UTILITIES = [
@@ -245,6 +258,11 @@ test.describe('4. 글자·버튼 조합 대비', () => {
         ['흰 글자 / 오류 버튼 hover', 'surface', 'error-hover', 4.5],
         ['surface 글자 / inverse', 'surface', 'inverse', 4.5],
         ['힌트 글자 / 힌트 배경', 'hint-strong', 'hint-subtle', 4.5],
+        ['코인 글자 / 코인 배경', 'coin-strong', 'coin-subtle', 4.5],
+        ['코인 안내 본문 / 코인 배경', 'coin-ink', 'coin-subtle', 4.5],
+        ['연속 참여 글자 / 배지 배경', 'streak-strong', 'streak-subtle', 4.5],
+        ['복구 배너 글자 / 배지 배경', 'streak-ink', 'streak-subtle', 4.5],
+        ['흰 글자 / 복구 버튼', 'surface', 'streak-strong', 4.5],
         // 이슈 #158 8단계: 힌트·해설 상자 제목과 해설 본문(Q2·Q3·Q4, 14px 본문은 4.5 이상이어야 함)
         ['힌트 제목 / 힌트 배경', 'hint-ink', 'hint-subtle', 4.5],
         ['해설 제목 / 연한 배경', 'primary-ink', 'primary-subtle', 4.5],

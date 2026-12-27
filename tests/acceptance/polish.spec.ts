@@ -86,7 +86,7 @@ const INVERSE = rgb('#0F172A');
 const ERROR = rgb('#E11D48');
 const ERROR_SOFT = rgb('#FFE4E6');
 const ERROR_HOVER = rgb('#BE123C');
-const HINT_INK = rgb('#78350F');
+const HINT_INK = rgb('#1E293B');
 const PRIMARY_INK = rgb('#064E3B');
 const PRIMARY_DEEP = rgb('#065F46');
 const BORDER = rgb('#E2E8F0');
@@ -1043,7 +1043,7 @@ test.describe('[Q] 문제 페이지', () => {
         expect(Math.abs(gap - 28), `실제 ${gap}px`).toBeLessThanOrEqual(0.5);
     });
 
-    test('[Q2] 힌트 제목은 hint-ink(#78350F): aside 힌트 Card, 마감 후 힌트 상자, 등록한 힌트', async ({ page }) => {
+    test('[Q2] 힌트 제목은 hint-ink(#1E293B, 이슈 #211 슬레이트): aside 힌트 Card, 마감 후 힌트 상자, 등록한 힌트', async ({ page }) => {
         await openQuiz(page);
         const aside = await colorOf(text(quizAside(page), '힌트'), '힌트');
         await openQuiz(page, expired(), [otherAnswer()]);
