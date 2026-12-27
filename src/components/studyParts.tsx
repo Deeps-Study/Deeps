@@ -27,7 +27,7 @@ const toneClass: Record<StatusTone, string> = {
     neutral: 'bg-surface-muted text-foreground-secondary',
     success: 'bg-primary-subtle text-primary-strong',
     danger: 'bg-error-subtle text-error-hover',
-    waiting: 'bg-hint-subtle text-hint-strong',
+    waiting: 'bg-hint-subtle text-hint-strong ring-1 ring-inset ring-hint-border',
 };
 
 export function StatusBadge({

@@ -8,7 +8,7 @@ import { FlameIcon } from './icons';
 
 /*
  * 연속 학습·배지 공용 조각(#203, docs/stage3-11-designer-answers.md).
- * 주황 토큰이 없어 원본 주황 대신 호박색 hint 토큰을 쓴다(불꽃 text-hint-strong).
+ * 불꽃은 테마색 streak 토큰(text-streak-strong)을 쓴다.
  */
 
 const skeletonBlock =
@@ -45,7 +45,7 @@ export function StreakAsideCard() {
                 className={cn(
                     'grid size-12 shrink-0 place-items-center rounded-2xl',
                     active
-                        ? 'bg-hint-subtle text-hint-strong'
+                        ? 'bg-streak-subtle text-streak-strong'
                         : 'bg-surface-muted text-foreground-muted',
                 )}
             >
