@@ -299,18 +299,27 @@ export const sectionOf = (page: Page, heading: string, contains: string) =>
 
 const BADGES = ['미제출', '제출 완료', '내가 낸 문제', '제출함', '미풀이'];
 
+/** #215(3-12f): 내가 출제한 문제 행의 보조 문구("출제자 {닉네임}" 대신), 제목 옆 배지, 상태 칸 "제출 N명" */
+export const MINE_NOTE = '내가 출제한 문제';
+export const MINE_BADGE = '내가 출제';
+export const submittedLabel = (n: number) => `제출 ${n}명`;
+/** 행의 출제자 자리 글: 내 문제는 "내가 출제한 문제", 아니면 출제자 닉네임 */
+export const creatorLine = (q: FakeQuiz) => (q.isCreator ? MINE_NOTE : q.creator);
+
 /**
- * 문제 행: 제목 글자에서 위로 올라가며 출제자 닉네임과 상태 배지 글자가 처음 함께 들어오는 조상.
+ * 문제 행: 제목 글자에서 위로 올라가며 출제자 자리 글과 상태 배지 글자가 처음 함께 들어오는 조상.
  * 배지가 없으면 여러 행을 담은 큰 조상이 잡혀 "다른 배지 없음" 검사에서 걸린다.
+ * #215: 내 문제 행은 출제자 자리가 "내가 출제한 문제"(옛 화면은 닉네임)이고 상태가 "제출 N명"(옛 화면은 "내가 낸 문제")이다.
+ * 제목 옆 "내가 출제" 배지만 든 작은 조상이 잡히지 않게 "내가 출제한 문제"(보조 문구)를 찾는다.
  */
 export const quizRow = (scope: Locator, q: FakeQuiz) =>
     scope
         .getByText(q.title, { exact: true })
         .first()
         .locator(
-            `xpath=ancestor::*[contains(normalize-space(.), "${q.creator}") and (${BADGES.map(
+            `xpath=ancestor::*[(contains(normalize-space(.), "${q.creator}")${q.isCreator ? ` or contains(normalize-space(.), "${MINE_NOTE}")` : ''}) and (${BADGES.map(
                 (b) => `contains(normalize-space(.), "${b}")`,
-            ).join(' or ')})][1]`,
+            ).join(' or ')} or (contains(normalize-space(.), "제출 ") and contains(normalize-space(.), "명")))][1]`,
         );
 
 /** 'YYYY-MM-DD'가 "2030. 03. 01", "2030.03.01", "2030-03-01", "2030년 3월 1일" 등으로 보이는지 */

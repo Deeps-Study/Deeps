@@ -748,26 +748,27 @@ test.describe('[C12] 문제 행 상태 배지는 폭이 모두 같고 글자가 
         expect(list.filter((b) => Math.abs(b.offset) > 1), `글자가 가운데: ${JSON.stringify(list)}`).toEqual([]);
     }
 
-    test('개요 진행 중인 문제: 미제출·제출 완료·내가 낸 문제', async ({ page }) => {
+    // #215(3-12f): 내 문제 행 상태 칸은 "제출 N명"(가짜 submittedCount 0)
+    test('개요 진행 중인 문제: 미제출·제출 완료·제출 0명(내 문제)', async ({ page }) => {
         await openStudyWith(page);
         const section = sectionOf(page, '진행 중인 문제', ONGOING.a.title);
         expectSame(
             await badgeBoxes(section, [
                 [ONGOING.a, '미제출'],
                 [ONGOING.c, '제출 완료'],
-                [ONGOING.d, '내가 낸 문제'],
+                [ONGOING.d, '제출 0명'],
             ]),
         );
     });
 
-    test('문제 탭 지난 문제: 제출함·미풀이·내가 낸 문제', async ({ page }) => {
+    test('문제 탭 지난 문제: 제출함·미풀이·제출 0명(내 문제)', async ({ page }) => {
         await openStudyWith(page, {}, `?tab=${encodeURIComponent('문제')}`);
         const section = sectionOf(page, '지난 문제', PAST.one.title);
         expectSame(
             await badgeBoxes(section, [
                 [PAST.one, '제출함'],
                 [PAST.two, '미풀이'],
-                [PAST.three, '내가 낸 문제'],
+                [PAST.three, '제출 0명'],
             ]),
         );
     });

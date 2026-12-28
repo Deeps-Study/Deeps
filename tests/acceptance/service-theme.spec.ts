@@ -23,6 +23,9 @@
 //    컬러 타일과 테마 타일은 같은 읽기를 쓰므로 읽기 실패는 두 타일에 각각 "불러오지 못했어요."와 [다시 시도]가 나온다.
 // 8. 완료 조건 7의 "기존 캡처와 비교"는 기존 인수 테스트(design-tokens 등)가 기본 테마로 계속 본다. 여기서는 기본 테마 사용자 화면의 계산 색이 옛 백엔드(테마 없음)와 같은지(홈)를 본다.
 // 9. 닉네임 컬러와 같이 쓸 때(15): 닉네임 진한 값 10종이 6테마의 연한 배경 위에서 4.5:1 이상이고, 화면에서도 6테마 × 가장 밝은 색 하나가 읽힌다.
+// [#215(3-12f) 변경] 테마 8종(ROSE_GARDEN 로즈 가든·FOREST_MOCHA 포레스트 모카 추가), 표시 이름은 한글(code·slug 유지),
+// 칸 순서는 Mint 맨 앞 + Figma 순서, 대표색 원(타일 20px·모달 32px) 대신 4색 팔레트 띠(docs/stage3-12f-palette-quest.md 3절, 팀장 확정 2026-12-28).
+// 위 해석 1·2의 "영문 이름"·"원 견본"·"6개"는 이 변경으로 바뀌었다. 새 요구의 자세한 검사는 stage3-12f.spec.ts.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { BROWSER_URL } from './support/env';
@@ -30,6 +33,7 @@ import { patchFakes, readFakes, resetFakes, type FakeCoinTransaction, type FakeS
 import { COLORS, THEMES } from './support/cosmetics-shape.mjs';
 import { contrastRatio, hexColor, sameColor as sameRgba, toSrgb } from './support/color';
 import { editorState, collectColors, study as FAKE_STUDY } from './support/screens';
+import { bandOf } from './support/palette';
 
 // ─── 문구 ──────────────────────────────────────────────────────
 const TILE_LABEL = '서비스 테마';
@@ -58,7 +62,8 @@ const PREVIEW_HELP = '탭을 눌러 문제·답변 화면 모양을 볼 수 있�
 type Def = {
     code: string;
     name: string;
-    swatch: string;
+    /** #215: 4색 팔레트 띠(왼→오, 표시용. 실제 토큰과 다를 수 있음) */
+    palette: [string, string, string, string];
     primary: string;
     on: string;
     hover: string;
@@ -78,23 +83,30 @@ type Def = {
     /** #211 3-12d: [grass-1, grass-2, grass-3](grass-0은 #f0f0f0 고정) */
     grass: [string, string, string];
 };
+// #215(3-12f): 칸 순서(Mint 맨 앞 + Figma 순서)·한글 이름·띠 4색(문서 3-1절), 새 테마 2종 토큰(문서 4절). 기존 6종 토큰 값은 그대로다.
 const DEFS: Def[] = [
-    { code: 'MINT_TERMINAL', name: 'Mint Terminal', swatch: '#10B981', primary: '#10b981', on: '#ffffff', hover: '#059669', strong: '#047857', subtle: '#ecfdf5', border: '#d1fae5', soft: '#a7f3d0', ink: '#064e3b', deep: '#065f46', focus: '#059669', glow: [16, 185, 129, 0.2], edge: null,
+    { code: 'MINT_TERMINAL', name: '민트 테라스', palette: ['#ECFDF5', '#A7F3D0', '#10B981', '#047857'], primary: '#10b981', on: '#ffffff', hover: '#059669', strong: '#047857', subtle: '#ecfdf5', border: '#d1fae5', soft: '#a7f3d0', ink: '#064e3b', deep: '#065f46', focus: '#059669', glow: [16, 185, 129, 0.2], edge: null,
         coin: ['#d1fae5', '#047857', '#064e3b'], streak: ['#d1fae5', '#a7f3d0', '#047857', '#064e3b'], grass: ['#cceedd', '#93e7a2', '#00d169'] },
-    { code: 'SKY_BREEZE', name: 'Sky Breeze', swatch: '#4994EC', primary: '#2f74d0', on: '#FFFFFF', hover: '#2866bc', strong: '#20469b', subtle: '#f0f7fd', border: '#e6f2fc', soft: '#9cc8f5', ink: '#152e65', deep: '#1a387c', focus: '#20469b', glow: [73, 148, 236, 0.3], edge: null,
-        coin: ['#e6f2fc', '#20469b', '#152e65'], streak: ['#e6f2fc', '#9cc8f5', '#20469b', '#152e65'], grass: ['#9cc8f5', '#4994ec', '#20469b'] },
-    { code: 'MIDNIGHT_CODER', name: 'Midnight Coder', swatch: '#354961', primary: '#354961', on: '#FFFFFF', hover: '#28384e', strong: '#354961', subtle: '#eef6f3', border: '#d4e9e0', soft: '#6790a1', ink: '#151b2a', deep: '#1f2d42', focus: '#6790a1', glow: [53, 73, 97, 0.2], edge: '#d4e9e0',
+    { code: 'MIDNIGHT_CODER', name: '미드나이트 오션', palette: ['#141B2B', '#2C485D', '#568D9F', '#CBE7DC'], primary: '#354961', on: '#FFFFFF', hover: '#28384e', strong: '#354961', subtle: '#eef6f3', border: '#d4e9e0', soft: '#6790a1', ink: '#151b2a', deep: '#1f2d42', focus: '#6790a1', glow: [53, 73, 97, 0.2], edge: '#d4e9e0',
         coin: ['#d4e9e0', '#354961', '#151b2a'], streak: ['#d4e9e0', '#6790a1', '#354961', '#151b2a'], grass: ['#d4e9e0', '#6790a1', '#354961'] },
-    { code: 'LAVENDER_STUDY', name: 'Lavender Study', swatch: '#624384', primary: '#624384', on: '#FFFFFF', hover: '#523670', strong: '#624384', subtle: '#f8f5fc', border: '#eee0eb', soft: '#c2a2dc', ink: '#3d2a54', deep: '#4e366a', focus: '#624384', glow: [98, 67, 132, 0.2], edge: null,
+    { code: 'SKY_BREEZE', name: '클리어 스카이', palette: ['#E1F0FA', '#93CAF4', '#2096EE', '#10469C'], primary: '#2f74d0', on: '#FFFFFF', hover: '#2866bc', strong: '#20469b', subtle: '#f0f7fd', border: '#e6f2fc', soft: '#9cc8f5', ink: '#152e65', deep: '#1a387c', focus: '#20469b', glow: [73, 148, 236, 0.3], edge: null,
+        coin: ['#e6f2fc', '#20469b', '#152e65'], streak: ['#e6f2fc', '#9cc8f5', '#20469b', '#152e65'], grass: ['#9cc8f5', '#4994ec', '#20469b'] },
+    { code: 'LAVENDER_STUDY', name: '라벤더 크림', palette: ['#F7EEE3', '#E1BCD7', '#C69FDD', '#603D82'], primary: '#624384', on: '#FFFFFF', hover: '#523670', strong: '#624384', subtle: '#f8f5fc', border: '#eee0eb', soft: '#c2a2dc', ink: '#3d2a54', deep: '#4e366a', focus: '#624384', glow: [98, 67, 132, 0.2], edge: null,
         coin: ['#eee0eb', '#624384', '#3d2a54'], streak: ['#eee0eb', '#c2a2dc', '#624384', '#3d2a54'], grass: ['#eee0eb', '#c2a2dc', '#624384'] },
-    { code: 'PEACH_BLOSSOM', name: 'Peach Blossom', swatch: '#F7D0D8', primary: '#f7d0d8', on: '#0F172A', hover: '#f0b7c3', strong: '#9a4034', subtle: '#fdf4e0', border: '#fbe9c8', soft: '#f9dede', ink: '#5e2218', deep: '#7a3125', focus: '#9a4034', glow: [247, 208, 216, 0.5], edge: null,
+    { code: 'ROSE_GARDEN', name: '로즈 가든', palette: ['#D7A3A2', '#FFDBDB', '#FFF8D5', '#92A970'], primary: '#506439', on: '#ffffff', hover: '#435431', strong: '#506439', subtle: '#fdf6f4', border: '#ffdbdb', soft: '#d7a3a2', ink: '#353f2d', deep: '#435431', focus: '#506439', glow: [80, 100, 57, 0.2], edge: null,
+        coin: ['#ffdbdb', '#506439', '#353f2d'], streak: ['#ffdbdb', '#d7a3a2', '#506439', '#353f2d'], grass: ['#d5dfc0', '#92a970', '#506439'] },
+    { code: 'FOREST_MOCHA', name: '포레스트 모카', palette: ['#6A3310', '#91AC67', '#577627', '#FBECD8'], primary: '#4e6b23', on: '#ffffff', hover: '#42591d', strong: '#4e6b23', subtle: '#fdf8f0', border: '#fbecd8', soft: '#91ac67', ink: '#492910', deep: '#6a3310', focus: '#4e6b23', glow: [78, 107, 35, 0.2], edge: null,
+        coin: ['#fbecd8', '#6a3310', '#492910'], streak: ['#fbecd8', '#91ac67', '#4e6b23', '#492910'], grass: ['#d3e0bd', '#91ac67', '#577627'] },
+    { code: 'PEACH_BLOSSOM', name: '피치 밀크', palette: ['#FFCCD6', '#FFDBDB', '#FFF3DD', '#FFE8C3'], primary: '#f7d0d8', on: '#0F172A', hover: '#f0b7c3', strong: '#9a4034', subtle: '#fdf4e0', border: '#fbe9c8', soft: '#f9dede', ink: '#5e2218', deep: '#7a3125', focus: '#9a4034', glow: [247, 208, 216, 0.5], edge: null,
         coin: ['#f9dede', '#9a4034', '#5e2218'], streak: ['#f7d0d8', '#f0b7c3', '#9a4034', '#5e2218'], grass: ['#f9dede', '#ee9fb0', '#b84a66'] },
-    { code: 'CYBER_YELLOW', name: 'Cyber Yellow', swatch: '#FBF889', primary: '#fbf889', on: '#0F172A', hover: '#e9e56a', strong: '#3a6871', subtle: '#f2f6e2', border: '#e4eec5', soft: '#d2e29f', ink: '#1d3439', deep: '#2a4b51', focus: '#3a6871', glow: [251, 248, 137, 0.5], edge: null,
+    { code: 'CYBER_YELLOW', name: '시트러스 웨이브', palette: ['#FFF877', '#CBE194', '#8BCDCD', '#35939E'], primary: '#fbf889', on: '#0F172A', hover: '#e9e56a', strong: '#3a6871', subtle: '#f2f6e2', border: '#e4eec5', soft: '#d2e29f', ink: '#1d3439', deep: '#2a4b51', focus: '#3a6871', glow: [251, 248, 137, 0.5], edge: null,
         coin: ['#e4eec5', '#3a6871', '#1d3439'], streak: ['#e4eec5', '#d2e29f', '#3a6871', '#1d3439'], grass: ['#d2e29f', '#5395a2', '#2a4b51'] },
 ];
-const MINT = DEFS[0];
-const SKY = DEFS[1];
 const defOf = (code: string) => DEFS.find((d) => d.code === code)!;
+const MINT = defOf('MINT_TERMINAL');
+const SKY = defOf('SKY_BREEZE');
+/** 코드 → 화면 표시 이름(#215 한글) */
+const nm = (code: string) => defOf(code).name;
 /** 토큰 이름 → Def 필드 */
 const FOLLOW: [string, keyof Def][] = [
     ['primary', 'primary'],
@@ -295,6 +307,22 @@ const circleBg = (scope: Locator, size: number) =>
         return null;
     }, size);
 
+/** #215: 범위 안 4색 팔레트 띠가 def.palette 순서·색 그대로다 */
+async function expectBand(scope: Locator, def: Def, where: string) {
+    const band = await bandOf(scope);
+    expect(band, `${where} ${def.name} 4색 띠`).not.toBeNull();
+    const got = band!.colors;
+    expect(
+        got.every((c, i) => is(c, def.palette[i])),
+        `${where} ${def.name} 띠 ${got.join(' | ')} 기대 ${def.palette.join(' | ')}`,
+    ).toBe(true);
+}
+/** #215: 대표색 원(타일 20px·모달 32px)이 더는 칠해지지 않는다 */
+async function expectNoCircle(scope: Locator, size: number, where: string) {
+    const bg = await circleBg(scope, size);
+    expect(bg === null || toSrgb(bg)[3] === 0, `${where}: ${size}px 대표색 원 ${bg}`).toBe(true);
+}
+
 /** 화면(또는 요소) 안에 시험용 상자를 두고 var(--color-이름)의 계산된 배경색을 읽는다 */
 async function tok(scope: Page | Locator, name: string): Promise<string> {
     if ('goto' in scope) {
@@ -380,7 +408,7 @@ async function openModal(page: Page, o: MyOptions = {}, width = 1280, height = 9
     await tile.click();
     const d = modalOf(page);
     await expect(d).toBeVisible();
-    await expect(radios(d)).toHaveCount(6);
+    await expect(radios(d)).toHaveCount(8);
     return { tile, d };
 }
 
@@ -391,15 +419,14 @@ test.use({ actionTimeout: 5_000 });
 // ═════════════════════════════════════════════════════════════
 test.describe('1. 마이페이지 서비스 테마 타일', () => {
     for (const def of DEFS) {
-        test(`${def.name}: 라벨·대표색 견본·영문 이름·"변경"·접근성 이름`, async ({ page }) => {
+        test(`${def.name}: 라벨·4색 띠(#215, 원 대신)·한글 이름·"변경"·접근성 이름`, async ({ page }) => {
             const tile = await openTile(page, { theme: def.code });
             await expect(tile).toContainText(TILE_LABEL);
             await expect(tile).toContainText(def.name);
             await expect(tile).toHaveAccessibleName(new RegExp(`^${TILE_LABEL}.*${def.name}.*변경하기$`));
             await expect(tile).toHaveAttribute('aria-haspopup', 'dialog');
-            const bg = await circleBg(tile, 20);
-            expect(bg, '견본 원').not.toBeNull();
-            expect(is(bg!, def.swatch), `견본 ${bg} 기대 대표색 ${def.swatch}`).toBe(true);
+            await expectBand(tile, def, '타일');
+            await expectNoCircle(tile, 20, '타일');
             expect((await rect(tile)).height, '타일 높이 44px 이상').toBeGreaterThanOrEqual(44);
             await expect(text(tile, '변경')).toBeVisible();
         });
@@ -448,19 +475,18 @@ test.describe('1. 마이페이지 서비스 테마 타일', () => {
 });
 
 // ═════════════════════════════════════════════════════════════
-// 2. 모달 6칸(완료 조건 2·4)
+// 2. 모달 8칸(완료 조건 2·4, #215에서 6 → 8칸)
 // ═════════════════════════════════════════════════════════════
-test.describe('2. 모달의 6칸', () => {
-    test('6종이 6-1 이름·대표색(견본 값) 그대로 순서대로, 괄호 설명은 없다', async ({ page }) => {
+test.describe('2. 모달의 8칸', () => {
+    test('8종이 #215 한글 이름·4색 띠로 순서대로(Mint 맨 앞 + Figma 순서), 대표색 원과 괄호 설명은 없다', async ({ page }) => {
         const { d } = await openModal(page, { theme: 'SKY_BREEZE', owned: ['LAVENDER_STUDY'] });
         await expect(d.getByRole('radiogroup', { name: TILE_LABEL, exact: true })).toHaveCount(1);
         const names = await radios(d).evaluateAll((els) => els.map((el) => (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim()));
-        expect(names).toHaveLength(6);
+        expect(names).toHaveLength(8);
         for (const [i, def] of DEFS.entries()) {
             expect(names[i], `${i + 1}번째 칸`).toContain(def.name);
-            const bg = await circleBg(radios(d).nth(i), 32);
-            expect(bg, `${def.name} 견본`).not.toBeNull();
-            expect(is(bg!, def.swatch), `${def.name} 견본 ${bg} 기대 ${def.swatch}(모달은 대표색 그대로)`).toBe(true);
+            await expectBand(radios(d).nth(i), def, `${i + 1}번째 칸`);
+            await expectNoCircle(radios(d).nth(i), 32, `${def.name} 칸`);
         }
         for (const note of ['다크', '에메랄드', '스카이 블루', '슬레이트']) expect((await shownText(d)), `칸에 "${note}" 설명 없음`).not.toContain(note);
     });
@@ -474,22 +500,22 @@ test.describe('2. 모달의 6칸', () => {
             for (const other of [IN_USE, OWNED, BUY_STATE].filter((s) => s !== want)) expect(t, `${def.name}에 ${other} 없음`).not.toContain(other);
         }
         // 색만으로 구분하지 않는다: 사용 중·구매 칸에는 아이콘도 있다
-        expect(await radioOf(d, 'Sky Breeze').locator('svg').count(), '사용 중 아이콘').toBeGreaterThanOrEqual(1);
-        expect(await radioOf(d, 'Peach Blossom').locator('svg').count(), '구매 아이콘').toBeGreaterThanOrEqual(1);
-        await expect(radioOf(d, 'Sky Breeze')).toHaveAttribute('aria-checked', 'true');
+        expect(await radioOf(d, nm('SKY_BREEZE')).locator('svg').count(), '사용 중 아이콘').toBeGreaterThanOrEqual(1);
+        expect(await radioOf(d, nm('PEACH_BLOSSOM')).locator('svg').count(), '구매 아이콘').toBeGreaterThanOrEqual(1);
+        await expect(radioOf(d, nm('SKY_BREEZE'))).toHaveAttribute('aria-checked', 'true');
         await expect(radios(d).and(d.locator('[aria-checked="true"]'))).toHaveCount(1);
     });
 
-    test('처음부터 Mint Terminal이 "사용 중", 나머지 5종은 "5코인 구매"', async ({ page }) => {
+    test('처음부터 민트 테라스(MINT_TERMINAL)가 "사용 중", 나머지 7종은 "5코인 구매"', async ({ page }) => {
         const { d } = await openModal(page);
-        expect(await shownText(radioOf(d, 'Mint Terminal'))).toContain(IN_USE);
-        await expect(radioOf(d, 'Mint Terminal')).toBeFocused();
+        expect(await shownText(radioOf(d, nm('MINT_TERMINAL')))).toContain(IN_USE);
+        await expect(radioOf(d, nm('MINT_TERMINAL'))).toBeFocused();
         for (const def of DEFS.slice(1)) expect(await shownText(radioOf(d, def.name)), def.name).toContain(BUY_STATE);
     });
 
     test('모달을 열면 지금 쓰는 칸에 포커스, Tab은 그 칸 → [닫기] → 적용 버튼 → 처음 순서로 돈다(미리보기는 건너뜀)', async ({ page }) => {
         const { d } = await openModal(page, { theme: 'PEACH_BLOSSOM', owned: ['LAVENDER_STUDY'] });
-        await expect(radioOf(d, 'Peach Blossom')).toBeFocused();
+        await expect(radioOf(d, nm('PEACH_BLOSSOM'))).toBeFocused();
         const seen: string[] = [];
         const here = () =>
             page.evaluate(() => {
@@ -508,20 +534,21 @@ test.describe('2. 모달의 6칸', () => {
     test('방향키(←↑ 이전, →↓ 다음)·Home·End로 칸이 바뀌고 바로 고른 칸이 된다', async ({ page }) => {
         const { d } = await openModal(page, { theme: 'MIDNIGHT_CODER' });
         const checked = () => d.locator('[role="radio"][aria-checked="true"]').evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText));
+        // #215 순서: 민트 테라스, 미드나이트 오션, 클리어 스카이, 라벤더 크림, 로즈 가든, 포레스트 모카, 피치 밀크, 시트러스 웨이브
         await page.keyboard.press('ArrowRight');
         expect(await checked()).toHaveLength(1);
-        expect((await checked())[0]).toContain('Lavender Study');
+        expect((await checked())[0]).toContain(nm('SKY_BREEZE'));
         await page.keyboard.press('ArrowDown');
-        expect((await checked())[0]).toContain('Peach Blossom');
+        expect((await checked())[0]).toContain(nm('LAVENDER_STUDY'));
         await page.keyboard.press('ArrowLeft');
-        expect((await checked())[0]).toContain('Lavender Study');
+        expect((await checked())[0]).toContain(nm('SKY_BREEZE'));
         await page.keyboard.press('ArrowUp');
-        expect((await checked())[0]).toContain('Midnight Coder');
+        expect((await checked())[0]).toContain(nm('MIDNIGHT_CODER'));
         await page.keyboard.press('End');
-        expect((await checked())[0]).toContain('Cyber Yellow');
+        expect((await checked())[0]).toContain(nm('CYBER_YELLOW'));
         await page.keyboard.press('Home');
-        expect((await checked())[0]).toContain('Mint Terminal');
-        await expect(radioOf(d, 'Mint Terminal')).toBeFocused();
+        expect((await checked())[0]).toContain(nm('MINT_TERMINAL'));
+        await expect(radioOf(d, nm('MINT_TERMINAL'))).toBeFocused();
         expect(await radios(d).evaluateAll((els) => els.filter((e) => (e as HTMLElement).tabIndex >= 0).length)).toBe(1);
     });
 
@@ -532,15 +559,15 @@ test.describe('2. 모달의 6칸', () => {
         expect(await isOff(applyOf(d))).toBe(true);
         expect(await applyOf(d).evaluate((el) => (el as HTMLButtonElement).disabled), 'disabled 속성이 아님').toBe(false);
         await expect(text(d, COST_NOTE)).toHaveCount(0);
-        await radioOf(d, 'Lavender Study').click();
+        await radioOf(d, nm('LAVENDER_STUDY')).click();
         await expect(applyOf(d)).toHaveText(APPLY);
         expect(await isOff(applyOf(d))).toBe(false);
         await expect(text(d, COST_NOTE)).toHaveCount(0);
-        await radioOf(d, 'Cyber Yellow').click();
+        await radioOf(d, nm('CYBER_YELLOW')).click();
         await expect(applyOf(d)).toHaveText(BUY);
         expect(await isOff(applyOf(d))).toBe(false);
         await expect(text(d, COST_NOTE)).toBeVisible();
-        await radioOf(d, 'Mint Terminal').click();
+        await radioOf(d, nm('MINT_TERMINAL')).click();
         await expect(applyOf(d), 'Mint는 항상 보유라 구매가 아니라 적용').toHaveText(APPLY);
         await expect(text(d, COST_NOTE)).toHaveCount(0);
         expect(await backendCalls('POST', PURCHASE)).toEqual([]);
@@ -552,7 +579,7 @@ test.describe('2. 모달의 6칸', () => {
 // 3. 미리보기(완료 조건 3)
 // ═════════════════════════════════════════════════════════════
 test.describe('3. 미리보기', () => {
-    test('모달 안 견본은 aria-hidden이고(바깥은 inert 아님, 안의 두 패널이 inert) 고른 칸(안 산 테마 포함) 6종의 토큰을 그대로 쓴다', async ({ page }) => {
+    test('모달 안 견본은 aria-hidden이고(바깥은 inert 아님, 안의 두 패널이 inert) 고른 칸(안 산 테마 포함) 8종의 토큰을 그대로 쓴다', async ({ page }) => {
         const { d } = await openModal(page);
         const preview = previewOf(d);
         await expect(preview).toHaveCount(1);
@@ -576,7 +603,7 @@ test.describe('3. 미리보기', () => {
         }
         await expect(text(d, PREVIEW_HELP), '견본 아래 도움말(견본 밖)').toHaveCount(1);
         expect(await text(d, PREVIEW_HELP).evaluate((el) => !el.closest('[aria-hidden="true"]')), '도움말은 숨김 영역 밖').toBe(true);
-        await radioOf(d, 'Sky Breeze').focus();
+        await radioOf(d, nm('SKY_BREEZE')).focus();
         const inside: boolean[] = [];
         for (let i = 0; i < 6; i++) {
             await page.keyboard.press('Tab');
@@ -585,7 +612,7 @@ test.describe('3. 미리보기', () => {
         expect(inside.some(Boolean), 'Tab이 견본 안에 닿음').toBe(false);
     });
 
-    test('미리보기만으로는 요청·코인·보유·적용이 안 바뀐다: 안 산 6종을 다 골라 보고 닫으면 화면은 원래 테마이고 저장소도 그대로', async ({ page }) => {
+    test('미리보기만으로는 요청·코인·보유·적용이 안 바뀐다: 안 산 테마를 다 골라 보고 닫으면 화면은 원래 테마이고 저장소도 그대로', async ({ page }) => {
         const { tile, d } = await openModal(page, { theme: 'LAVENDER_STUDY' });
         await headerBalance(page, BALANCE);
         const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
@@ -597,14 +624,14 @@ test.describe('3. 미리보기', () => {
         await button(d, CLOSE).click();
         await expect(d).toHaveCount(0);
         await expectTheme(page, defOf('LAVENDER_STUDY'), '닫은 뒤');
-        await expect(tile).toContainText('Lavender Study');
+        await expect(tile).toContainText(nm('LAVENDER_STUDY'));
         await headerBalance(page, BALANCE);
         expect(await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort())), '저장소 그대로').toBe(before);
         expect(await backendCalls('POST', PURCHASE)).toEqual([]);
         expect(await backendCalls('PUT', APPLY_PATH)).toEqual([]);
         // 다시 열면 지금 쓰는 칸이 고른 칸이다
         await tile.click();
-        await expect(radioOf(modalOf(page), 'Lavender Study')).toHaveAttribute('aria-checked', 'true');
+        await expect(radioOf(modalOf(page), nm('LAVENDER_STUDY'))).toHaveAttribute('aria-checked', 'true');
         expect(((await readFakes()).user as { coinBalance: number }).coinBalance).toBe(BALANCE);
     });
 });
@@ -617,7 +644,7 @@ test.describe('4. 구매·적용', () => {
         const { tile, d } = await openModal(page, { theme: 'MINT_TERMINAL', extra: { delays: { 'POST /users/me/cosmetics/purchase': 1_500 } } });
         await page.evaluate(() => ((window as unknown as { __qaMark: number }).__qaMark = 1));
         await headerBalance(page, BALANCE);
-        await radioOf(d, 'Sky Breeze').click();
+        await radioOf(d, nm('SKY_BREEZE')).click();
         const buy = applyOf(d);
         await expect(buy).toHaveText(BUY);
         await buy.dblclick();
@@ -631,9 +658,9 @@ test.describe('4. 구매·적용', () => {
         await expectTheme(page, SKY, '구매 직후(새로고침 없이)');
         await expectTheme(page.getByRole('status').filter({ hasText: TOAST }), SKY, '토스트');
         await headerBalance(page, BALANCE - 5);
-        await expect(tile).toContainText('Sky Breeze');
-        await expect(tile).toHaveAccessibleName(/Sky Breeze/);
-        expect(is((await circleBg(tile, 20))!, SKY.swatch)).toBe(true);
+        await expect(tile).toContainText(nm('SKY_BREEZE'));
+        await expect(tile).toHaveAccessibleName(new RegExp(SKY.name));
+        await expectBand(tile, SKY, '구매 뒤 타일');
         await expect(tile, '포커스는 타일로').toBeFocused({ timeout: 5_000 });
         const history = await boxOf(page, heading(page, HISTORY_TITLE));
         const row = history.getByRole('listitem').filter({ hasText: PURCHASE_REASON });
@@ -643,7 +670,7 @@ test.describe('4. 구매·적용', () => {
         expect(await page.evaluate(() => (window as unknown as { __qaMark?: number }).__qaMark), '새로고침 없음').toBe(1);
         await page.reload();
         await expect(heading(page, ME.nickname, 2)).toBeVisible({ timeout: 15_000 });
-        await expect(tileOf(page)).toContainText('Sky Breeze', { timeout: 15_000 });
+        await expect(tileOf(page)).toContainText(nm('SKY_BREEZE'), { timeout: 15_000 });
         await headerBalance(page, BALANCE - 5);
         await expectTheme(page, SKY, '새로고침 뒤');
         const fakes = await readFakes();
@@ -653,22 +680,22 @@ test.describe('4. 구매·적용', () => {
 
     test('잔액이 정확히 5이면 구매되고 0이 된다', async ({ page }) => {
         const { d } = await openModal(page, { balance: 5 });
-        await radioOf(d, 'Cyber Yellow').click();
+        await radioOf(d, nm('CYBER_YELLOW')).click();
         expect(await isOff(applyOf(d))).toBe(false);
         await applyOf(d).click();
         await expect(d).toHaveCount(0, { timeout: 10_000 });
         await headerBalance(page, 0);
-        await expect(tileOf(page)).toContainText('Cyber Yellow');
+        await expect(tileOf(page)).toContainText(nm('CYBER_YELLOW'));
         await expectTheme(page, defOf('CYBER_YELLOW'), '구매 뒤');
     });
 
     test('보유한 테마 적용: 잔액 그대로, 구매 요청 없음, 적용 요청 본문 { code }, 토스트, 새로고침 뒤에도 유지', async ({ page }) => {
         const { tile, d } = await openModal(page, { theme: 'MINT_TERMINAL', owned: ['LAVENDER_STUDY'] });
-        await radioOf(d, 'Lavender Study').click();
+        await radioOf(d, nm('LAVENDER_STUDY')).click();
         await applyOf(d).dblclick();
         await expect(d).toHaveCount(0, { timeout: 10_000 });
         await expectToast(page, TOAST);
-        await expect(tile).toContainText('Lavender Study');
+        await expect(tile).toContainText(nm('LAVENDER_STUDY'));
         await headerBalance(page, BALANCE);
         expect(await backendCalls('POST', PURCHASE), '구매 요청 없음').toEqual([]);
         const puts = await backendCalls('PUT', APPLY_PATH);
@@ -677,14 +704,14 @@ test.describe('4. 구매·적용', () => {
         expect(((await readFakes()).user as { coinBalance: number }).coinBalance).toBe(BALANCE);
         await expectTheme(page, defOf('LAVENDER_STUDY'), '적용 직후');
         await page.reload();
-        await expect(tileOf(page)).toContainText('Lavender Study', { timeout: 15_000 });
+        await expect(tileOf(page)).toContainText(nm('LAVENDER_STUDY'), { timeout: 15_000 });
         await expectTheme(page, defOf('LAVENDER_STUDY'), '새로고침 뒤');
     });
 
     test('기본 테마로 돌아가기는 코인이 안 든다: 적용 버튼, 요청 본문 { code: "MINT_TERMINAL" }, 화면이 Mint로', async ({ page }) => {
         const { tile, d } = await openModal(page, { theme: 'MIDNIGHT_CODER' });
         await expectTheme(page, defOf('MIDNIGHT_CODER'), '시작');
-        await radioOf(d, 'Mint Terminal').click();
+        await radioOf(d, nm('MINT_TERMINAL')).click();
         await expect(applyOf(d)).toHaveText(APPLY);
         await applyOf(d).click();
         await expect(d).toHaveCount(0, { timeout: 10_000 });
@@ -692,25 +719,25 @@ test.describe('4. 구매·적용', () => {
         expect(puts).toHaveLength(1);
         expect(puts[0].body).toEqual({ code: 'MINT_TERMINAL' });
         expect(await backendCalls('POST', PURCHASE)).toEqual([]);
-        await expect(tile).toContainText('Mint Terminal');
+        await expect(tile).toContainText(nm('MINT_TERMINAL'));
         await headerBalance(page, BALANCE);
         await expectTheme(page, MINT, '돌아간 뒤');
     });
 
     test('이미 가진 테마를 산 뒤 되돌려도 추가 차감이 없다(A 구매 → Mint → A)', async ({ page }) => {
         const { d } = await openModal(page);
-        await radioOf(d, 'Peach Blossom').click();
+        await radioOf(d, nm('PEACH_BLOSSOM')).click();
         await applyOf(d).click();
         await expect(d).toHaveCount(0, { timeout: 10_000 });
         await headerBalance(page, BALANCE - 5);
         await tileOf(page).click();
         const d2 = modalOf(page);
-        await radioOf(d2, 'Mint Terminal').click();
+        await radioOf(d2, nm('MINT_TERMINAL')).click();
         await applyOf(d2).click();
         await expect(d2).toHaveCount(0, { timeout: 10_000 });
         await tileOf(page).click();
         const d3 = modalOf(page);
-        await radioOf(d3, 'Peach Blossom').click();
+        await radioOf(d3, nm('PEACH_BLOSSOM')).click();
         await expect(applyOf(d3), '이미 산 테마는 구매가 아니라 적용').toHaveText(APPLY);
         await applyOf(d3).click();
         await expect(d3).toHaveCount(0, { timeout: 10_000 });
@@ -721,7 +748,7 @@ test.describe('4. 구매·적용', () => {
 
     test('다른 화면으로 옮겨도 테마가 그대로다(새로고침 없는 이동)', async ({ page }) => {
         const { d } = await openModal(page, { theme: 'MINT_TERMINAL', owned: ['LAVENDER_STUDY'] });
-        await radioOf(d, 'Lavender Study').click();
+        await radioOf(d, nm('LAVENDER_STUDY')).click();
         await applyOf(d).click();
         await expect(d).toHaveCount(0, { timeout: 10_000 });
         await page.evaluate(() => ((window as unknown as { __qaMark: number }).__qaMark = 1));
@@ -738,7 +765,7 @@ test.describe('4. 구매·적용', () => {
 test.describe('5. 잔액 부족', () => {
     test('잔액 4: 안 산 테마의 구매 버튼은 aria-disabled·"코인이 부족해요." 설명(빨강 아님), Tab이 닿고 눌러도 요청 없음, 산 테마 적용은 눌린다', async ({ page }) => {
         const { d } = await openModal(page, { theme: 'MINT_TERMINAL', owned: ['LAVENDER_STUDY'], balance: 4 });
-        await radioOf(d, 'Cyber Yellow').click();
+        await radioOf(d, nm('CYBER_YELLOW')).click();
         const buy = applyOf(d);
         await expect(buy).toHaveText(BUY);
         await expect.poll(() => isOff(buy)).toBe(true);
@@ -755,18 +782,18 @@ test.describe('5. 잔액 부족', () => {
         await page.waitForTimeout(500);
         expect(await backendCalls('POST', PURCHASE)).toEqual([]);
         await expect(d).toBeVisible();
-        await radioOf(d, 'Lavender Study').click();
+        await radioOf(d, nm('LAVENDER_STUDY')).click();
         await expect(applyOf(d)).toHaveText(APPLY);
         expect(await isOff(applyOf(d))).toBe(false);
         await expect(text(d, LOW)).toHaveCount(0);
         await applyOf(d).click();
         await expect(d).toHaveCount(0, { timeout: 10_000 });
-        await expect(tileOf(page)).toContainText('Lavender Study');
+        await expect(tileOf(page)).toContainText(nm('LAVENDER_STUDY'));
     });
 
     test('잔액을 모를 때(coinBalance 없음): 구매 버튼이 켜져 있고, 409면 "코인이 부족해요." 줄이 한 번 나오며 role=alert가 아니고 잔액을 다시 읽는다', async ({ page }) => {
         const { d } = await openModal(page, { balance: null });
-        await radioOf(d, 'Peach Blossom').click();
+        await radioOf(d, nm('PEACH_BLOSSOM')).click();
         const buy = applyOf(d);
         expect(await isOff(buy)).toBe(false);
         const before = (await backendCalls('GET', '/users/me')).length;
@@ -781,14 +808,14 @@ test.describe('5. 잔액 부족', () => {
 
     test('잔액이 충분하다고 알았는데 서버가 409: 같은 줄, 잔액·적용 테마 그대로, 다시 읽음', async ({ page }) => {
         const { d } = await openModal(page, { extra: { errors: { 'POST /users/me/cosmetics/purchase': nest(409, LOW) } } });
-        await radioOf(d, 'Sky Breeze').click();
+        await radioOf(d, nm('SKY_BREEZE')).click();
         const before = (await backendCalls('GET', '/users/me')).length;
         await applyOf(d).click();
         await expect(text(d, LOW)).toHaveCount(1, { timeout: 10_000 });
         await expect(d.getByRole('alert')).toHaveCount(0);
         await expect.poll(async () => (await backendCalls('GET', '/users/me')).length).toBeGreaterThan(before);
         await headerBalance(page, BALANCE);
-        await expect(tileOf(page)).toContainText('Mint Terminal');
+        await expect(tileOf(page)).toContainText(nm('MINT_TERMINAL'));
         await expectTheme(page, MINT, '409 뒤');
     });
 });
@@ -800,21 +827,21 @@ test.describe('6. 실패', () => {
     ] as [string, Partial<FakeState>][]) {
         test(`구매 ${name}: role=alert 오류 줄, 잔액·적용 테마 그대로, 모달 유지, 다시 누를 수 있다`, async ({ page }) => {
             const { tile, d } = await openModal(page, { extra });
-            await radioOf(d, 'Sky Breeze').click();
+            await radioOf(d, nm('SKY_BREEZE')).click();
             await applyOf(d).click();
             await expect(d.getByRole('alert')).toHaveText(FAILED, { timeout: 10_000 });
             await expect(d).toBeVisible();
             await headerBalance(page, BALANCE);
-            await expect(tile).toContainText('Mint Terminal');
+            await expect(tile).toContainText(nm('MINT_TERMINAL'));
             await expectTheme(page, MINT, '실패 뒤');
             expect(await isOff(applyOf(d)), '다시 누를 수 있음').toBe(false);
             await expect(applyOf(d)).toHaveText(BUY);
-            expect(await shownText(radioOf(d, 'Sky Breeze'))).toContain(BUY_STATE);
-            expect(await shownText(radioOf(d, 'Mint Terminal'))).toContain(IN_USE);
+            expect(await shownText(radioOf(d, nm('SKY_BREEZE')))).toContain(BUY_STATE);
+            expect(await shownText(radioOf(d, nm('MINT_TERMINAL')))).toContain(IN_USE);
             await patchFakes({ errors: { 'POST /users/me/cosmetics/purchase': null }, failures: { '/users/me/cosmetics/purchase': null } });
             await applyOf(d).click();
             await expect(d).toHaveCount(0, { timeout: 10_000 });
-            await expect(tile).toContainText('Sky Breeze');
+            await expect(tile).toContainText(nm('SKY_BREEZE'));
             await headerBalance(page, BALANCE - 5);
             await expectTheme(page, SKY, '재시도 성공 뒤');
         });
@@ -822,11 +849,11 @@ test.describe('6. 실패', () => {
 
     test('보유한 테마 적용 실패(500): 오류 줄, 적용 테마 그대로, 잔액 그대로', async ({ page }) => {
         const { tile, d } = await openModal(page, { owned: ['LAVENDER_STUDY'], extra: { errors: { 'PUT /users/me/cosmetics/theme': nest(500) } } });
-        await radioOf(d, 'Lavender Study').click();
+        await radioOf(d, nm('LAVENDER_STUDY')).click();
         await applyOf(d).click();
         await expect(d.getByRole('alert')).toBeVisible({ timeout: 10_000 });
         await expect(d).toBeVisible();
-        await expect(tile).toContainText('Mint Terminal');
+        await expect(tile).toContainText(nm('MINT_TERMINAL'));
         await expectTheme(page, MINT, '실패 뒤');
         await headerBalance(page, BALANCE);
         expect(await isOff(applyOf(d))).toBe(false);
@@ -836,7 +863,7 @@ test.describe('6. 실패', () => {
 // ═════════════════════════════════════════════════════════════
 // 7~9. 모든 화면 적용·고정색·대비(완료 조건 7·8·9·15)
 // ═════════════════════════════════════════════════════════════
-test.describe('7. 테마 6종의 토큰·고정색·대비(designer 5-2·5-4 표)', () => {
+test.describe('7. 테마 8종의 토큰·고정색·대비(designer 5-2·5-4 표, #215 새 2종은 3-12f 4절)', () => {
     for (const def of DEFS) {
         test(`${def.name}: 따르는 토큰 10개와 글로우·가장자리가 표 값, 고정색은 그대로, 대비 기준 통과`, async ({ page }) => {
             await openMypage(page, { theme: def.code });
@@ -864,7 +891,7 @@ test.describe('7. 테마 6종의 토큰·고정색·대비(designer 5-2·5-4 표
         });
     }
 
-    test('닉네임 컬러 진한 값 10종이 6테마의 연한 배경·흰색·canvas에서 모두 4.5:1 이상이다(15)', async () => {
+    test('닉네임 컬러 진한 값 10종이 8테마의 연한 배경·흰색·canvas에서 모두 4.5:1 이상이다(15)', async () => {
         for (const def of DEFS) {
             for (const bg of [def.subtle, '#ffffff', '#f8fafc']) {
                 for (const c of COLORS) {
@@ -920,12 +947,12 @@ test.describe('7. 테마 6종의 토큰·고정색·대비(designer 5-2·5-4 표
         });
     }
 
-    test('#211 DEFS 표: Sky Breeze 외 모든 테마의 대표색(swatch)이 primary와 같고(Sky는 흰 글자용으로 primary만 진해졌고 타일 대표색은 그대로 #4994EC) 테마 코드·이름·순서가 그대로다', () => {
-        for (const d of DEFS) expect(d.swatch.toLowerCase(), `${d.name} swatch`).toBe(d.code === 'SKY_BREEZE' ? '#4994ec' : d.primary.toLowerCase());
-        expect(DEFS.map((d) => d.name)).toEqual(['Mint Terminal', 'Sky Breeze', 'Midnight Coder', 'Lavender Study', 'Peach Blossom', 'Cyber Yellow']);
+    test('#215 DEFS 표: 칸 순서·한글 이름이 3-12f 3-1절 표(팀장 확정)와 같고 code는 그대로다', () => {
+        expect(DEFS.map((d) => d.name)).toEqual(['민트 테라스', '미드나이트 오션', '클리어 스카이', '라벤더 크림', '로즈 가든', '포레스트 모카', '피치 밀크', '시트러스 웨이브']);
+        expect(DEFS.map((d) => d.code)).toEqual(['MINT_TERMINAL', 'MIDNIGHT_CODER', 'SKY_BREEZE', 'LAVENDER_STUDY', 'ROSE_GARDEN', 'FOREST_MOCHA', 'PEACH_BLOSSOM', 'CYBER_YELLOW']);
     });
 
-    test('Sky Breeze: 흰 글자(on-primary #ffffff)가 primary #2f74d0·primary-hover #2866bc 바탕 위에서 4.5:1 이상이다(PM 변경, 표 계산)', () => {
+    test('클리어 스카이(SKY_BREEZE): 흰 글자(on-primary #ffffff)가 primary #2f74d0·primary-hover #2866bc 바탕 위에서 4.5:1 이상이다(PM 변경, 표 계산)', () => {
         expect(SKY.on.toLowerCase()).toBe('#ffffff');
         expect(SKY.primary).toBe('#2f74d0');
         expect(SKY.hover).toBe('#2866bc');
@@ -936,7 +963,7 @@ test.describe('7. 테마 6종의 토큰·고정색·대비(designer 5-2·5-4 표
     for (const def of DEFS) {
         test(`${def.name}: 화면의 기본 버튼(모달 적용 버튼)이 primary 바탕·on-primary 글자로 그려지고 4.5:1(Mint는 기존 값), "변경"이 읽힌다`, async ({ page }) => {
             const { tile, d } = await openModal(page, { theme: def.code });
-            await radioOf(d, def.code === 'SKY_BREEZE' ? 'Peach Blossom' : 'Sky Breeze').click();
+            await radioOf(d, def.code === 'SKY_BREEZE' ? nm('PEACH_BLOSSOM') : nm('SKY_BREEZE')).click();
             const apply = applyOf(d);
             await expect(apply).toHaveText(BUY);
             const [bg, fg] = await apply.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
@@ -1016,7 +1043,7 @@ async function learnStorage(page: Page) {
                 found = Object.entries(await dumpStorage(page)).find(([, v]) => normalize(v).includes('skybreeze'));
                 return !!found;
             },
-            { message: '서버 값(Sky Breeze)에 맞춘 값이 localStorage에 있어야 한다(T10)', timeout: 10_000 },
+            { message: '서버 값(SKY_BREEZE)에 맞춘 값이 localStorage에 있어야 한다(T10)', timeout: 10_000 },
         )
         .toBe(true);
     const [key, observed] = found!;
@@ -1037,7 +1064,7 @@ test.describe('9. 유지·첫 화면 전 적용·허용 목록·로그아웃', (
     test('적용하면 저장소에 그 테마가 들고(서버 값과 일치), 다른 탭(새 페이지)에서도 같은 테마로 열린다', async ({ page, context }) => {
         const { d } = await openModal(page, { owned: ['LAVENDER_STUDY'] });
         const before = await dumpStorage(page);
-        await radioOf(d, 'Lavender Study').click();
+        await radioOf(d, nm('LAVENDER_STUDY')).click();
         await applyOf(d).click();
         await expect(d).toHaveCount(0, { timeout: 10_000 });
         await expect
@@ -1148,7 +1175,7 @@ test.describe('9. 유지·첫 화면 전 적용·허용 목록·로그아웃', (
 // 10. 기본 테마 보호(완료 조건 7)
 // ═════════════════════════════════════════════════════════════
 test.describe('10. 기본 테마 보호', () => {
-    test('Mint Terminal 사용자(새 백엔드)의 홈은 테마 기능이 없는 옛 백엔드 화면과 계산된 색이 모두 같다', async ({ page }) => {
+    test('기본 테마(MINT_TERMINAL) 사용자(새 백엔드)의 홈은 테마 기능이 없는 옛 백엔드 화면과 계산된 색이 모두 같다', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 900 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await signIn(page);
@@ -1201,7 +1228,7 @@ test.describe('11. 읽기 실패·읽는 중', () => {
             await waitHydrated(retry);
             await patchFakes({ errors: { 'GET /users/me/cosmetics': null } });
             await retry.click();
-            await expect(tileOf(page)).toContainText('Mint Terminal', { timeout: 10_000 });
+            await expect(tileOf(page)).toContainText(nm('MINT_TERMINAL'), { timeout: 10_000 });
         });
     }
 });
@@ -1249,10 +1276,10 @@ test.describe('13. 320px', () => {
         expect(b.y, '테마가 가운데').toBeLessThan(c.y);
         expect(b.x + b.width, '타일이 화면 안').toBeLessThanOrEqual(320 + 0.5);
         expect(b.height).toBeGreaterThanOrEqual(44);
-        await expect(tile).toContainText('Midnight Coder');
+        await expect(tile).toContainText(nm('MIDNIGHT_CODER'));
     });
 
-    test('모달·미리보기: 가로 스크롤 없음, 6칸이 줄바꿈되고 이름이 잘리지 않으며 칸 44px 이상, 견본이 모달 안에 있고, 하단 버튼이 겹치지 않고 화면 안에 보인다', async ({ page }) => {
+    test('모달·미리보기: 가로 스크롤 없음, 8칸이 줄바꿈되고 이름이 잘리지 않으며 칸 44px 이상, 견본이 모달 안에 있고, 하단 버튼이 겹치지 않고 화면 안에 보인다', async ({ page }) => {
         const { d } = await openModal(page, { theme: 'MINT_TERMINAL' }, 320, 568);
         expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
         const dr = await rect(d);
@@ -1275,12 +1302,18 @@ test.describe('13. 320px', () => {
                 }).length,
             );
             expect(clipped, `${def.name} 글이 잘림`).toBe(0);
-            const over = await radio.evaluate((el, w) => Array.from(el.querySelectorAll('*')).some((e) => e.getBoundingClientRect().right > w + 0.5), r.x + r.width);
+            // #215: 고른 칸 체크 원(aria-hidden 장식)은 설계 3-3절대로 칸 오른쪽 위 모서리에 걸친다. 글(글자가 있는 요소)만 칸 안이어야 하고, 체크 원도 모달 밖으로는 안 나간다
+            const over = await radio.evaluate(
+                (el, w) => Array.from(el.querySelectorAll('*')).some((e) => (e.textContent ?? '').trim() !== '' && !e.closest('[aria-hidden="true"]') && e.getBoundingClientRect().right > w + 0.5),
+                r.x + r.width,
+            );
             expect(over, `${def.name} 안 글이 칸 밖으로 넘침`).toBe(false);
+            const outOfDialog = await radio.evaluate((el, right) => Array.from(el.querySelectorAll('*')).some((e) => e.getBoundingClientRect().right > right + 0.5), dr.x + dr.width);
+            expect(outOfDialog, `${def.name} 칸 안 요소가 모달 밖으로 나감`).toBe(false);
         }
         expect(ys.size, '여러 줄로 줄바꿈').toBeGreaterThanOrEqual(3);
         // 미리보기 견본이 모달 폭 안
-        await radioOf(d, 'Cyber Yellow').click();
+        await radioOf(d, nm('CYBER_YELLOW')).click();
         const preview = previewOf(d);
         await preview.scrollIntoViewIfNeeded();
         const pr = await rect(preview);
@@ -1425,7 +1458,7 @@ test.describe('3-2. 미리보기 견본 v2', () => {
         await expectActive(preview, '답변', SKY, true);
         await expectActive(preview, '문제', SKY, false);
         await expectShowing(preview, '답변');
-        await radioOf(d, 'Lavender Study').click();
+        await radioOf(d, nm('LAVENDER_STUDY')).click();
         await expectActive(preview, '답변', defOf('LAVENDER_STUDY'), true);
         await expectShowing(preview, '답변');
         await tabClick(preview, '문제');
@@ -1462,7 +1495,7 @@ test.describe('3-2. 미리보기 견본 v2', () => {
         expect(await backendCalls('PUT', APPLY_PATH)).toEqual([]);
         await expectTheme(page, defOf('LAVENDER_STUDY'), '탭을 누른 뒤 화면');
         await headerBalance(page, BALANCE);
-        await expect(radioOf(d, 'Lavender Study')).toHaveAttribute('aria-checked', 'true');
+        await expect(radioOf(d, nm('LAVENDER_STUDY'))).toHaveAttribute('aria-checked', 'true');
     });
 
     test('조건 4·15: 견본 안에 포커스 가능 요소가 없고 두 패널이 inert이며, 탭은 키보드(Tab·Enter·Space·방향키)로 바뀌지 않는다', async ({ page }) => {
@@ -1484,7 +1517,7 @@ test.describe('3-2. 미리보기 견본 v2', () => {
             }
         }
         await tabClick(preview, '문제');
-        await radioOf(d, 'Midnight Coder').focus();
+        await radioOf(d, nm('MIDNIGHT_CODER')).focus();
         const keys = ['Enter', 'Space', 'ArrowRight', 'ArrowLeft', 'Tab', 'Tab', 'Shift+Tab', 'Home', 'End'];
         for (const k of keys) {
             await page.keyboard.press(k);
@@ -1495,10 +1528,10 @@ test.describe('3-2. 미리보기 견본 v2', () => {
         expect(await radios(d).evaluateAll((els) => els.filter((e) => (e as HTMLElement).tabIndex >= 0).length), '칸 목록은 그대로 하나만 tab 정류장').toBe(1);
     });
 
-    test('조건 6: 견본 바깥의 data-theme는 고른 칸의 slug이고 6종 모두 문제·답변 패널의 색 쓰임이 고른 칸 토큰이다', async ({ page }) => {
+    test('조건 6: 견본 바깥의 data-theme는 고른 칸의 slug이고 8종 모두 문제·답변 패널의 색 쓰임이 고른 칸 토큰이다', async ({ page }) => {
         const { d } = await openModal(page);
         const preview = previewOf(d);
-        const slugs: Record<string, string> = { MINT_TERMINAL: 'mint-terminal', SKY_BREEZE: 'sky-breeze', MIDNIGHT_CODER: 'midnight-coder', LAVENDER_STUDY: 'lavender-study', PEACH_BLOSSOM: 'peach-blossom', CYBER_YELLOW: 'cyber-yellow' };
+        const slugs: Record<string, string> = { MINT_TERMINAL: 'mint-terminal', SKY_BREEZE: 'sky-breeze', MIDNIGHT_CODER: 'midnight-coder', LAVENDER_STUDY: 'lavender-study', PEACH_BLOSSOM: 'peach-blossom', CYBER_YELLOW: 'cyber-yellow', ROSE_GARDEN: 'rose-garden', FOREST_MOCHA: 'forest-mocha' };
         let firstPostBg: string | undefined;
         let firstPostColor: string | undefined;
         for (const def of DEFS) {
@@ -1617,7 +1650,7 @@ test.describe('3-2. 미리보기 견본 v2', () => {
     });
 
     for (const screen of ['MIDNIGHT_CODER', 'MINT_TERMINAL']) {
-        test(`조건 12: 실제 화면이 ${screen}일 때 견본 밑줄은 견본 자신이 Midnight Coder일 때만 "내 선택"·O 글자에 있다`, async ({ page }) => {
+        test(`조건 12: 실제 화면이 ${screen}일 때 견본 밑줄은 견본 자신이 MIDNIGHT_CODER일 때만 "내 선택"·O 글자에 있다`, async ({ page }) => {
             const { d } = await openModal(page, { theme: screen, owned: ['MINT_TERMINAL', 'MIDNIGHT_CODER'] });
             await expectTheme(page, defOf(screen), '실제 화면');
             if (screen === 'MIDNIGHT_CODER') expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), '실제 화면 data-theme(Midnight 밑줄이 켜지는 조건)').toBe('midnight-coder');
@@ -1643,9 +1676,9 @@ test.describe('3-2. 미리보기 견본 v2', () => {
         });
     }
 
-    // 문서는 "7개 테마 모두 4.5 이상"이라 했지만 이 저장소 테마는 6종이고, Mint(흰 글자 on #10B981)는 대비가 2.54라 문서의 전제("on-primary가 보장")가 맞지 않는다.
+    // 문서는 "7개 테마 모두 4.5 이상"이라 했지만 이 저장소 테마는 6종(#215 뒤 8종)이고, Mint(흰 글자 on #10B981)는 대비가 2.54라 문서의 전제("on-primary가 보장")가 맞지 않는다.
     // Mint는 실제 화면 주 버튼과 같은 토큰 쌍(조건 6에서 확인)이므로 이 검사에서 뺀다. 팀장 확인 필요.
-    test('조건 13: Mint를 뺀 5종은 "저장하기" 글자와 배경 대비가 4.5 이상이다("댓글 등록"은 테마와 무관한 inverse/surface라 조건 6에서 본다)', async ({ page }) => {
+    test('조건 13: Mint를 뺀 7종은 "저장하기" 글자와 배경 대비가 4.5 이상이다("댓글 등록"은 테마와 무관한 inverse/surface라 조건 6에서 본다)', async ({ page }) => {
         const { d } = await openModal(page);
         const preview = previewOf(d);
         for (const def of DEFS.slice(1)) {
@@ -1661,7 +1694,8 @@ test.describe('3-2. 미리보기 견본 v2', () => {
     });
 });
 
-// 이 파일이 쓰는 코드 목록과 계약 파일의 6종이 같은지(테마가 늘면 표를 고쳐야 함을 알림)
-test('테마 코드 6종이 계약(cosmetics-shape)과 같은 순서다', () => {
-    expect(DEFS.map((d) => d.code)).toEqual(THEMES);
+// 이 파일이 쓰는 코드 목록과 계약 파일의 8종이 같은지(테마가 늘면 표를 고쳐야 함을 알림). #215: 화면 칸 순서는 백엔드 순서와 달라 집합으로 본다
+test('테마 코드 8종이 계약(cosmetics-shape)과 같다', () => {
+    expect([...DEFS.map((d) => d.code)].sort()).toEqual([...THEMES].sort());
+    expect(THEMES).toHaveLength(8);
 });
