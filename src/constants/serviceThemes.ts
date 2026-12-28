@@ -1,7 +1,7 @@
 /*
- * 서비스 테마 6종(#207, designer 4·5절). 순서·이름·대표색(견본)은 기획 6-1 그대로다.
- * - slug: html의 data-theme 값이자 localStorage에 두는 값. 서버·저장소의 문자열을 속성에 그대로 넣지 않고 이 표로만 바꾼다.
- * - swatchClass: 타일·모달 견본(대표색). Tailwind가 찾도록 클래스 이름을 글자 그대로 적는다.
+ * 서비스 테마 8종(#207, #215 3-12f). 순서는 기본(Mint) 맨 앞 + Figma 나열 순서, 이름은 한글 표시 이름이다.
+ * - code·slug는 그대로 둔다(서버 코드, html data-theme 값). 서버·저장소의 문자열을 속성에 그대로 넣지 않고 이 표로만 바꾼다.
+ * - palette: 타일·모달의 4색 띠(왼→오, 표시용). 실제 화면 색 토큰과 다를 수 있다.
  * 색 토큰 값은 globals.css의 [data-theme='slug'] 블록 한 곳에 있다.
  */
 
@@ -9,16 +9,18 @@ export interface ServiceThemeOption {
     code: string;
     slug: string;
     name: string;
-    swatchClass: string;
+    palette: readonly [string, string, string, string];
 }
 
 export const SERVICE_THEMES: readonly ServiceThemeOption[] = [
-    { code: 'MINT_TERMINAL', slug: 'mint-terminal', name: 'Mint Terminal', swatchClass: 'bg-[#10B981]' },
-    { code: 'SKY_BREEZE', slug: 'sky-breeze', name: 'Sky Breeze', swatchClass: 'bg-[#4994EC]' },
-    { code: 'MIDNIGHT_CODER', slug: 'midnight-coder', name: 'Midnight Coder', swatchClass: 'bg-[#354961]' },
-    { code: 'LAVENDER_STUDY', slug: 'lavender-study', name: 'Lavender Study', swatchClass: 'bg-[#624384]' },
-    { code: 'PEACH_BLOSSOM', slug: 'peach-blossom', name: 'Peach Blossom', swatchClass: 'bg-[#F7D0D8]' },
-    { code: 'CYBER_YELLOW', slug: 'cyber-yellow', name: 'Cyber Yellow', swatchClass: 'bg-[#FBF889]' },
+    { code: 'MINT_TERMINAL', slug: 'mint-terminal', name: '민트 테라스', palette: ['#ECFDF5', '#A7F3D0', '#10B981', '#047857'] },
+    { code: 'MIDNIGHT_CODER', slug: 'midnight-coder', name: '미드나이트 오션', palette: ['#141B2B', '#2C485D', '#568D9F', '#CBE7DC'] },
+    { code: 'SKY_BREEZE', slug: 'sky-breeze', name: '클리어 스카이', palette: ['#E1F0FA', '#93CAF4', '#2096EE', '#10469C'] },
+    { code: 'LAVENDER_STUDY', slug: 'lavender-study', name: '라벤더 크림', palette: ['#F7EEE3', '#E1BCD7', '#C69FDD', '#603D82'] },
+    { code: 'ROSE_GARDEN', slug: 'rose-garden', name: '로즈 가든', palette: ['#D7A3A2', '#FFDBDB', '#FFF8D5', '#92A970'] },
+    { code: 'FOREST_MOCHA', slug: 'forest-mocha', name: '포레스트 모카', palette: ['#6A3310', '#91AC67', '#577627', '#FBECD8'] },
+    { code: 'PEACH_BLOSSOM', slug: 'peach-blossom', name: '피치 밀크', palette: ['#FFCCD6', '#FFDBDB', '#FFF3DD', '#FFE8C3'] },
+    { code: 'CYBER_YELLOW', slug: 'cyber-yellow', name: '시트러스 웨이브', palette: ['#FFF877', '#CBE194', '#8BCDCD', '#35939E'] },
 ];
 
 export const DEFAULT_THEME_CODE = 'MINT_TERMINAL';

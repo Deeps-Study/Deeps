@@ -53,10 +53,11 @@ const skeletonBlock =
 const focusRing =
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
-/** 견본이 흰 바탕과 구분이 약한 대표색에는 윤곽을 더한다 */
-const PALE = new Set(['SKY_BREEZE', 'CYBER_YELLOW']);
-
-function Swatch({
+/**
+ * 4색 팔레트 띠(#215, 설계 3-3·3-4절). 표시용 색이라 style로 칠한다.
+ * 연한 칸이 흰 바탕에서 사라지지 않게 모든 띠에 같은 얇은 안쪽 테두리를 준다(칸 위에 겹친 장식).
+ */
+function PaletteBand({
     theme,
     size,
 }: {
@@ -67,12 +68,24 @@ function Swatch({
         <span
             aria-hidden="true"
             className={cn(
-                size === 'sm' ? 'size-5' : 'size-8',
-                'shrink-0 rounded-full',
-                theme.swatchClass,
-                PALE.has(theme.code) && 'ring-1 ring-foreground/15 ring-inset',
+                'relative flex shrink-0 overflow-hidden',
+                size === 'sm' ? 'h-4 w-10 rounded-sm' : 'h-6 w-full rounded-md',
             )}
-        />
+        >
+            {theme.palette.map((color, index) => (
+                <span
+                    key={index}
+                    className="flex-1"
+                    style={{ backgroundColor: color }}
+                />
+            ))}
+            <span
+                className={cn(
+                    'pointer-events-none absolute inset-0 ring-1 ring-foreground/10 ring-inset',
+                    size === 'sm' ? 'rounded-sm' : 'rounded-md',
+                )}
+            />
+        </span>
     );
 }
 
@@ -231,7 +244,7 @@ function ThemeDialog({
                 role="radiogroup"
                 aria-label={LABEL}
                 onKeyDown={handleKeyDown}
-                className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3"
+                className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4"
             >
                 {SERVICE_THEMES.map((option, index) => {
                     const checked = option.code === chosen;
@@ -248,7 +261,7 @@ function ThemeDialog({
                             tabIndex={checked ? 0 : -1}
                             onClick={() => choose(index)}
                             className={cn(
-                                'flex min-h-[96px] min-w-0 flex-col items-center gap-1.5 rounded-xl border-2 bg-surface p-2 text-center hover:cursor-pointer',
+                                'relative flex min-h-[88px] min-w-0 flex-col items-center gap-1.5 rounded-xl border-2 bg-surface p-2 text-center hover:cursor-pointer',
                                 focusRing,
                                 checked
                                     ? 'border-primary-strong bg-primary-subtle ring-2 ring-primary-border'
@@ -257,7 +270,15 @@ function ThemeDialog({
                                       : 'border-dashed border-border-strong',
                             )}
                         >
-                            <Swatch theme={option} size="md" />
+                            {checked && (
+                                <span
+                                    aria-hidden="true"
+                                    className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-primary-strong text-surface"
+                                >
+                                    <CheckIcon className="size-3" />
+                                </span>
+                            )}
+                            <PaletteBand theme={option} size="md" />
                             <span className="text-xs leading-4 font-black break-words">
                                 {option.name}
                             </span>
@@ -271,9 +292,7 @@ function ThemeDialog({
                                           : 'text-coin-strong',
                                 )}
                             >
-                                {isCurrent ? (
-                                    <CheckIcon className="mr-0.5 inline size-3 align-[-2px]" />
-                                ) : !has ? (
+                                {!isCurrent && !has ? (
                                     <CoinsIcon className="mr-0.5 inline size-3 align-[-2px]" />
                                 ) : null}
                                 {isCurrent
@@ -408,7 +427,7 @@ export function ServiceThemeTile() {
                     </span>
                 </span>
                 <span className="mt-2 flex items-center gap-2">
-                    <Swatch theme={selected} size="sm" />
+                    <PaletteBand theme={selected} size="sm" />
                     <span className="min-w-0 text-sm font-black text-foreground-body">
                         {selected.name}
                     </span>

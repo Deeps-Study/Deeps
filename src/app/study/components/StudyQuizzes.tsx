@@ -54,13 +54,15 @@ const rowState = (quiz: DeepsItemResponse, past: boolean): RowState => {
 };
 
 function RowIcon({ state }: { state: RowState }) {
-    const strong = state === 'submitted' || state === 'mine';
     return (
         <span
             aria-hidden="true"
             className={cn(
                 'grid size-9 place-items-center rounded-xl border',
-                strong
+                // 내가 출제한 문제(#215, 설계 2-2절): 기본 버튼과 같은 primary / on-primary 짝
+                state === 'mine'
+                    ? 'border-primary bg-primary text-on-primary'
+                    : state === 'submitted'
                     ? 'border-primary-border bg-primary-subtle text-primary-hover'
                     : state === 'incorrect'
                       ? 'border-border bg-surface text-foreground-subtle'
@@ -74,8 +76,14 @@ function RowIcon({ state }: { state: RowState }) {
     );
 }
 
-/** 행 메타 "출제자 {닉네임}". 긴 닉네임은 한 줄 말줄임 */
+/** 행 메타 "출제자 {닉네임}"(내 문제는 "내가 출제한 문제"). 긴 닉네임은 한 줄 말줄임 */
 function QuizMeta({ quiz }: { quiz: DeepsItemResponse }) {
+    if (quiz.isCreator)
+        return (
+            <p className="mt-1 truncate text-xs font-bold text-primary-strong">
+                내가 출제한 문제
+            </p>
+        );
     return (
         <p className="mt-1 truncate text-xs text-foreground-muted">
             출제자{' '}
@@ -105,11 +113,18 @@ function QuizRow({
     /** 지난 문제 행(결과 아이콘) */
     past?: boolean;
 }) {
+    const mine = quiz.isCreator;
     return (
         <li>
             <Link
                 href={`/study/${studyId}/quiz/${quiz.id}`}
-                className="group grid grid-cols-[36px_minmax(0,1fr)] gap-x-3 gap-y-2 p-5 transition hover:bg-primary-subtle/30 sm:grid-cols-[36px_minmax(0,1fr)_110px_76px_16px] sm:items-center sm:gap-3"
+                className={cn(
+                    'group grid grid-cols-[36px_minmax(0,1fr)] gap-x-3 gap-y-2 p-5 transition sm:grid-cols-[36px_minmax(0,1fr)_110px_76px_16px] sm:items-center sm:gap-3',
+                    // 내가 출제한 문제(#215): 테마와 무관한 중립 바탕. 왼쪽 세로 테두리는 넣지 않는다(PM)
+                    mine
+                        ? 'bg-canvas hover:bg-surface-muted'
+                        : 'hover:bg-primary-subtle/30',
+                )}
             >
                 <RowIcon state={rowState(quiz, past)} />
                 <div className="min-w-0">
@@ -117,6 +132,11 @@ function QuizRow({
                         <h3 className="line-clamp-2 text-sm font-extrabold text-foreground group-hover:text-primary-strong sm:line-clamp-1">
                             {quiz.title}
                         </h3>
+                        {mine && (
+                            <span className="shrink-0 rounded-md bg-primary-strong px-1.5 py-0.5 text-[10px] leading-4 font-black text-surface">
+                                내가 출제
+                            </span>
+                        )}
                         <TypeTag
                             type={deepsTypeOf(quiz.type)}
                             className="shrink-0"
@@ -129,7 +149,12 @@ function QuizRow({
                     {when}
                     {badge}
                 </div>
-                <ChevronRightIcon className="hidden size-4 text-border-strong sm:block" />
+                <ChevronRightIcon
+                    className={cn(
+                        'hidden size-4 sm:block',
+                        mine ? 'text-primary-strong' : 'text-border-strong',
+                    )}
+                />
             </Link>
         </li>
     );
@@ -138,13 +163,20 @@ function QuizRow({
 // 넓은 폭에서는 76px 열을 채워 배지 폭이 모두 같다(Figma .status, #158 8단계 C12).
 const rowBadgeClass = 'justify-self-start sm:w-full sm:justify-center';
 
+/** 내 문제 상태 칸: "제출 N명"(#215). 옛 응답처럼 제출 수가 숫자가 아니면 "내가 낸 문제" */
+function MineBadge({ quiz }: { quiz: DeepsItemResponse }) {
+    const count: unknown = quiz.submittedCount;
+    return (
+        <StatusBadge tone="success" className={rowBadgeClass}>
+            {typeof count === 'number' && Number.isFinite(count)
+                ? `제출 ${count}명`
+                : '내가 낸 문제'}
+        </StatusBadge>
+    );
+}
+
 function OngoingBadge({ quiz }: { quiz: DeepsItemResponse }) {
-    if (quiz.isCreator)
-        return (
-            <StatusBadge tone="success" className={rowBadgeClass}>
-                내가 낸 문제
-            </StatusBadge>
-        );
+    if (quiz.isCreator) return <MineBadge quiz={quiz} />;
     if (quiz.isSubmitted)
         return (
             <StatusBadge tone="success" className={rowBadgeClass}>
@@ -155,12 +187,7 @@ function OngoingBadge({ quiz }: { quiz: DeepsItemResponse }) {
 }
 
 function PastBadge({ quiz }: { quiz: DeepsItemResponse }) {
-    if (quiz.isCreator)
-        return (
-            <StatusBadge tone="success" className={rowBadgeClass}>
-                내가 낸 문제
-            </StatusBadge>
-        );
+    if (quiz.isCreator) return <MineBadge quiz={quiz} />;
     // 결과 필드(#170)가 있으면 정답·오답·채점 대기, 없으면 지금처럼 제출함
     const result = resultOf(quiz.myResult);
     if (result) return <ResultBadge result={result} className={rowBadgeClass} />;
