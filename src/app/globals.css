@@ -307,6 +307,66 @@
     --color-tab-indicator: #3a6871;
 }
 
+[data-theme='rose-garden'] {
+    /* Figma 팔레트 로즈 가든 (#215, 3-12f). primary·ink는 Figma 값 */
+    --color-primary: #506439;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #435431;
+    --color-primary-strong: #506439;
+    --color-primary-subtle: #fdf6f4;
+    --color-primary-border: #ffdbdb;
+    --color-primary-soft: #d7a3a2;
+    --color-primary-ink: #353f2d;
+    --color-primary-deep: #435431;
+    --color-focus: #506439;
+    --color-primary-glow: rgb(80 100 57 / 0.2);
+    --color-primary-edge: transparent;
+    --color-coin-subtle: #ffdbdb;
+    --color-coin-strong: #506439;
+    --color-coin-ink: #353f2d;
+    --color-streak-subtle: #ffdbdb;
+    --color-streak-border: #d7a3a2;
+    --color-streak-strong: #506439;
+    --color-streak-ink: #353f2d;
+    --color-grass-1: #d5dfc0;
+    --color-grass-2: #92a970;
+    --color-grass-3: #506439;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
+    --color-tab-indicator: #506439;
+}
+
+[data-theme='forest-mocha'] {
+    /* Figma 팔레트 포레스트 모카 (#215, 3-12f). primary·ink는 Figma 값 */
+    --color-primary: #4e6b23;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #42591d;
+    --color-primary-strong: #4e6b23;
+    --color-primary-subtle: #fdf8f0;
+    --color-primary-border: #fbecd8;
+    --color-primary-soft: #91ac67;
+    --color-primary-ink: #492910;
+    --color-primary-deep: #6a3310;
+    --color-focus: #4e6b23;
+    --color-primary-glow: rgb(78 107 35 / 0.2);
+    --color-primary-edge: transparent;
+    --color-coin-subtle: #fbecd8;
+    --color-coin-strong: #6a3310;
+    --color-coin-ink: #492910;
+    --color-streak-subtle: #fbecd8;
+    --color-streak-border: #91ac67;
+    --color-streak-strong: #4e6b23;
+    --color-streak-ink: #492910;
+    --color-grass-1: #d3e0bd;
+    --color-grass-2: #91ac67;
+    --color-grass-3: #577627;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
+    --color-tab-indicator: #4e6b23;
+}
+
 @keyframes toast-fade {
     0% {
         opacity: 0;
