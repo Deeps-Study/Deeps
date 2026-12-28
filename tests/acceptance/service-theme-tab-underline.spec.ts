@@ -21,13 +21,22 @@ import { contrastRatio, toSrgb } from './support/color';
 
 const THEMES = [
     { code: 'MINT_TERMINAL', name: 'Mint Terminal', primary: 'rgb(16, 185, 129)' },
-    { code: 'SKY_BREEZE', name: 'Sky Breeze', primary: 'rgb(73, 148, 236)' },
+    { code: 'SKY_BREEZE', name: 'Sky Breeze', primary: 'rgb(47, 116, 208)' },
     { code: 'MIDNIGHT_CODER', name: 'Midnight Coder', primary: 'rgb(53, 73, 97)' },
     { code: 'LAVENDER_STUDY', name: 'Lavender Study', primary: 'rgb(98, 67, 132)' },
     { code: 'PEACH_BLOSSOM', name: 'Peach Blossom', primary: 'rgb(247, 208, 216)' },
     { code: 'CYBER_YELLOW', name: 'Cyber Yellow', primary: 'rgb(251, 248, 137)' },
 ] as const;
 const MINT_UNDERLINE = 'rgb(16, 185, 129)';
+/** --color-tab-indicator 토큰(PM 변경 뒤에도 6테마 모두 지금 값 그대로) */
+const INDICATOR: Record<string, string> = {
+    MINT_TERMINAL: 'rgb(16, 185, 129)',
+    SKY_BREEZE: 'rgb(32, 70, 155)',
+    MIDNIGHT_CODER: 'rgb(53, 73, 97)',
+    LAVENDER_STUDY: 'rgb(98, 67, 132)',
+    PEACH_BLOSSOM: 'rgb(154, 64, 52)',
+    CYBER_YELLOW: 'rgb(58, 104, 113)',
+};
 
 const ME = { id: 'user-1', nickname: '서연 (테스트)', email: 'seoyeon@example.com' };
 
@@ -119,6 +128,7 @@ for (const t of THEMES) {
             await expect(s.ready(page)).toBeVisible({ timeout: 20_000 });
             await expect.poll(() => tokenColor(page, 'primary'), { timeout: 12_000 }).toBe(t.primary);
             await expect(page.getByRole('link', { name: s.tab, exact: true }).or(page.getByRole('tab', { name: s.tab, exact: true })).filter({ visible: true }).first()).toBeVisible();
+            expect(await tokenColor(page, 'tab-indicator'), `${t.name} --color-tab-indicator`).toBe(INDICATOR[t.code]);
             await page.waitForTimeout(400);
             const m = await measure(page, s.tab);
             expect(m.selected, `선택된 탭(${s.tab}) 수`).toBeGreaterThanOrEqual(1);
