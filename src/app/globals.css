@@ -159,9 +159,9 @@
 
 [data-theme='sky-breeze'] {
     /* Figma 색상 조합 Sky Breeze (#211, 3-12d) */
-    --color-primary: #4994ec;
-    --color-on-primary: #0f172a;
-    --color-primary-hover: #3f87de;
+    --color-primary: #2f74d0;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #2866bc;
     --color-primary-strong: #20469b;
     --color-primary-subtle: #f0f7fd;
     --color-primary-border: #e6f2fc;
@@ -181,8 +181,8 @@
     --color-grass-1: #9cc8f5;
     --color-grass-2: #4994ec;
     --color-grass-3: #20469b;
-    --color-header: #f0f7fd;
-    --color-header-border: #9cc8f5;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
     --color-page: #f6fafe;
     --color-tab-indicator: #20469b;
 }
@@ -211,9 +211,9 @@
     --color-grass-1: #d4e9e0;
     --color-grass-2: #6790a1;
     --color-grass-3: #354961;
-    --color-header: #eef6f3;
-    --color-header-border: #6790a1;
-    --color-page: #f6fafc;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
     --color-tab-indicator: #354961;
 }
 
@@ -241,9 +241,9 @@
     --color-grass-1: #eee0eb;
     --color-grass-2: #c2a2dc;
     --color-grass-3: #624384;
-    --color-header: #f8f5fc;
-    --color-header-border: #c2a2dc;
-    --color-page: #fbf9f5;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
     --color-tab-indicator: #624384;
 }
 
@@ -271,9 +271,9 @@
     --color-grass-1: #f9dede;
     --color-grass-2: #ee9fb0;
     --color-grass-3: #b84a66;
-    --color-header: #fdf4f4;
-    --color-header-border: #f0b7c3;
-    --color-page: #fef9ee;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
     --color-tab-indicator: #9a4034;
 }
 
@@ -301,9 +301,9 @@
     --color-grass-1: #d2e29f;
     --color-grass-2: #5395a2;
     --color-grass-3: #2a4b51;
-    --color-header: #eef8f8;
-    --color-header-border: #d2e29f;
-    --color-page: #fdfcd0;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
     --color-tab-indicator: #3a6871;
 }
 
