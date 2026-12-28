@@ -11,11 +11,20 @@ import {
     secondaryButtonClass,
 } from '@/components/studyParts';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
-import type { DeepsDetailModel } from '@/types/deeps';
+import { parseBounty } from '@/app/study/[studyId]/quiz/[quizId]/components/bountyParts';
+import type { DeepsBountyModel, DeepsDetailModel } from '@/types/deeps';
 import type { StudyResponse } from '@/types/study';
 import { hasEditorContent } from '@/utils/editor';
 import { deadlineRange, formatMonthDayKo, kstDate } from '@/utils/kstDate';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
+import {
+    BountyFields,
+    BountyReadOnly,
+    bountyBody,
+    emptyBountyValues,
+    isBountyType,
+    type BountyValues,
+} from './BountyFields';
 import {
     HintFields,
     emptyBoughtIndex,
@@ -39,6 +48,7 @@ import {
  * - 마감은 날짜(한국 시간), 스터디 기간과 같은 달력으로 고른다(#172). 본문 { title, description, deadline, hints, solution } + 유형 필드(#170)
  * - 힌트는 최대 3칸(#178, HintFields.tsx). 옛 백엔드 상세로 연 수정 화면만 hint 한 칸으로 보낸다.
  * - 수정은 문제 화면과 같은 주소에서 열리고, 열 때 최신 문제를 다시 읽어 수정할 수 있는지 본다.
+ * - #217 코인 현상금: 출제 화면은 유형 칸 아래 카드(BountyFields.tsx), 수정 화면은 현상금 문제만 보이기만 한다.
  */
 
 const MarkdownEditor = dynamic(
@@ -72,6 +82,10 @@ export interface QuizValues {
     solution: string;
     /** #170 문제 유형과 정답 */
     quiz: QuizTypeValues;
+    /** #217 출제 화면 현상금 */
+    bounty: BountyValues;
+    /** #217 수정 화면: 저장된 현상금(바꿀 수 없음). 현상금 문제가 아니면 null */
+    savedBounty: DeepsBountyModel | null;
 }
 
 const emptyValues = (): QuizValues => ({
@@ -81,6 +95,8 @@ const emptyValues = (): QuizValues => ({
     deadline: '',
     solution: '',
     quiz: emptyTypeValues(),
+    bounty: emptyBountyValues(),
+    savedBounty: null,
 });
 
 async function failureMessage(res: Response, fallback: string) {
@@ -208,6 +224,14 @@ function QuizForm({
     const [deadline, setDeadline] = useState(initial.deadline);
     const [solution, setSolution] = useState(initial.solution);
     const [quizType, setQuizType] = useState(initial.quiz);
+    const [bounty, setBounty] = useState(initial.bounty);
+    const savedBounty = initial.savedBounty;
+    // #217 현상금을 걸 수 없는 유형을 고르면 끈다(다시 돌아와도 켜지지 않는다).
+    const changeQuizType = (next: QuizTypeValues) => {
+        setQuizType(next);
+        if (!isBountyType(next.type))
+            setBounty((prev) => (prev.on ? { ...prev, on: false } : prev));
+    };
     const [submitting, setSubmitting] = useState(false);
     const submittingRef = useRef(false);
     const [error, setError] = useState('');
@@ -267,6 +291,7 @@ function QuizForm({
                     ...hintBody(hints, method),
                     solution,
                     ...typeBody(quizType),
+                    ...(method === 'POST' ? bountyBody(bounty, quizType.type) : {}),
                 }),
             });
             if (res.status === 401) {
@@ -341,7 +366,25 @@ function QuizForm({
                         />
                     </div>
 
-                    <QuizTypeFields values={quizType} onChange={setQuizType} />
+                    <QuizTypeFields
+                        values={quizType}
+                        onChange={changeQuizType}
+                        lockedTypes={savedBounty ? ['SUBJECTIVE', 'CODE'] : undefined}
+                    />
+
+                    {method === 'POST' && (
+                        <BountyFields
+                            type={quizType.type}
+                            values={bounty}
+                            onChange={setBounty}
+                        />
+                    )}
+                    {method === 'PATCH' && savedBounty && (
+                        <BountyReadOnly
+                            difficulty={savedBounty.difficulty}
+                            prize={savedBounty.prize}
+                        />
+                    )}
 
                     <HintFields
                         values={hints}
@@ -631,6 +674,8 @@ export function EditQuizForm({
                         deadline: kstDate(new Date(deeps.expiredAt).getTime()),
                         solution: deeps.explanation ?? '',
                         quiz: typeValuesOf(deeps),
+                        bounty: emptyBountyValues(),
+                        savedBounty: parseBounty(deeps.bounty),
                     },
                 });
             } catch {

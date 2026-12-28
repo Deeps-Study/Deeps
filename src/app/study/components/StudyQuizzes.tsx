@@ -14,6 +14,7 @@ import {
     Clock3Icon,
     PencilLineIcon,
     PlusIcon,
+    SkullIcon,
     XIcon,
 } from '@/components/icons';
 import {
@@ -53,7 +54,12 @@ const rowState = (quiz: DeepsItemResponse, past: boolean): RowState => {
         : 'unsubmitted';
 };
 
-function RowIcon({ state }: { state: RowState }) {
+/** #217 목록 행이 현상금 문제인지(옛 백엔드·null이면 아님) */
+const isBountyRow = (quiz: DeepsItemResponse) =>
+    !!quiz.bounty && typeof quiz.bounty === 'object';
+
+/** 행 아이콘. 현상금 문제(#217)는 칸 색은 그대로 두고 글리프만 Skull */
+function RowIcon({ state, bounty }: { state: RowState; bounty: boolean }) {
     return (
         <span
             aria-hidden="true"
@@ -69,23 +75,29 @@ function RowIcon({ state }: { state: RowState }) {
                       : 'border-border bg-surface text-border-strong',
             )}
         >
-            {state === 'submitted' && <CheckIcon className="size-4" />}
-            {state === 'incorrect' && <XIcon className="size-4" />}
-            {state === 'mine' && <PencilLineIcon className="size-4" />}
+            {bounty ? (
+                <SkullIcon className="size-4" />
+            ) : (
+                <>
+                    {state === 'submitted' && <CheckIcon className="size-4" />}
+                    {state === 'incorrect' && <XIcon className="size-4" />}
+                    {state === 'mine' && <PencilLineIcon className="size-4" />}
+                </>
+            )}
         </span>
     );
 }
 
-/** 행 메타 "출제자 {닉네임}"(내 문제는 "내가 출제한 문제"). 긴 닉네임은 한 줄 말줄임 */
+/**
+ * 행 메타 "출제자 {닉네임}"(내 문제는 "내가 출제한 문제"). 긴 닉네임은 한 줄 말줄임.
+ * 현상금 문제(#217)는 끝에 " · 코인 현상금"을 붙이고, 닉네임만 줄어든다.
+ */
 function QuizMeta({ quiz }: { quiz: DeepsItemResponse }) {
-    if (quiz.isCreator)
-        return (
-            <p className="mt-1 truncate text-xs font-bold text-primary-strong">
-                내가 출제한 문제
-            </p>
-        );
-    return (
-        <p className="mt-1 truncate text-xs text-foreground-muted">
+    const bounty = isBountyRow(quiz);
+    const lead = quiz.isCreator ? (
+        '내가 출제한 문제'
+    ) : (
+        <>
             출제자{' '}
             {quiz.creator?.nickname ? (
                 <NicknameText
@@ -95,6 +107,17 @@ function QuizMeta({ quiz }: { quiz: DeepsItemResponse }) {
             ) : (
                 '탈퇴한 사용자'
             )}
+        </>
+    );
+    const tone = quiz.isCreator
+        ? 'font-bold text-primary-strong'
+        : 'text-foreground-muted';
+    if (!bounty)
+        return <p className={cn('mt-1 truncate text-xs', tone)}>{lead}</p>;
+    return (
+        <p className={cn('mt-1 flex min-w-0 text-xs', tone)}>
+            <span className="min-w-0 truncate">{lead}</span>
+            <span className="shrink-0 whitespace-pre">{' · 코인 현상금'}</span>
         </p>
     );
 }
@@ -126,7 +149,10 @@ function QuizRow({
                         : 'hover:bg-primary-subtle/30',
                 )}
             >
-                <RowIcon state={rowState(quiz, past)} />
+                <RowIcon
+                    state={rowState(quiz, past)}
+                    bounty={isBountyRow(quiz)}
+                />
                 <div className="min-w-0">
                     <div className="flex min-w-0 items-start gap-2 sm:items-center">
                         <h3 className="line-clamp-2 text-sm font-extrabold text-foreground group-hover:text-primary-strong sm:line-clamp-1">
