@@ -116,6 +116,9 @@ function myFakes(code: string, streak: Streak): Partial<FakeState> {
 // ─── 찾기 도우미 ───────────────────────────────────────────────
 const signIn = (page: Page) => page.context().addCookies([{ name: 'refresh_token', value: 'refresh-e2e', url: BROWSER_URL }]);
 const text = (scope: Page | Locator, t: string) => scope.getByText(t, { exact: true }).filter({ visible: true });
+/** #215(3-12f): 사이드바 안내 문장. 문서 1-3절대로 "…풀면" 뒤에 줄바꿈(<br>)이 들어가 공백이 글에서 빠져도 같은 문장으로 본다 */
+const noteText = (scope: Page | Locator, t: string) =>
+    scope.getByText(new RegExp(`^\\s*${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*')}\\s*$`)).filter({ visible: true });
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true }).filter({ visible: true });
 const profileLink = (page: Page) => page.getByRole('banner').locator('a[href="/mypage"]').filter({ visible: true });
 
@@ -392,7 +395,7 @@ test.describe('B. 마이페이지(ACTIVE)에서 테마 6종 × 코인 칩·잔�
             }
 
             // 사이드바 월간 퀘스트 안내(완료 조건 7)
-            const note = text(page, NOTE_SOLVE_2);
+            const note = noteText(page, NOTE_SOLVE_2);
             await expect(note).toBeVisible();
             const [nb, nf] = [await bgOf(note), await colorOf(note)];
             expect(is(nb, def.coin[0]), `${def.name} 퀘스트 안내 바탕 ${nb} 기대 coin-subtle ${def.coin[0]}`).toBe(true);

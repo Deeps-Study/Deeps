@@ -71,9 +71,10 @@ async function open(page: Page, balance: number, price: unknown) {
     await tile.click();
     const d = page.getByRole('dialog', { name: '서비스 테마', exact: true });
     await expect(d).toBeVisible();
-    await expect(d.getByRole('radio')).toHaveCount(6);
-    // 안 가진 테마(Sky Breeze)를 고른다
-    const radio = d.getByRole('radio').filter({ hasText: 'Sky Breeze' });
+    // #215(3-12f): 테마 8종, 표시 이름은 한글(SKY_BREEZE = "클리어 스카이")
+    await expect(d.getByRole('radio')).toHaveCount(8);
+    // 안 가진 테마(SKY_BREEZE)를 고른다
+    const radio = d.getByRole('radio').filter({ hasText: '클리어 스카이' });
     await radio.click();
     const buy = d.getByRole('button', { name: IN_USE_OR_BUY });
     return { d, radio, buy };

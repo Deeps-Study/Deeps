@@ -1532,7 +1532,9 @@ const L = {
 } satisfies Record<string, ListQuiz>;
 const LIST: ListQuiz[] = Object.values(L);
 const TAG_OF: Record<QuizType, string> = { MULTIPLE_CHOICE: '객관식', OX: 'O/X', SUBJECTIVE: '주관식', CODE: '코드' };
-const LIST_BADGES = ['미제출', '제출 완료', '내가 낸 문제', '제출함', '미풀이', '정답', '오답', '채점 대기'];
+// #215(3-12f): 내 문제 행 상태 칸은 "제출 N명"(가짜 submittedCount 0). 옛 "내가 낸 문제"는 어느 행에도 없어야 한다.
+const MINE_STATUS = '제출 0명';
+const LIST_BADGES = ['미제출', '제출 완료', '내가 낸 문제', '제출함', '미풀이', '정답', '오답', '채점 대기', MINE_STATUS];
 
 function listFakes(quizTypes = true): Partial<FakeState> {
     const base = studyFakes({ quizzes: LIST });
@@ -1544,13 +1546,13 @@ function listFakes(quizTypes = true): Partial<FakeState> {
     return { ...base, responses: { ...base.responses, [key]: items } };
 }
 
-/** 문제 행: 제목에서 위로 올라가 출제자와 배지 글이 처음 함께 들어오는 조상 */
+/** 문제 행: 제목에서 위로 올라가 출제자 자리 글(내 문제는 "내가 출제한 문제", #215)과 배지 글이 처음 함께 들어오는 조상 */
 const rowOf = (scope: Locator, q: FakeQuiz) =>
     scope
         .getByText(q.title, { exact: true })
         .first()
         .locator(
-            `xpath=ancestor::*[contains(normalize-space(.), "${q.creator}") and (${LIST_BADGES.map((b) => `contains(normalize-space(.), "${b}")`).join(' or ')})][1]`,
+            `xpath=ancestor::*[(contains(normalize-space(.), "${q.creator}")${q.isCreator ? ' or contains(normalize-space(.), "내가 출제한 문제")' : ''}) and (${LIST_BADGES.map((b) => `contains(normalize-space(.), "${b}")`).join(' or ')})][1]`,
         );
 
 const svgClasses = (row: Locator) =>
@@ -1575,7 +1577,7 @@ test.describe('20. 문제 목록: 유형 태그와 마감 전후 배지', () => 
     const ongoingCases: [ListQuiz, string][] = [
         [L.mcOpen, '미제출'],
         [L.oxOpen, '제출 완료'],
-        [L.codeOpen, '내가 낸 문제'],
+        [L.codeOpen, MINE_STATUS],
         [L.subOpen, '미제출'],
     ];
 
@@ -1597,7 +1599,7 @@ test.describe('20. 문제 목록: 유형 태그와 마감 전후 배지', () => 
         const wrong = await expectRow(past, L.wrong, INCORRECT);
         await expectRow(past, L.pending, PENDING);
         await expectRow(past, L.skipped, '미풀이');
-        await expectRow(past, L.mine, '내가 낸 문제');
+        await expectRow(past, L.mine, MINE_STATUS);
         const c = await svgClasses(correct);
         expect(c.some((cls) => CHECK_ICON.test(cls)), `정답 행 확인 아이콘: ${JSON.stringify(c)}`).toBe(true);
         expect(c.some((cls) => X_ICON.test(cls)), '정답 행에 엑스 없음').toBe(false);

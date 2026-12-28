@@ -39,7 +39,8 @@ export const COLORS = [
     { code: 'CANDY_PINK', name: '캔디 핑크', swatch: '#F472B6', ink: '#BE185D' },
     { code: 'MINT_CYAN', name: '민트 시안', swatch: '#2DD4BF', ink: '#0F766E' },
 ];
-export const THEMES = ['MINT_TERMINAL', 'SKY_BREEZE', 'MIDNIGHT_CODER', 'LAVENDER_STUDY', 'PEACH_BLOSSOM', 'CYBER_YELLOW'];
+/** 테마 8종(백엔드 THEME_CODES 순서 = 보유 목록 순서). #215(3-12f)에서 ROSE_GARDEN·FOREST_MOCHA 추가(deeps-server#81·#82). 화면의 칸 순서는 이것과 다르다. */
+export const THEMES = ['MINT_TERMINAL', 'SKY_BREEZE', 'MIDNIGHT_CODER', 'LAVENDER_STUDY', 'PEACH_BLOSSOM', 'CYBER_YELLOW', 'ROSE_GARDEN', 'FOREST_MOCHA'];
 const KINDS = { NICKNAME_COLOR: { codes: COLORS.map((c) => c.code), price: COLOR_PRICE, reason: REASON.COLOR }, THEME: { codes: THEMES, price: THEME_PRICE, reason: REASON.THEME } };
 
 const nest = (status, message) => ({ status, body: { statusCode: status, message, error: 'Error' } });

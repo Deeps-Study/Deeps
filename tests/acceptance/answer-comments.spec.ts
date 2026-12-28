@@ -1540,7 +1540,7 @@ const metaOf = (row: Locator, nickname: string) => row.getByText(new RegExp(`출
 const COUNT_RE = /추천\s*\d|댓글\s*\d/;
 
 test.describe('23·24. 지난 문제 행에 "추천 N · 댓글 N"이 없고 메타는 "출제자 {닉네임}", 메타 색 대비', () => {
-    test('제출함·미풀이·내가 낸 문제·진행 중: 수치 없음, 아이콘 없음, 대비 4.5 이상', async ({ page }) => {
+    test('제출함·미풀이·내 문제(제출 N명)·진행 중: 수치 없음, 아이콘 없음, 대비 4.5 이상', async ({ page }) => {
         await openRows(page, [listItem(P1), listItem(P2), listItem(P3), listItem(O1)]);
         const past = sectionOf(page, '지난 문제', P1.title);
         await expect(past).toBeVisible({ timeout: 15_000 });
@@ -1550,8 +1550,9 @@ test.describe('23·24. 지난 문제 행에 "추천 N · 댓글 N"이 없고 메
             const t = await visualText(row);
             expect(t, `${q.title} 수치 없음`).not.toMatch(COUNT_RE);
             expect(t, q.title).not.toMatch(/추천|댓글/);
-            const meta = metaOf(row, q.creator);
-            expect(await visualText(meta), `${q.title} 메타 글`).toBe(`출제자 ${q.creator}`);
+            // #215(3-12f): 내 문제 행(P3)의 메타는 "출제자 {닉네임}" 대신 "내가 출제한 문제"
+            const meta = q.isCreator ? row.getByText('내가 출제한 문제', { exact: true }).first() : metaOf(row, q.creator);
+            expect(await visualText(meta), `${q.title} 메타 글`).toBe(q.isCreator ? '내가 출제한 문제' : `출제자 ${q.creator}`);
             await expect(meta.locator('svg, img'), `${q.title} 아이콘 없음`).toHaveCount(0);
             expect(sameColor(await colorOf(meta), hex('#94a3b8')), `${q.title} 메타는 예전 subtle보다 진함`).toBe(false);
             await expectContrast(meta, `${q.title} 메타`);

@@ -46,6 +46,7 @@ import {
     STUDY_URL,
     anyShown,
     control,
+    creatorLine,
     dateRe,
     dialogWith,
     dialogs,
@@ -676,16 +677,17 @@ async function expectOngoingRows(page: Page) {
     const section = sectionOf(page, ONGOING_HEADING, ONGOING.a.title);
     await expect(section).toBeVisible();
     await expect(section.getByText(ONGOING_DESC, { exact: true })).toBeVisible();
+    // #215(3-12f): 내가 낸 문제 행은 상태 칸이 "제출 N명"(가짜 submittedCount 0)이고 출제자 자리가 "내가 출제한 문제"다. 다른 행에는 "내가 출제"가 없다.
     const cases: [FakeQuiz, string, string, string[]][] = [
-        [ONGOING.a, '02:18:42', '미제출', ['제출 완료', '내가 낸 문제']],
-        [ONGOING.b, '1일 06:18', '미제출', ['제출 완료', '내가 낸 문제']],
-        [ONGOING.c, '2일 11:03', '제출 완료', ['미제출', '내가 낸 문제']],
-        [ONGOING.d, '03:00:00', '내가 낸 문제', ['미제출', '제출 완료']],
+        [ONGOING.a, '02:18:42', '미제출', ['제출 완료', '내가 낸 문제', '내가 출제']],
+        [ONGOING.b, '1일 06:18', '미제출', ['제출 완료', '내가 낸 문제', '내가 출제']],
+        [ONGOING.c, '2일 11:03', '제출 완료', ['미제출', '내가 낸 문제', '내가 출제']],
+        [ONGOING.d, '03:00:00', '제출 0명', ['미제출', '제출 완료', '내가 낸 문제', '출제자 tester']],
     ];
     for (const [q, time, badge, not] of cases) {
         const row = quizRow(section, q);
         await expect(row, `${q.title} 행`).toBeVisible();
-        await expect(row, `${q.title} 출제자`).toContainText(q.creator);
+        await expect(row, `${q.title} 출제자`).toContainText(creatorLine(q));
         await expect(row, `${q.title} 남은 시간`).toContainText(time);
         await expect(row.getByText(exactText(badge)).first(), `${q.title} 배지`).toBeVisible();
         for (const other of not) await expect(row, `${q.title}에 ${other} 없음`).not.toContainText(other);
@@ -746,14 +748,15 @@ test.describe('14. 문제 탭: 진행 중 + 지난 문제(월 선택)', () => {
         await expect(section).toBeVisible();
         await expect(section.getByText(PAST_DESC(2030, 3), { exact: true })).toBeVisible();
         const cases: [FakeQuiz, RegExp, string, string[]][] = [
-            [PAST.one, /(^|\D)0?3\s*[.\-/월]\s*12(\D|$)/, '제출함', ['미풀이', '내가 낸 문제']],
-            [PAST.two, /(^|\D)0?3\s*[.\-/월]\s*0?5(\D|$)/, '미풀이', ['제출함', '내가 낸 문제']],
-            [PAST.three, /(^|\D)0?3\s*[.\-/월]\s*0?8(\D|$)/, '내가 낸 문제', ['제출함', '미풀이']],
+            [PAST.one, /(^|\D)0?3\s*[.\-/월]\s*12(\D|$)/, '제출함', ['미풀이', '내가 낸 문제', '내가 출제']],
+            [PAST.two, /(^|\D)0?3\s*[.\-/월]\s*0?5(\D|$)/, '미풀이', ['제출함', '내가 낸 문제', '내가 출제']],
+            // #215(3-12f): 내 문제 행은 "제출 N명"(가짜 submittedCount 0)·"내가 출제한 문제"
+            [PAST.three, /(^|\D)0?3\s*[.\-/월]\s*0?8(\D|$)/, '제출 0명', ['제출함', '미풀이', '내가 낸 문제', '출제자 tester']],
         ];
         for (const [q, date, badge, not] of cases) {
             const row = quizRow(section, q);
             await expect(row, `${q.title} 행`).toBeVisible();
-            await expect(row, `${q.title} 출제자`).toContainText(q.creator);
+            await expect(row, `${q.title} 출제자`).toContainText(creatorLine(q));
             await expect(row, `${q.title} 마감 날짜`).toContainText(date);
             await expect(row.getByText(exactText(badge)).first(), `${q.title} 배지`).toBeVisible();
             for (const other of not) await expect(row, `${q.title}에 ${other} 없음`).not.toContainText(other);
