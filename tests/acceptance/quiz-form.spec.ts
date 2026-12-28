@@ -461,7 +461,18 @@ test.describe('2. 옛 글이 없다', () => {
     test('"딥스"·"제한 시간"·"1 시간"·"직접 입력"·"취소"·"확인"·"코인"·"현상금"이 보이지 않는다', async ({ page }) => {
         await openCreate(page);
         // #178 조건 25: 힌트 도움말 "풀이자가 힌트를 열람하면 1코인이 차감됩니다."의 "코인"은 새 문구라 뺀다(팀장 결정 A)
-        const text = (await visibleText(page.locator('body'))).replace('풀이자가 힌트를 열람하면 1코인이 차감됩니다.', '');
+        // #217(3-13) 코인 현상금 카드의 새 문구(제목·설명·잔액 부족·베팅 문장·안내 3줄)도 뺀다(팀장 확정 A). 그 밖의 "코인"·"현상금"은 여전히 없어야 한다.
+        const BOUNTY_TEXTS: (string | RegExp)[] = [
+            '코인 현상금 모드',
+            '객관식과 O/X 문제에서만 사용할 수 있어요.',
+            '코인이 부족해요.',
+            /내 코인\s*\d+\s*개를 현상금으로 걸어요/g,
+            /·\s*풀이자는 참여할 때 입장료 1코인을 냅니다\./g,
+            /·\s*정답자는 출제자가 건\s*\d+\s*코인을 균등 분배받습니다\./g,
+            /·\s*출제자는 입장료를 받고, 정답자가 없으면 베팅 코인을 회수합니다\./g,
+        ];
+        let text = (await visibleText(page.locator('body'))).replace('풀이자가 힌트를 열람하면 1코인이 차감됩니다.', '');
+        for (const t of BOUNTY_TEXTS) text = typeof t === 'string' ? text.split(t).join('') : text.replace(t, '');
         for (const word of FORBIDDEN_WORDS) expect(text, `"${word}"`).not.toContain(word);
         await expect(page.getByRole('button', { name: '취소', exact: true })).toHaveCount(0);
         await expect(page.getByRole('button', { name: '확인', exact: true })).toHaveCount(0);
