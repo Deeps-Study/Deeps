@@ -81,7 +81,7 @@ type Def = {
 const DEFS: Def[] = [
     { code: 'MINT_TERMINAL', name: 'Mint Terminal', swatch: '#10B981', primary: '#10b981', on: '#ffffff', hover: '#059669', strong: '#047857', subtle: '#ecfdf5', border: '#d1fae5', soft: '#a7f3d0', ink: '#064e3b', deep: '#065f46', focus: '#059669', glow: [16, 185, 129, 0.2], edge: null,
         coin: ['#d1fae5', '#047857', '#064e3b'], streak: ['#d1fae5', '#a7f3d0', '#047857', '#064e3b'], grass: ['#cceedd', '#93e7a2', '#00d169'] },
-    { code: 'SKY_BREEZE', name: 'Sky Breeze', swatch: '#4994EC', primary: '#4994ec', on: '#0F172A', hover: '#3f87de', strong: '#20469b', subtle: '#f0f7fd', border: '#e6f2fc', soft: '#9cc8f5', ink: '#152e65', deep: '#1a387c', focus: '#20469b', glow: [73, 148, 236, 0.3], edge: null,
+    { code: 'SKY_BREEZE', name: 'Sky Breeze', swatch: '#4994EC', primary: '#2f74d0', on: '#FFFFFF', hover: '#2866bc', strong: '#20469b', subtle: '#f0f7fd', border: '#e6f2fc', soft: '#9cc8f5', ink: '#152e65', deep: '#1a387c', focus: '#20469b', glow: [73, 148, 236, 0.3], edge: null,
         coin: ['#e6f2fc', '#20469b', '#152e65'], streak: ['#e6f2fc', '#9cc8f5', '#20469b', '#152e65'], grass: ['#9cc8f5', '#4994ec', '#20469b'] },
     { code: 'MIDNIGHT_CODER', name: 'Midnight Coder', swatch: '#354961', primary: '#354961', on: '#FFFFFF', hover: '#28384e', strong: '#354961', subtle: '#eef6f3', border: '#d4e9e0', soft: '#6790a1', ink: '#151b2a', deep: '#1f2d42', focus: '#6790a1', glow: [53, 73, 97, 0.2], edge: '#d4e9e0',
         coin: ['#d4e9e0', '#354961', '#151b2a'], streak: ['#d4e9e0', '#6790a1', '#354961', '#151b2a'], grass: ['#d4e9e0', '#6790a1', '#354961'] },
@@ -920,9 +920,17 @@ test.describe('7. 테마 6종의 토큰·고정색·대비(designer 5-2·5-4 표
         });
     }
 
-    test('#211 DEFS 표: 모든 테마의 대표색(swatch)이 primary와 같고 테마 코드·이름·순서가 그대로다', () => {
-        for (const d of DEFS) expect(d.swatch.toLowerCase(), `${d.name} swatch`).toBe(d.primary.toLowerCase());
+    test('#211 DEFS 표: Sky Breeze 외 모든 테마의 대표색(swatch)이 primary와 같고(Sky는 흰 글자용으로 primary만 진해졌고 타일 대표색은 그대로 #4994EC) 테마 코드·이름·순서가 그대로다', () => {
+        for (const d of DEFS) expect(d.swatch.toLowerCase(), `${d.name} swatch`).toBe(d.code === 'SKY_BREEZE' ? '#4994ec' : d.primary.toLowerCase());
         expect(DEFS.map((d) => d.name)).toEqual(['Mint Terminal', 'Sky Breeze', 'Midnight Coder', 'Lavender Study', 'Peach Blossom', 'Cyber Yellow']);
+    });
+
+    test('Sky Breeze: 흰 글자(on-primary #ffffff)가 primary #2f74d0·primary-hover #2866bc 바탕 위에서 4.5:1 이상이다(PM 변경, 표 계산)', () => {
+        expect(SKY.on.toLowerCase()).toBe('#ffffff');
+        expect(SKY.primary).toBe('#2f74d0');
+        expect(SKY.hover).toBe('#2866bc');
+        expect(contrastRatio('rgb(255, 255, 255)', `rgb(${hexColor(SKY.primary).slice(0, 3).join(', ')})`), 'on-primary/primary').toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio('rgb(255, 255, 255)', `rgb(${hexColor(SKY.hover).slice(0, 3).join(', ')})`), 'on-primary/primary-hover').toBeGreaterThanOrEqual(4.5);
     });
 
     for (const def of DEFS) {

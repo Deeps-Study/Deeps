@@ -3,6 +3,7 @@
 //
 // 근거: docs/stage3-12e-theme-wide.md 4-2절 값 표, 4-4절 대비, 8절 완료 조건 1~8, 10절 PM 질문 확정(1 = 2a 범위, 2 = Mint 불변, 3 = muted·페이지 진하기 조정 없음,
 // 4 = 헤더 안 muted 글자는 foreground-secondary, 5 = 모바일 메뉴 버튼 hover 그대로, 6 = Cyber·Peach 페이지는 색이 보이는 쪽).
+// [PM 변경 2026-12-28] 헤더 바탕·선은 6테마 모두 Mint 값(#ffffff·#e2e8f0), 페이지 바탕은 Sky Breeze만 #f6fafe이고 나머지 5테마는 기본(#f8fafc)이다. Sky 버튼 글자·primary는 service-theme.spec.ts와 아래 A절 대비 검사.
 // 토큰 이름(--color-header, --color-header-border, --color-page)과 값은 설계 문서가 정했으므로 그대로 읽는다.
 //
 // QA가 정한 해석(팀장 확인 필요):
@@ -43,11 +44,11 @@ interface Wide {
 }
 const WIDE: Wide[] = [
     { code: 'MINT_TERMINAL', name: 'Mint Terminal', header: '#ffffff', line: '#e2e8f0', page: '#f8fafc', strong: '#047857', subtle: '#ecfdf5', border: '#d1fae5', coinSubtle: '#d1fae5' },
-    { code: 'SKY_BREEZE', name: 'Sky Breeze', header: '#f0f7fd', line: '#9cc8f5', page: '#f6fafe', strong: '#20469b', subtle: '#f0f7fd', border: '#e6f2fc', coinSubtle: '#e6f2fc' },
-    { code: 'MIDNIGHT_CODER', name: 'Midnight Coder', header: '#eef6f3', line: '#6790a1', page: '#f6fafc', strong: '#354961', subtle: '#eef6f3', border: '#d4e9e0', coinSubtle: '#d4e9e0' },
-    { code: 'LAVENDER_STUDY', name: 'Lavender Study', header: '#f8f5fc', line: '#c2a2dc', page: '#fbf9f5', strong: '#624384', subtle: '#f8f5fc', border: '#eee0eb', coinSubtle: '#eee0eb' },
-    { code: 'PEACH_BLOSSOM', name: 'Peach Blossom', header: '#fdf4f4', line: '#f0b7c3', page: '#fef9ee', strong: '#9a4034', subtle: '#fdf4e0', border: '#fbe9c8', coinSubtle: '#f9dede' },
-    { code: 'CYBER_YELLOW', name: 'Cyber Yellow', header: '#eef8f8', line: '#d2e29f', page: '#fdfcd0', strong: '#3a6871', subtle: '#f2f6e2', border: '#e4eec5', coinSubtle: '#e4eec5' },
+    { code: 'SKY_BREEZE', name: 'Sky Breeze', header: '#ffffff', line: '#e2e8f0', page: '#f6fafe', strong: '#20469b', subtle: '#f0f7fd', border: '#e6f2fc', coinSubtle: '#e6f2fc' },
+    { code: 'MIDNIGHT_CODER', name: 'Midnight Coder', header: '#ffffff', line: '#e2e8f0', page: '#f8fafc', strong: '#354961', subtle: '#eef6f3', border: '#d4e9e0', coinSubtle: '#d4e9e0' },
+    { code: 'LAVENDER_STUDY', name: 'Lavender Study', header: '#ffffff', line: '#e2e8f0', page: '#f8fafc', strong: '#624384', subtle: '#f8f5fc', border: '#eee0eb', coinSubtle: '#eee0eb' },
+    { code: 'PEACH_BLOSSOM', name: 'Peach Blossom', header: '#ffffff', line: '#e2e8f0', page: '#f8fafc', strong: '#9a4034', subtle: '#fdf4e0', border: '#fbe9c8', coinSubtle: '#f9dede' },
+    { code: 'CYBER_YELLOW', name: 'Cyber Yellow', header: '#ffffff', line: '#e2e8f0', page: '#f8fafc', strong: '#3a6871', subtle: '#f2f6e2', border: '#e4eec5', coinSubtle: '#e4eec5' },
 ];
 const MINT = WIDE[0];
 const OTHERS = WIDE.slice(1);
@@ -101,6 +102,11 @@ const need = (label: string, a: string, b: string, min: number) => {
 // A. 표 자체(브라우저 없이): 휘도 창·대비·구분 (완료 조건 6, 7, 8 일부)
 // ═════════════════════════════════════════════════════════════
 test.describe('A. 6테마 값 표의 대비·휘도 재계산(설계 손계산 검증)', () => {
+    test('Sky Breeze 버튼: on-primary #ffffff 글자가 primary #2f74d0 바탕·primary-hover #2866bc 바탕 위에서 4.5 이상이다(PM 변경)', () => {
+        need('Sky on-primary/primary', '#ffffff', '#2f74d0', 4.5);
+        need('Sky on-primary/primary-hover', '#ffffff', '#2866bc', 4.5);
+    });
+
     test('page 휘도는 0.944 이상 0.959 이하이고 흰 카드와 1.04 이상, foreground-muted·foreground-body와 4.5 이상이다(완료 조건 6)', () => {
         for (const t of WIDE) {
             const l = lum(t.page);
@@ -137,19 +143,11 @@ test.describe('A. 6테마 값 표의 대비·휘도 재계산(설계 손계산 �
         }
     });
 
-    test('흰 사이드바/header 휘도비는 Mint 외 5테마에서 원색·겹친 색 모두 1.05 이상이다(완료 조건 7)', () => {
-        for (const t of OTHERS) {
-            need(`${t.name} 흰색/header`, WHITE, t.header, 1.05);
-            need(`${t.name} 흰색/겹친 header`, WHITE, overWhite(t.header), 1.05);
-        }
-        expect(ratio(WHITE, MINT.header), 'Mint는 헤더가 흰색이라 1.00').toBeCloseTo(1, 5);
-    });
-
-    test('header 안에 foreground-muted 글자가 있으면 5테마에서 4.5 미만이라 foreground-secondary(4.5 이상)로 바꿔야 한다(결정 4의 근거)', () => {
-        for (const t of OTHERS) {
-            expect(ratio(MUTED, t.header), `${t.name} muted/header`).toBeLessThan(4.5);
+    test('헤더는 6테마 모두 Mint와 같아 흰 바탕이고 foreground-muted·secondary 글자가 모두 4.5 이상이다(PM 변경)', () => {
+        for (const t of WIDE) {
+            expect([t.header, t.line], `${t.name} 헤더 바탕·선`).toEqual(['#ffffff', '#e2e8f0']);
+            need(`${t.name} muted/header`, MUTED, t.header, 4.5);
             need(`${t.name} secondary/header`, SECONDARY, t.header, 4.5);
-            need(`${t.name} secondary/겹친 header`, SECONDARY, overWhite(t.header), 4.5);
         }
     });
 
@@ -157,15 +155,16 @@ test.describe('A. 6테마 값 표의 대비·휘도 재계산(설계 손계산 �
         for (const t of OTHERS) need(`${t.name} coin-subtle/겹친 header`, t.coinSubtle, overWhite(t.header), 1.05);
     });
 
-    test('Mint는 현재 값 그대로다: header #ffffff, 선 #e2e8f0, page #f8fafc(완료 조건 2의 표 값)', () => {
+    test('Mint는 현재 값 그대로다: header #ffffff, 선 #e2e8f0, page #f8fafc', () => {
         expect([MINT.header, MINT.line, MINT.page]).toEqual(['#ffffff', '#e2e8f0', '#f8fafc']);
     });
 
-    test('5테마의 header·선·page는 Mint와 모두 다르고 5테마끼리 header도 서로 모두 다르다(완료 조건 3)', () => {
-        for (const key of ['header', 'line', 'page'] as const) {
-            for (const t of OTHERS) expect(t[key], `${t.name} ${key}가 Mint와 같음`).not.toBe(MINT[key]);
+    test('헤더 바탕·선은 6테마 모두 Mint와 같고, 페이지 바탕은 Sky Breeze(#f6fafe)만 다르며 나머지 5테마는 기본 #f8fafc이다(PM 변경)', () => {
+        for (const t of OTHERS) {
+            expect(t.header, `${t.name} header`).toBe(MINT.header);
+            expect(t.line, `${t.name} 선`).toBe(MINT.line);
+            expect(t.page, `${t.name} page`).toBe(t.code === 'SKY_BREEZE' ? '#f6fafe' : '#f8fafc');
         }
-        expect(new Set(OTHERS.map((t) => t.header)).size, '5테마 header 서로 다름').toBe(5);
     });
 
     test('page 색이 힌트·오류·테마 연한 면(primary-subtle, primary-border)의 바탕 색과 같지 않다(구분 유지, 완료 조건 8)', () => {
@@ -252,7 +251,7 @@ async function waitPrimary(page: Page, hex: string) {
 }
 const PRIMARY: Record<string, string> = {
     MINT_TERMINAL: '#10b981',
-    SKY_BREEZE: '#4994ec',
+    SKY_BREEZE: '#2f74d0',
     MIDNIGHT_CODER: '#354961',
     LAVENDER_STUDY: '#624384',
     PEACH_BLOSSOM: '#f7d0d8',
@@ -279,14 +278,6 @@ const bigBackgrounds = (page: Page) =>
             if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') out.push(c);
         }
         return out;
-    });
-
-/** 요소에서 문서 맨 위까지 겹쳐 있는 배경 층들(바깥 → 안쪽) */
-const layersOf = (locator: Locator) =>
-    locator.first().evaluate((el) => {
-        const layers: string[] = [];
-        for (let e: Element | null = el; e; e = e.parentElement) layers.push(getComputedStyle(e).backgroundColor);
-        return layers.reverse();
     });
 
 /** 겹쳐 보이는 불투명 색 [r, g, b] */
@@ -359,7 +350,7 @@ test.describe('B. 6테마의 --color-header·header-border·page 토큰과 4화�
                 expect.soft(parseFloat(h.lineWidth), `${t.name} ${route.label} 헤더 선 두께`).toBeGreaterThan(0);
                 const bigs = await bigBackgrounds(page);
                 expect.soft(bigs.some((c) => is(c, t.page)), `${t.name} ${route.label} 페이지 바탕 ${t.page} 없음, 큰 요소 배경: ${bigs.join(' | ')}`).toBe(true);
-                if (t !== MINT) {
+                if (t.code === 'SKY_BREEZE') {
                     expect.soft(bigs.some((c) => is(c, MINT.page)), `${t.name} ${route.label}에 옛 canvas(#f8fafc) 큰 면이 남음: ${bigs.join(' | ')}`).toBe(false);
                 }
             }
@@ -377,7 +368,7 @@ test.describe('B. 6테마의 --color-header·header-border·page 토큰과 4화�
             expect.soft(is(pageVar, t.page), `${t.name} 404의 --color-page=${pageVar} 기대 ${t.page}`).toBe(true);
             const bigs = await bigBackgrounds(page);
             expect.soft(bigs.some((c) => is(c, t.page)), `${t.name} 404 페이지 바탕 ${t.page} 없음: ${bigs.join(' | ')}`).toBe(true);
-            if (t !== MINT) expect.soft(bigs.some((c) => is(c, MINT.page)), `${t.name} 404에 옛 canvas 큰 면이 남음`).toBe(false);
+            if (t.code === 'SKY_BREEZE') expect.soft(bigs.some((c) => is(c, MINT.page)), `${t.name} 404에 옛 canvas 큰 면이 남음`).toBe(false);
             await expect(page.getByRole('banner')).toHaveCount(0);
         });
     }
@@ -401,7 +392,7 @@ test.describe('B. 6테마의 --color-header·header-border·page 토큰과 4화�
         expect.soft(await bigBackgrounds(page), 'Mint 404 페이지 바탕').toContain('rgb(248, 250, 252)');
     });
 
-    test('5테마의 헤더 바탕·선·페이지 바탕이 Mint와 모두 다르고 5테마끼리 헤더 바탕도 모두 다르다(완료 조건 3)', async ({ page }) => {
+    test('헤더 바탕·선은 6테마 모두 Mint와 같고 페이지 바탕은 Sky Breeze만 Mint와 다르다(PM 변경)', async ({ page }) => {
         const seen: Record<string, { bg: string; line: string; page: string }> = {};
         await studySignIn(page);
         for (const t of WIDE) {
@@ -413,14 +404,13 @@ test.describe('B. 6테마의 --color-header·header-border·page 토큰과 4화�
             });
             seen[t.code] = { ...h, page: (await tok(page, 'page')) };
         }
-        const [mint, ...rest] = WIDE.map((t) => seen[t.code]);
-        for (const [i, s] of rest.entries()) {
-            for (const key of ['bg', 'line', 'page'] as const) {
-                expect.soft(sameRgba(s[key], toSrgb(mint[key])), `${OTHERS[i].name} ${key} ${s[key]}가 Mint ${mint[key]}와 같음`).toBe(false);
-            }
+        const mint = seen[MINT.code];
+        for (const t of OTHERS) {
+            const s = seen[t.code];
+            expect.soft(sameRgba(s.bg, toSrgb(mint.bg)), `${t.name} 헤더 바탕 ${s.bg}가 Mint ${mint.bg}와 다름`).toBe(true);
+            expect.soft(sameRgba(s.line, toSrgb(mint.line)), `${t.name} 헤더 선 ${s.line}가 Mint ${mint.line}와 다름`).toBe(true);
+            expect.soft(sameRgba(s.page, toSrgb(mint.page)), `${t.name} 페이지 ${s.page} / Mint ${mint.page}`).toBe(t.code !== 'SKY_BREEZE');
         }
-        const unique = new Set(rest.map((s) => s.bg.replace(/\s+/g, '')));
-        expect.soft(unique.size, `5테마 헤더 바탕 서로 다름: ${rest.map((s) => s.bg).join(' | ')}`).toBe(5);
     });
 });
 
@@ -506,7 +496,7 @@ test.describe('D. 화면에서 잰 헤더 글자 대비·카드 경계·사이�
             }
         });
 
-        test(`${t.name}: 마이페이지에서 흰 카드/페이지 바탕 휘도비 1.04 이상${t === MINT ? '' : ', 흰 사이드바/겹친 헤더 1.05 이상'}, 카드 안 회색 상자(bg-canvas)는 #f8fafc 그대로(완료 조건 5·6·7)`, async ({ page }) => {
+        test(`${t.name}: 마이페이지에서 흰 카드/페이지 바탕 휘도비 1.04 이상, 카드 안 회색 상자(bg-canvas)는 #f8fafc 그대로(완료 조건 5·6·7)`, async ({ page }) => {
             await resetFakes(wideFakes(t.code));
             await studySignIn(page);
             await open(page, t, ROUTES[2]);
@@ -531,14 +521,6 @@ test.describe('D. 화면에서 잰 헤더 글자 대비·카드 경계·사이�
             if (pageBg) {
                 const r = contrastRatio('rgb(255, 255, 255)', pageBg);
                 expect.soft(r, `${t.name} 흰 카드/페이지 ${r.toFixed(3)}`).toBeGreaterThanOrEqual(1.04);
-            }
-            if (t !== MINT) {
-                const eff = css(compose(await layersOf(header(page))));
-                const nav = page.getByRole('navigation').filter({ has: page.getByRole('link', { name: '홈', exact: true }) }).filter({ visible: true }).first();
-                const side = css(compose(await layersOf(nav)));
-                expect.soft(side, '사이드바 바탕은 흰색 그대로').toBe('rgb(255, 255, 255)');
-                const r = contrastRatio(side, eff);
-                expect.soft(r, `${t.name} 사이드바 ${side}/헤더 ${eff} 휘도비 ${r.toFixed(3)}`).toBeGreaterThanOrEqual(1.05);
             }
         });
 

@@ -36,7 +36,7 @@ interface ThemeDef {
 }
 const THEME_DEFS: ThemeDef[] = [
     { code: 'MINT_TERMINAL', name: 'Mint Terminal', primary: '#10b981', strong: '#047857', coin: ['#d1fae5', '#047857', '#064e3b'], streak: ['#d1fae5', '#a7f3d0', '#047857', '#064e3b'], grass: ['#cceedd', '#93e7a2', '#00d169'] },
-    { code: 'SKY_BREEZE', name: 'Sky Breeze', primary: '#4994ec', strong: '#20469b', coin: ['#e6f2fc', '#20469b', '#152e65'], streak: ['#e6f2fc', '#9cc8f5', '#20469b', '#152e65'], grass: ['#9cc8f5', '#4994ec', '#20469b'] },
+    { code: 'SKY_BREEZE', name: 'Sky Breeze', primary: '#2f74d0', strong: '#20469b', coin: ['#e6f2fc', '#20469b', '#152e65'], streak: ['#e6f2fc', '#9cc8f5', '#20469b', '#152e65'], grass: ['#9cc8f5', '#4994ec', '#20469b'] },
     { code: 'MIDNIGHT_CODER', name: 'Midnight Coder', primary: '#354961', strong: '#354961', coin: ['#d4e9e0', '#354961', '#151b2a'], streak: ['#d4e9e0', '#6790a1', '#354961', '#151b2a'], grass: ['#d4e9e0', '#6790a1', '#354961'] },
     { code: 'LAVENDER_STUDY', name: 'Lavender Study', primary: '#624384', strong: '#624384', coin: ['#eee0eb', '#624384', '#3d2a54'], streak: ['#eee0eb', '#c2a2dc', '#624384', '#3d2a54'], grass: ['#eee0eb', '#c2a2dc', '#624384'] },
     { code: 'PEACH_BLOSSOM', name: 'Peach Blossom', primary: '#f7d0d8', strong: '#9a4034', coin: ['#f9dede', '#9a4034', '#5e2218'], streak: ['#f7d0d8', '#f0b7c3', '#9a4034', '#5e2218'], grass: ['#f9dede', '#ee9fb0', '#b84a66'] },
