@@ -42,7 +42,6 @@ import { ServiceThemePreview } from './ServiceThemePreview';
  * - 요청은 ref로 한 번만 보낸다. radio는 div + roving tabindex(Dialog의 Tab 순환 때문, 컬러 모달과 같음).
  */
 
-const THEME_PRICE = 5;
 const LABEL = '서비스 테마';
 const TOAST = '서비스 테마를 적용했어요.';
 const BUY_FAILED = '구매하지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -103,7 +102,8 @@ function ThemeDialog({
     const mustBuy = !theme.owned.includes(chosen);
     const low =
         mustBuy &&
-        (lowFromServer || (balance !== null && balance < THEME_PRICE));
+        theme.price > 0 &&
+        (lowFromServer || (balance !== null && balance < theme.price));
     const off = busy || current || low;
 
     const choose = (index: number) => {
@@ -192,7 +192,9 @@ function ThemeDialog({
         : current
           ? '사용 중'
           : mustBuy
-            ? '5코인으로 구매 및 적용'
+            ? theme.price > 0
+                ? `${theme.price}코인으로 구매 및 적용`
+                : '무료로 구매 및 적용'
             : '이 테마 적용하기';
     const describedBy =
         [low ? lowId : '', error ? errorId : ''].filter(Boolean).join(' ') ||
@@ -278,15 +280,17 @@ function ThemeDialog({
                                     ? '사용 중'
                                     : has
                                       ? '보유 중'
-                                      : '5코인 구매'}
+                                      : theme.price > 0
+                                        ? `${theme.price}코인 구매`
+                                        : '무료 구매'}
                             </span>
                         </div>
                     );
                 })}
             </div>
-            {mustBuy && (
+            {mustBuy && theme.price > 0 && (
                 <p className="mt-4 text-xs text-foreground-muted">
-                    보유 코인에서 5코인이 차감되고, 환불되지 않아요.
+                    보유 코인에서 {theme.price}코인이 차감되고, 환불되지 않아요.
                 </p>
             )}
             <div className="sticky bottom-0 -mx-6 -mb-6 mt-6 border-t border-border bg-surface px-6 py-4">

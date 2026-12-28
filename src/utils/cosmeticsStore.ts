@@ -28,7 +28,11 @@ export interface ThemeModel {
     selected: string;
     /** 보유한 테마(기본 테마는 항상 보유) */
     owned: string[];
+    /** 구매 가격(코인). 서버 값이 0 이상 정수가 아니면 기본값 */
+    price: number;
 }
+
+export const DEFAULT_THEME_PRICE = 5;
 
 export type CosmeticsState =
     | { status: 'loading' }
@@ -91,7 +95,7 @@ export function parseCosmetics(data: unknown): ColorModel | null {
 /** 테마 부분의 모양이 맞을 때만(틀리면 null → 테마 타일을 그리지 않는다) */
 export function parseTheme(data: unknown): ThemeModel | null {
     const theme = (data as { theme?: unknown } | null)?.theme as
-        | { selected?: unknown; owned?: unknown }
+        | { selected?: unknown; owned?: unknown; price?: unknown }
         | null
         | undefined;
     if (!theme || typeof theme !== 'object' || !Array.isArray(theme.owned)) {
@@ -103,7 +107,13 @@ export function parseTheme(data: unknown): ThemeModel | null {
     const owned = SERVICE_THEME_CODES.filter(
         (code) => code === DEFAULT_THEME_CODE || have.includes(code),
     );
-    return { selected, owned };
+    const price =
+        typeof theme.price === 'number' &&
+        Number.isInteger(theme.price) &&
+        theme.price >= 0
+            ? theme.price
+            : DEFAULT_THEME_PRICE;
+    return { selected, owned, price };
 }
 
 let seq = 0;
@@ -163,6 +173,7 @@ export function applyTheme(code: string, purchased = false) {
     update({
         ...store,
         theme: {
+            ...store.theme,
             selected: code,
             owned: owned.includes(code) ? owned : [...owned, code],
         },
