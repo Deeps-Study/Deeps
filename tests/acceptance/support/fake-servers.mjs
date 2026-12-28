@@ -55,6 +55,7 @@ import { IMAGE_PATH, checkImageBody, multipartSummary, uploadedUrl } from './pro
 import { EXPLORE_PATH, checkExploreVisible, explorePage, parseQuery as parseExploreQuery } from './explore-shape.mjs';
 import { COSMETIC_PATHS, apply as applyCosmetic, cosmeticsBody, emptyCosmetics, purchase as purchaseCosmetic } from './cosmetics-shape.mjs';
 import { STREAK_PATHS, badgesBody, pin, recover, REASON as STREAK_REASON, streakBody } from './streak-shape.mjs';
+import { BOUNTY_JOIN_RE, MSG as BOUNTY_MSG, REASON as BOUNTY_REASON, betOf, checkCreateBounty, checkPatchBounty, join as joinBounty } from './bounty-shape.mjs';
 import { randomUUID } from 'node:crypto';
 
 const backendUrl = assertLoopback('BACKEND_URL');
@@ -213,6 +214,12 @@ const initialState = () => ({
     cosmeticsApi: false,
     // { color: { selected: 코드|null, owned: [코드] }, theme: { selected: 코드, owned: [코드] } }
     cosmetics: emptyCosmetics(),
+    // 이슈 #217(3-13) 코인 현상금(백엔드 deeps-server#83). 모양은 support/bounty-shape.mjs 한 곳에 있다.
+    // 켜면: 출제 본문 bounty(객관식·O/X, 난이도 1~5, 베팅 = 2 × 난이도, 출제 보상 전 잔액 부족이면 409),
+    // 수정 본문 bounty 400·현상금 문제의 주관식·코드 변경 400, 참여(POST …/bounty/join), 참여 전 답변 403을 흉내 낸다.
+    // 끄면(기본) 옛 백엔드: 출제·수정 본문의 bounty는 모르는 필드 400, 참여 경로는 Nest 기본 404.
+    // 상세·목록 응답의 bounty는 켜고 끔과 관계없이 테스트가 responses에 넣은 값을 그대로 준다(없으면 칸 없음).
+    bountyApi: false,
 });
 let state = initialState();
 
@@ -347,9 +354,25 @@ function createDeeps(studyId, call, res) {
     if (!study) return sendError(res, nest(404, '스터디를 찾을 수 없습니다.'));
     if (study.status === 'BEFORE_START') return sendError(res, nest(403, '시작 전인 스터디에는 문제를 출제할 수 없습니다.'));
     if (study.status === 'ENDED') return sendError(res, nest(403, '종료된 스터디에는 문제를 출제할 수 없습니다.'));
-    const invalid = checkDeepsBody(call.body);
+    // #217: 현상금 흉내가 켜져 있으면 bounty 칸을 따로 검사한다(꺼져 있으면 모르는 필드 400)
+    let bounty = null;
+    let checked = call.body;
+    if (state.bountyApi && call.body && typeof call.body === 'object' && 'bounty' in call.body) {
+        const { bounty: _b, ...rest } = call.body;
+        void _b;
+        checked = rest;
+    }
+    const invalid = checkDeepsBody(checked);
     if (invalid) return sendError(res, invalid);
-    const body = call.body;
+    if (state.bountyApi) {
+        const out = checkCreateBounty(call.body);
+        if (out.error) return sendError(res, nest(400, out.error));
+        bounty = out.bounty;
+        if (bounty && (state.user?.coinBalance ?? 0) < betOf(bounty.difficulty)) {
+            return send(res, 409, { statusCode: 409, message: BOUNTY_MSG.low, error: 'Conflict' });
+        }
+    }
+    const body = checked;
     // #178: hints(문자열 배열) 또는 옛 hint
     const created = createHints(body);
     if (created.error) return sendError(res, nest(400, created.error));
@@ -380,6 +403,13 @@ function createDeeps(studyId, call, res) {
         creator: { nickname },
         explanation: body.solution,
         ...(state.quizTypes ? storedType(body) : {}),
+        ...(state.bountyApi
+            ? {
+                  bounty: bounty
+                      ? { difficulty: bounty.difficulty, prize: betOf(bounty.difficulty), participantCount: 0, joined: false, settled: false, winnerCount: null, myPrize: null, refunded: null }
+                      : null,
+              }
+            : {}),
     };
     state.responses[`/studies/${studyId}/deeps/${id}/answers`] = [];
     state.hints = { ...state.hints, [id]: created.list.map((t, i) => ({ id: `${id}-hint-${i + 1}`, versions: [t] })) };
@@ -396,9 +426,21 @@ function createDeeps(studyId, call, res) {
             isCreator: true,
             submittedCount: 0,
             ...(state.quizTypes ? { type: storedType(body).type, myResult: null } : {}),
+            ...(state.bountyApi ? { bounty: bounty ? { difficulty: bounty.difficulty, prize: betOf(bounty.difficulty), participantCount: 0 } : null } : {}),
         },
     ];
-    return send(res, 201, { id, title: body.title, expiredAt, ...coinRewardFor('CREATE') });
+    const reward = coinRewardFor('CREATE');
+    if (bounty) {
+        // 베팅 차감(출제 보상 뒤 최종 잔액이 coinReward.balance)
+        const bet = betOf(bounty.difficulty);
+        const balance = (state.user?.coinBalance ?? 0) - bet;
+        state.user = { ...(state.user ?? {}), coinBalance: balance };
+        const tx = state.coinTransactions;
+        state.coinTransactions = [...tx, { id: `tx-${tx.length + 1}`, amount: -bet, balanceAfter: balance, reason: BOUNTY_REASON.BET, createdAt: new Date().toISOString(), seq: tx.length + 1 }];
+        if (reward.coinReward) reward.coinReward = { ...reward.coinReward, balance };
+        return send(res, 201, { id, title: body.title, expiredAt, ...reward, bounty: { difficulty: bounty.difficulty, prize: bet } });
+    }
+    return send(res, 201, { id, title: body.title, expiredAt, ...reward, ...(state.bountyApi ? { bounty: null } : {}) });
 }
 
 /** PATCH /studies/:s/deeps/:q (deeps-server #37 규칙) */
@@ -409,6 +451,10 @@ function updateDeeps(studyId, deepsId, call, res) {
     if (!detail.isCreatedByMe) return sendError(res, nest(403, '본인이 출제한 딥스만 수정할 수 있습니다.'));
     if (Date.parse(detail.expiredAt) <= Date.now()) return sendError(res, nest(403, '제한 시간이 종료된 딥스는 수정할 수 없습니다.'));
     if (detail.hasAnswers) return sendError(res, nest(403, '이미 답변이 제출된 딥스는 수정할 수 없습니다.'));
+    if (state.bountyApi) {
+        const bountyError = checkPatchBounty(detail, call.body);
+        if (bountyError) return sendError(res, nest(400, bountyError));
+    }
     const invalid = checkDeepsBody(call.body);
     if (invalid) return sendError(res, invalid);
     const body = call.body;
@@ -780,6 +826,28 @@ function cosmeticsRoute(call, res) {
     }
     return notFound();
 }
+// ─── #217 코인 현상금 참여(bounty-shape.mjs) ─────────────────────
+function bountyRoute(studyId, deepsId, call, res) {
+    if (!state.bountyApi) return send(res, 404, { statusCode: 404, message: `Cannot POST ${call.path}`, error: 'Not Found' });
+    const key = `/studies/${studyId}/deeps/${deepsId}`;
+    const detail = state.responses[key];
+    if (!detail || typeof detail !== 'object') return sendError(res, nest(404, '존재하지 않는 딥스입니다.'));
+    const out = joinBounty({ detail, balance: state.user?.coinBalance, now: Date.now() });
+    if (out.status === 200 && out.charged) {
+        state.responses[key] = { ...detail, bounty: out.nextBounty };
+        state.user = { ...(state.user ?? {}), coinBalance: out.balance };
+        const tx = state.coinTransactions;
+        state.coinTransactions = [...tx, { id: `tx-${tx.length + 1}`, amount: -out.charged, balanceAfter: out.balance, reason: BOUNTY_REASON.ENTRY, createdAt: new Date().toISOString(), seq: tx.length + 1 }];
+        const listKey = `/studies/${studyId}/deeps`;
+        if (Array.isArray(state.responses[listKey])) {
+            state.responses[listKey] = state.responses[listKey].map((q) =>
+                q && q.id === deepsId && q.bounty ? { ...q, bounty: { ...q.bounty, participantCount: out.nextBounty.participantCount } } : q,
+            );
+        }
+    }
+    return send(res, out.status, out.body);
+}
+
 const COSMETIC_ROUTES = [
     ['GET', COSMETIC_PATHS.list],
     ['PUT', COSMETIC_PATHS.color],
@@ -900,6 +968,11 @@ async function answersRoute(call, res) {
             }
             if (state.coins && detail.isCreatedByMe) {
                 sendError(res, nest(403, OWN_ANSWER_MESSAGE));
+                return true;
+            }
+            // #217: 현상금 문제는 마감 전 참여 기록이 있어야 제출할 수 있다(마감 후 풀기 제출은 그대로)
+            if (state.bountyApi && detail.bounty && !detail.bounty.joined && Date.now() < expiredMs + GRACE_MS) {
+                sendError(res, nest(403, BOUNTY_MSG.needJoin));
                 return true;
             }
             if (mine) {
@@ -1066,6 +1139,8 @@ async function business(call, res) {
     const join = call.path.match(/^\/studies\/([^/]+)\/members$/);
     if (call.method === 'POST' && join && state.studyAccess?.[join[1]] === 'nonMember') delete state.studyAccess[join[1]];
     if (state.lateHints && !(mutation in state.mutations) && lateRoute(call, res)) return;
+    const bountyJoin = call.method === 'POST' ? call.path.match(BOUNTY_JOIN_RE) : null;
+    if (bountyJoin && !(mutation in state.mutations)) return bountyRoute(bountyJoin[1], bountyJoin[2], call, res);
     const mine = call.method === 'GET' ? call.path.match(MY_ANSWERS_RE) : null;
     if (mine) return myAnswersRoute(mine[1], call, res);
     if (call.method === 'GET' && (call.path === LEARNING_PATH || LEARNING_DEEPS_RE.test(call.path))) return learningRoute(call, res);
