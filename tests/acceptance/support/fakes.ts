@@ -186,6 +186,11 @@ export interface FakeState {
     cosmeticsApi: boolean;
     /** #206 보유·적용 상태. 적용·구매는 user.nicknameColor·serviceTheme도 바꾼다 */
     cosmetics: { color: { selected: string | null; owned: string[] }; theme: { selected: string; owned: string[] } };
+    /**
+     * #217(3-13): 켜면 출제 bounty·수정 제한·참여(POST …/bounty/join)·참여 전 답변 403을 흉내 낸다.
+     * 끄면(기본) 옛 백엔드(본문 bounty 400, 참여 404). 상세·목록의 bounty는 테스트가 responses에 넣은 그대로. 모양은 support/bounty-shape.mjs.
+     */
+    bountyApi: boolean;
 }
 
 /** #192 탐색 목록 행. createdAt은 정렬에만 쓰고 응답에는 없다. 그 밖의 필드는 응답에 그대로 나간다 */

@@ -775,13 +775,40 @@ test.describe('8~9. 내 배지 10칸', () => {
         expect(pinned.width > earned.width || (pinned.ring && !earned.ring), `대표 칸 테두리·링 ${JSON.stringify({ pinned, earned })}`).toBe(true);
     });
 
-    test('난공불락은 항상 못 얻은 칸(다른 9종을 모두 얻어도)', async ({ page }) => {
+    // #217(3-13) 완료 조건 15로 바뀜: 난공불락도 백엔드 earned대로 그린다(옛 시험 "항상 못 얻은 칸"을 대신함).
+    test('난공불락은 earned가 아니면 못 얻은 칸(다른 9종을 모두 얻어도)', async ({ page }) => {
         const nine = Object.fromEntries(BADGES.filter((b) => b.code !== 'IMPREGNABLE').map((b) => [b.code, '2026-12-01T05:30:00Z']));
         const card = await openBadges(page, { badges: { earned: nine, pinned: null } });
         const el = badgeBtn(card, 'IMPREGNABLE');
         await expect(el).toHaveAccessibleName(new RegExp(NOT_EARNED));
         await expect(el).toHaveAttribute('aria-disabled', 'true');
         await expect(card.getByText('9 / 10 달성')).toBeVisible();
+    });
+
+    test('#217-15 난공불락이 earned: true면 획득 칸으로 그려지고 대표 배지로 고를 수 있다(요청 { code: "IMPREGNABLE" }, 새로고침 뒤에도 대표)', async ({ page }) => {
+        const awardedAt = '2026-12-27T14:59:59Z';
+        const card = await openBadges(page, { badges: { earned: { ...AWARDED, IMPREGNABLE: awardedAt }, pinned: 'FIRST_STEP' } });
+        const el = badgeBtn(card, 'IMPREGNABLE');
+        await expect(el).toHaveAccessibleName(new RegExp(nameOf('IMPREGNABLE')));
+        await expect(el).toHaveAccessibleName(/획득함/);
+        await expect(el).not.toHaveAccessibleName(new RegExp(NOT_EARNED));
+        await expect(el).not.toHaveAttribute('aria-disabled', 'true');
+        await expect(el).toHaveAttribute('aria-pressed', 'false');
+        await expect(card.getByText('5 / 10 달성')).toBeVisible();
+        await el.hover();
+        await expect(card).toContainText(`${kstDot(awardedAt)} 획득`);
+        await waitHydrated(el);
+        await el.click();
+        await expect(el).toHaveAttribute('aria-pressed', 'true');
+        await expect(el).toHaveAccessibleName(/대표 배지/);
+        await expect(badgeBtn(card, 'FIRST_STEP')).toHaveAttribute('aria-pressed', 'false');
+        await expect.poll(async () => (await backendCalls('PUT', '/users/me/badges/pinned')).length, { timeout: 5_000 }).toBe(1);
+        expect((await backendCalls('PUT', '/users/me/badges/pinned'))[0].body).toEqual({ code: 'IMPREGNABLE' });
+        await expect(card.getByRole('alert')).toHaveCount(0);
+        await page.reload();
+        const again = await badgeCard(page);
+        await expect(badgeButtons(again)).toHaveCount(10, { timeout: 10_000 });
+        await expect(badgeBtn(again, 'IMPREGNABLE')).toHaveAttribute('aria-pressed', 'true');
     });
 
     test('1280px 4열(4·4·2줄), 320px 3열(3·3·3·1줄)', async ({ page }) => {
