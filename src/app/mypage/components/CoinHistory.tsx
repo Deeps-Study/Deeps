@@ -97,6 +97,17 @@ function reasonText({ reason, amount }: CoinTransaction) {
         // #207: 서비스 테마 구매(5코인)
         case 'THEME_PURCHASE':
             return '서비스 테마 구매';
+        // #217: 코인 현상금
+        case 'BOUNTY_BET':
+            return '현상금 걸기';
+        case 'BOUNTY_ENTRY':
+            return '현상금 참여';
+        case 'BOUNTY_ENTRY_INCOME':
+            return '현상금 입장료';
+        case 'BOUNTY_PRIZE':
+            return '현상금 상금';
+        case 'BOUNTY_REFUND':
+            return '현상금 회수';
         default:
             return amount >= 0 ? '코인 받음' : '코인 사용';
     }
