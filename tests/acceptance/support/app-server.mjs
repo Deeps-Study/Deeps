@@ -10,6 +10,7 @@ import { assertLoopback } from './loopback.mjs';
 assertLoopback('BACKEND_URL');
 assertLoopback('UPSTASH_REDIS_REST_URL');
 const appUrl = assertLoopback('APP_URL');
+const sentry = sentryEnv();
 if (!process.env.UPSTASH_REDIS_REST_TOKEN?.startsWith('fake-')) {
     throw new Error('UPSTASH_REDIS_REST_TOKEN: 가짜 값이 아니어서 시작을 거부합니다.');
 }
@@ -42,8 +43,24 @@ fs.cpSync(path.join(root, 'node_modules'), path.join(appDir, 'node_modules'), {
     mode: fs.constants.COPYFILE_FICLONE,
 });
 
+/**
+ * #222: 모니터링 시험용 두 번째 앱만 가짜 DSN을 받는다(monitoring.spec.ts).
+ * 셸에 NEXT_PUBLIC_SENTRY_DSN이 있어도 쓰지 않고, ACCEPTANCE_SENTRY_DSN이 127.0.0.1의 http 주소일 때만 넘긴다.
+ * 기본 앱(playwright.config.ts)은 DSN 없이 빌드된다(완료 조건 1·12).
+ */
+function sentryEnv() {
+    const value = process.env.ACCEPTANCE_SENTRY_DSN;
+    if (value === undefined) return {};
+    const url = new URL(value);
+    if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port) {
+        throw new Error('ACCEPTANCE_SENTRY_DSN: 127.0.0.1이 아니어서 시작을 거부합니다.');
+    }
+    return { NEXT_PUBLIC_SENTRY_DSN: value };
+}
+
 const blocker = new URL('./block-external.mjs', import.meta.url).href;
 const env = {
+    ...sentry,
     PATH: process.env.PATH,
     HOME: process.env.HOME,
     TMPDIR: process.env.TMPDIR,
@@ -56,7 +73,10 @@ const env = {
 const nextBin = path.join(appDir, 'node_modules/next/dist/bin/next');
 
 // 실행 중 로그는 길어서 파일로 남긴다.
-const logFile = path.join(root, 'test-results/app.log');
+// 두 번째 앱(#222)은 APP_LOG_NAME으로 다른 파일에 남겨 기본 앱 로그(app-log.ts)를 덮지 않는다.
+const logName = process.env.APP_LOG_NAME ?? 'app.log';
+if (!/^[\w.-]+\.log$/.test(logName)) throw new Error('APP_LOG_NAME: 파일 이름이 올바르지 않습니다.');
+const logFile = path.join(root, 'test-results', logName);
 fs.mkdirSync(path.dirname(logFile), { recursive: true });
 
 let child;
