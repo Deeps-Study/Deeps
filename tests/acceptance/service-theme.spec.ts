@@ -1423,10 +1423,13 @@ async function expectActive(preview: Locator, label: string, def: Def, active: b
         .toBe(active ? 'on' : 'off');
 }
 const tabClick = (preview: Locator, label: string) => text(preview, label).first().click();
-const QUIZ_TEXTS = ['객관식', '변수 선언 문제 (테스트)', '내 선택', '정답', '오답', '저장하기'];
-const ANSWER_TEXTS = ['하늘 (테스트)', '정답', '추천 3', 'O', 'X', '댓글 등록'];
+// #219: 견본 예시 글에는 "(테스트)" 표기가 없다(완료 조건 그대로의 문구).
+const QUIZ_TITLE = '변수 선언 문제';
+const ANSWER_AUTHOR = '하늘';
+const QUIZ_TEXTS = ['객관식', QUIZ_TITLE, '내 선택', '정답', '오답', '저장하기'];
+const ANSWER_TEXTS = [ANSWER_AUTHOR, '정답', '추천 3', 'O', 'X', '댓글 등록'];
 async function expectShowing(preview: Locator, tab: '문제' | '답변') {
-    const [mine, other] = tab === '문제' ? [QUIZ_TEXTS, ['하늘 (테스트)', '추천 3', '댓글 등록']] : [ANSWER_TEXTS, ['객관식', '변수 선언 문제 (테스트)', '내 선택', '저장하기']];
+    const [mine, other] = tab === '문제' ? [QUIZ_TEXTS, [ANSWER_AUTHOR, '추천 3', '댓글 등록']] : [ANSWER_TEXTS, ['객관식', QUIZ_TITLE, '내 선택', '저장하기']];
     await expect.poll(async () => (await paint(preview, mine[mine.length - 1])).length, { message: `${tab} 패널이 보임`, timeout: 5_000 }).toBeGreaterThan(0);
     for (const t of mine) expect((await paint(preview, t)).length, `${tab} 패널 글 "${t}"이 보임`).toBeGreaterThan(0);
     for (const t of other) expect((await paint(preview, t)).length, `${tab} 탭에서 다른 패널 글 "${t}"은 안 보임`).toBe(0);
@@ -1613,6 +1616,32 @@ test.describe('3-2. 미리보기 견본 v2', () => {
         expect(await shownText(preview), '"이렇게 보여요" 글은 없다').not.toContain('이렇게 보여요');
     });
 
+    test('#219: 견본 예시 글은 "변수 선언 문제"·"하늘"이고, 테마·탭 어디에서도 견본·도움말·안내 문장에 "테스트"·"가짜" 글이 없다', async ({ page }) => {
+        const { d } = await openModal(page, { owned: DEFS.map((x) => x.code) });
+        const preview = previewOf(d);
+        for (const def of DEFS) {
+            await radioOf(d, def.name).click();
+            await expectTheme(preview, def, `견본(${def.name})`);
+            for (const tab of ['문제', '답변'] as const) {
+                await tabClick(preview, tab);
+                await expectShowing(preview, tab);
+                const label = tab === '문제' ? QUIZ_TITLE : ANSWER_AUTHOR;
+                expect((await paint(preview, label)).length, `${def.name} ${tab} 탭 예시 글이 정확히 "${label}"`).toBeGreaterThan(0);
+                const shown = await shownText(preview);
+                for (const w of ['테스트', '가짜']) expect(shown, `${def.name} ${tab} 탭 견본에 보이는 글에 "${w}" 없음`).not.toContain(w);
+            }
+            // 숨은 패널·sr-only 문장·도움말까지(보이든 안 보이든 견본이 가진 글 전체)
+            const all = await preview.first().evaluate((el) => el.textContent ?? '');
+            const live = await d.locator('[aria-live="polite"]').filter({ hasText: previewSentence(def.name) }).first().evaluate((el) => el.textContent ?? '');
+            const help = await text(d, PREVIEW_HELP).first().evaluate((el) => el.textContent ?? '');
+            for (const w of ['테스트', '가짜']) {
+                expect(all, `${def.name} 견본 전체 글에 "${w}" 없음`).not.toContain(w);
+                expect(live, `${def.name} 미리보기 안내 문장에 "${w}" 없음`).not.toContain(w);
+                expect(help, `미리보기 도움말에 "${w}" 없음`).not.toContain(w);
+            }
+        }
+    });
+
     for (const width of [1280, 440, 320]) {
         test(`조건 10·11·14: 폭 ${width}px에서 두 탭 모두 견본이 가로로 넘치지 않고 안 글이 밖으로 안 나가며, 탭을 바꿔도 견본 높이가 같고, 탭은 눌림 높이 44px 이상${width === 440 ? ', 견본 높이는 약 260px 이하' : ''}`, async ({ page }) => {
             const { d } = await openModal(page, { theme: 'MINT_TERMINAL' }, width, 900);
@@ -1666,7 +1695,7 @@ test.describe('3-2. 미리보기 견본 v2', () => {
                     expect(chains.length, `${def.name} ${tab} 탭 "${cue}"가 보임`).toBeGreaterThan(0);
                     expect(chains.every(hasUnderline), `${def.name}(화면 ${screen}) "${cue}" 밑줄 ${midnight ? '있어야' : '없어야'}`).toBe(midnight);
                     if (midnight) {
-                        for (const plain of tab === '문제' ? ['저장하기', '객관식'] : ['하늘 (테스트)', '추천 3', 'X']) {
+                        for (const plain of tab === '문제' ? ['저장하기', '객관식'] : [ANSWER_AUTHOR, '추천 3', 'X']) {
                             for (const c of await paint(preview, plain)) expect(hasUnderline(c), `Midnight 견본 "${plain}"은 밑줄 없음`).toBe(false);
                         }
                     }
