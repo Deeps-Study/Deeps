@@ -48,7 +48,7 @@ function QuizPanel({ active }: { active: boolean }) {
                     객관식
                 </span>
                 <span className="min-w-0 text-sm font-black break-words text-foreground-body">
-                    변수 선언 문제 (테스트)
+                    변수 선언 문제
                 </span>
             </div>
             <ul className="space-y-1.5">
@@ -119,7 +119,7 @@ function AnswerPanel({ active }: { active: boolean }) {
                         하
                     </span>
                     <span className="min-w-0 text-xs font-extrabold break-words text-foreground-label">
-                        하늘 (테스트)
+                        하늘
                     </span>
                     <span className="rounded-full bg-primary-strong px-2 py-0.5 text-[10px] font-black text-surface">
                         정답
