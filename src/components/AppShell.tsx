@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import type { UserProfileModel } from '@/types/user';
 import { formatCoins, loadQuests, useCoinBalance } from '@/utils/coinStore';
 import { NicknameText } from './NicknameText';
 import { Avatar } from './profileParts';
 import { CoinBadge, QuestSidebarNote } from './coinParts';
-import { SearchIcon } from './icons';
+import { CircleHelpIcon, SearchIcon } from './icons';
+import GuideTour, { readGuideSeen } from './GuideTour';
+import { GUIDE_QUERY_KEY, GUIDE_TEXT } from '@/constants/guideTour';
 import {
     readSidebarCollapsedCookie,
     writeSidebarCollapsedCookie,
@@ -21,6 +23,7 @@ import {
  * 접기 버튼과 메뉴는 44px 칸·아이콘 20px·왼쪽 여백 16px이라 아이콘 가로 중심이 38px로 같다.
  * 접힘 상태는 쿠키에 기억한다(sidebarState.ts). 서버 레이아웃이 읽은 값을 initialCollapsed로 받는다.
  * 서랍은 dialog로 포커스를 가두고(안에 닫기 버튼), 넓은 폭이 되면 닫히며, 열린 동안 뒤 본문 스크롤을 막는다.
+ * #223: 주 메뉴 아래 "도움" 묶음(사용 안내). 홈에서 초기 안내(GuideTour)를 자동으로 띄우거나 "사용 안내"로 다시 연다.
  */
 
 interface AppShellProps {
@@ -168,6 +171,8 @@ interface NavMenuProps {
     collapsed: boolean;
     onNavigate?: () => void;
     homeLinkRef?: React.Ref<HTMLAnchorElement>;
+    /** 초기 안내가 짚는 사이드바 메뉴면 data-guide-target을 단다(서랍은 짚지 않는다) */
+    guideTargets?: boolean;
 }
 
 interface NavItemProps {
@@ -178,9 +183,36 @@ interface NavItemProps {
     collapsed: boolean;
     onNavigate?: () => void;
     linkRef?: React.Ref<HTMLAnchorElement>;
+    guideTarget?: string;
 }
 
-/** 메뉴 링크 하나. 모든 메뉴가 같은 모양·크기·접힘 말풍선을 쓴다 */
+/** 메뉴 항목 모양(링크·버튼 공용). 모든 메뉴가 같은 모양·크기·접힘 말풍선을 쓴다 */
+function navItemClass(collapsed: boolean, active: boolean) {
+    return `group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold ${
+        collapsed ? 'w-11' : 'w-full'
+    } ${
+        active
+            ? 'bg-primary-subtle text-primary-strong ring-1 ring-primary-edge'
+            : 'text-foreground-muted hover:bg-canvas hover:text-foreground'
+    }`;
+}
+
+/** 접힘: 이름은 숨기고 호버·키보드 포커스에서 옆에 보인다(접근 가능한 이름은 유지) */
+function NavLabel({ label, collapsed }: { label: string; collapsed: boolean }) {
+    return (
+        <span
+            className={
+                collapsed
+                    ? 'pointer-events-none absolute left-full top-1/2 z-40 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md bg-inverse px-2.5 py-1.5 text-xs font-medium text-surface opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+                    : 'whitespace-nowrap'
+            }
+        >
+            {label}
+        </span>
+    );
+}
+
+/** 메뉴 링크 하나 */
 function NavItem({
     href,
     label,
@@ -189,6 +221,7 @@ function NavItem({
     collapsed,
     onNavigate,
     linkRef,
+    guideTarget,
 }: NavItemProps) {
     return (
         <Link
@@ -196,30 +229,83 @@ function NavItem({
             href={href}
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
-            className={`group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold ${
-                collapsed ? 'w-11' : 'w-full'
-            } ${
-                active
-                    ? 'bg-primary-subtle text-primary-strong ring-1 ring-primary-edge'
-                    : 'text-foreground-muted hover:bg-canvas hover:text-foreground'
-            }`}
+            data-guide-target={guideTarget}
+            className={navItemClass(collapsed, active)}
         >
             {icon}
-            {/* 접힘: 이름은 숨기고 호버·키보드 포커스에서 옆에 보인다(접근 가능한 이름은 유지) */}
-            <span
-                className={
-                    collapsed
-                        ? 'pointer-events-none absolute left-full top-1/2 z-40 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md bg-inverse px-2.5 py-1.5 text-xs font-medium text-surface opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
-                        : 'whitespace-nowrap'
-                }
-            >
-                {label}
-            </span>
+            <NavLabel label={label} collapsed={collapsed} />
         </Link>
     );
 }
 
-function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
+/** 메뉴와 같은 모양의 동작 버튼(페이지 이동이 아니라 활성 표시가 없다) */
+function NavButton({
+    label,
+    icon,
+    collapsed,
+    onClick,
+    buttonRef,
+}: {
+    label: string;
+    icon: React.ReactNode;
+    collapsed: boolean;
+    onClick: () => void;
+    buttonRef?: React.Ref<HTMLButtonElement>;
+}) {
+    return (
+        <button
+            ref={buttonRef}
+            type="button"
+            onClick={onClick}
+            className={`${navItemClass(collapsed, false)} hover:cursor-pointer`}
+        >
+            {icon}
+            <NavLabel label={label} collapsed={collapsed} />
+        </button>
+    );
+}
+
+/** 주 메뉴 아래 "도움" 묶음(디자인 2-1). 지금은 "사용 안내"만 있다(#224가 항목을 더한다). */
+function HelpNav({
+    collapsed,
+    onGuide,
+    guideButtonRef,
+    guideTarget,
+}: {
+    collapsed: boolean;
+    onGuide: () => void;
+    guideButtonRef?: React.Ref<HTMLButtonElement>;
+    guideTarget?: string;
+}) {
+    return (
+        <>
+            <div
+                aria-hidden="true"
+                className={`my-2 h-px shrink-0 bg-border ${collapsed ? 'w-11' : 'w-full'}`}
+            />
+            <nav
+                aria-label={GUIDE_TEXT.helpNav}
+                data-guide-target={guideTarget}
+                className="flex flex-col gap-1"
+            >
+                <NavButton
+                    label={GUIDE_TEXT.helpItem}
+                    icon={<CircleHelpIcon className="size-5" />}
+                    collapsed={collapsed}
+                    onClick={onGuide}
+                    buttonRef={guideButtonRef}
+                />
+            </nav>
+        </>
+    );
+}
+
+function NavMenu({
+    collapsed,
+    onNavigate,
+    homeLinkRef,
+    guideTargets = false,
+}: NavMenuProps) {
     const pathname = usePathname();
     const isHome = pathname === '/';
     const isLearning =
@@ -243,6 +329,7 @@ function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
                 active={pathname === '/explore'}
                 collapsed={collapsed}
                 onNavigate={onNavigate}
+                guideTarget={guideTargets ? 'explore-menu' : undefined}
             />
             <NavItem
                 href="/my-learning"
@@ -251,6 +338,7 @@ function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
                 active={isLearning}
                 collapsed={collapsed}
                 onNavigate={onNavigate}
+                guideTarget={guideTargets ? 'learning-menu' : undefined}
             />
         </nav>
     );
@@ -273,13 +361,16 @@ function ProfileLink({
                     ? nickname
                     : `${nickname}, 보유 ${formatCoins(balance)} 코인`
             }
+            data-guide-target="profile"
             className="flex h-10 min-w-0 items-center gap-2 rounded-2xl border border-border bg-surface px-1.5 py-1.5 transition sm:pr-2.5 hover:border-primary-soft hover:shadow-sm"
         >
             <Avatar nickname={nickname} imageUrl={profileImageUrl} />
             <span className="hidden max-w-40 truncate text-sm font-bold sm:inline">
                 <NicknameText nickname={nickname} color={nicknameColor} />
             </span>
-            {balance !== null && <CoinBadge balance={balance} />}
+            {balance !== null && (
+                <CoinBadge balance={balance} guideTarget="coin" />
+            )}
         </Link>
     );
 }
@@ -290,6 +381,7 @@ export default function AppShell({
     children,
 }: AppShellProps) {
     const pathname = usePathname();
+    const router = useRouter();
     // 하이드레이션은 서버 값으로 맞추고, 그 뒤(화면 안 이동 포함)에는 쿠키를 따른다.
     const collapsed = useSyncExternalStore(
         subscribeCollapsed,
@@ -304,6 +396,69 @@ export default function AppShell({
     const drawerHomeLinkRef = useRef<HTMLAnchorElement>(null);
     const drawerRef = useRef<HTMLDivElement>(null);
     const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+    const sidebarHelpRef = useRef<HTMLButtonElement>(null);
+
+    // 초기 안내(#223): 연 주소와 연 방법. 홈에서만 띄운다(다른 주소면 저절로 닫힌다).
+    const [guide, setGuide] = useState<{
+        at: string;
+        source: 'auto' | 'help';
+    } | null>(null);
+    const guideOpen = guide !== null && guide.at === pathname;
+
+    // 홈에 오면: /?guide=1이면 바로 시작하고 주소에서 guide를 지운다.
+    // 아니면 화면이 자리 잡은 뒤 본 기록이 없고 초대 참여 모달·알림창·다른 창이 없을 때만 자동으로 시작한다.
+    // 저장소를 못 읽는 브라우저는 자동 시작하지 않는다("사용 안내"로는 열린다).
+    useEffect(() => {
+        if (pathname !== '/') return;
+        const params = new URLSearchParams(window.location.search);
+        if (params.get(GUIDE_QUERY_KEY) === '1') {
+            params.delete(GUIDE_QUERY_KEY);
+            const query = params.toString();
+            window.history.replaceState(null, '', query ? `/?${query}` : '/');
+            const timer = window.setTimeout(
+                () => setGuide({ at: '/', source: 'help' }),
+                0,
+            );
+            return () => window.clearTimeout(timer);
+        }
+        const timer = window.setTimeout(() => {
+            if (readGuideSeen() !== false) return;
+            if (new URLSearchParams(window.location.search).has('joinStudy'))
+                return;
+            if (
+                document.querySelector(
+                    '[role="dialog"], [role="alertdialog"], [aria-modal="true"]',
+                )
+            )
+                return;
+            setGuide({ at: '/', source: 'auto' });
+        }, 500);
+        return () => window.clearTimeout(timer);
+    }, [pathname]);
+
+    /** "사용 안내": 홈이면 바로 1단계부터, 아니면 홈으로 옮겨 시작한다. 서랍이면 먼저 닫는다. */
+    const openGuide = () => {
+        setDrawerOpenedAt(null);
+        if (pathname === '/') setGuide({ at: '/', source: 'help' });
+        else router.push(`/?${GUIDE_QUERY_KEY}=1`);
+    };
+
+    /** 닫힐 때 포커스: 자동 시작이면 "스터디 만들기", 사용 안내면 그 항목(좁은 폭은 "메뉴 열기") */
+    const closeGuide = () => {
+        const source = guide?.source;
+        setGuide(null);
+        let next: HTMLElement | null;
+        if (source === 'auto') {
+            next = document.querySelector<HTMLElement>(
+                '[data-guide-target="create"]',
+            );
+        } else {
+            next = window.matchMedia(WIDE_QUERY).matches
+                ? sidebarHelpRef.current
+                : menuButtonRef.current;
+        }
+        next?.focus({ preventScroll: true });
+    };
 
     // 월간 퀘스트(#176): 레이아웃이 열릴 때마다 읽는다(카드·사이드바 안내가 같은 값을 쓴다).
     useEffect(() => {
@@ -388,6 +543,7 @@ export default function AppShell({
                 <button
                     ref={menuButtonRef}
                     type="button"
+                    data-guide-target="menu-button"
                     aria-expanded={drawerOpen}
                     aria-controls={drawerOpen ? 'app-drawer' : undefined}
                     aria-label={drawerOpen ? '메뉴 닫기' : '메뉴 열기'}
@@ -433,7 +589,13 @@ export default function AppShell({
                     >
                         <SidebarIcon />
                     </button>
-                    <NavMenu collapsed={collapsed} />
+                    <NavMenu collapsed={collapsed} guideTargets />
+                    <HelpNav
+                        collapsed={collapsed}
+                        onGuide={openGuide}
+                        guideButtonRef={sidebarHelpRef}
+                        guideTarget="help"
+                    />
                     {/* 펼친 사이드바에만 퀘스트 안내(접힘·좁은 화면 서랍에는 없음) */}
                     {!collapsed && <QuestSidebarNote />}
                 </aside>
@@ -469,9 +631,12 @@ export default function AppShell({
                             homeLinkRef={drawerHomeLinkRef}
                             onNavigate={() => closeDrawer(false)}
                         />
+                        <HelpNav collapsed={false} onGuide={openGuide} />
                     </div>
                 </div>
             )}
+
+            {guideOpen && <GuideTour onClose={closeGuide} />}
         </div>
     );
 }

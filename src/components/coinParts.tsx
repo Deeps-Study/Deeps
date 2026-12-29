@@ -25,12 +25,16 @@ const skeletonBlock =
 export function CoinBadge({
     balance,
     size = 'sm',
+    guideTarget,
 }: {
     balance: number;
     size?: 'sm' | 'lg';
+    /** 초기 안내(#223)가 짚는 표시(data-guide-target) */
+    guideTarget?: string;
 }) {
     return (
         <span
+            data-guide-target={guideTarget}
             className={cn(
                 'inline-flex shrink-0 items-center gap-1 rounded-full bg-coin-subtle text-xs font-extrabold whitespace-nowrap tabular-nums text-coin-strong',
                 size === 'lg' ? 'px-3 py-2' : 'px-2 py-1',

@@ -149,6 +149,7 @@ export default function HomeClient({
                 </h1>
                 <button
                     type="button"
+                    data-guide-target="create"
                     onClick={requestCreate}
                     className={`${primaryButtonClass} shrink-0 self-start sm:self-auto`}
                 >
@@ -167,6 +168,7 @@ export default function HomeClient({
                     action={
                         <Link
                             href="/explore"
+                            data-guide-target="explore-home"
                             className={`${secondaryButtonClass} shrink-0`}
                         >
                             다른 스터디 둘러보기
