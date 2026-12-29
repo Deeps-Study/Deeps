@@ -25,6 +25,7 @@
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { BROWSER_URL } from './support/env';
+import { seedGuideSeen } from './support/guide';
 import { readFakes, resetFakes, type FakeState } from './support/fakes';
 import {
     CALENDAR_TODAY,
@@ -834,6 +835,8 @@ async function isolatedContext(browser: Browser, options: Parameters<Browser['ne
         (route) => route.abort('blockedbyclient'),
     );
     await context.addCookies([{ name: 'refresh_token', value: 'refresh-e2e', url: BROWSER_URL }]);
+    // #223: 공통 픽스처처럼 초기 안내 본 기록을 넣는다(안내가 홈을 가리지 않게)
+    await seedGuideSeen(context);
     return context;
 }
 
