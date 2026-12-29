@@ -91,6 +91,8 @@ const matrix: Row[] = [
     // 이슈 #178(3-5) 마감 후 선택·힌트 구매. BFF 경로는 백엔드(deeps-server#52)와 같은 꼴로 본다.
     { route: `POST ${D}/late-choice`, backend: 'POST /studies/s1/deeps/d1/late-choice', body: { choice: 'SOLVE' } },
     { route: `POST ${D}/hints/[hintId]/open`, backend: 'POST /studies/s1/deeps/d1/hints/h1/open' },
+    // 이슈 #217(3-13) 코인 현상금 참여(본문 없음). BFF 경로는 백엔드(deeps-server#83)와 같은 꼴.
+    { route: `POST ${D}/bounty/join`, backend: 'POST /studies/s1/deeps/d1/bounty/join' },
     // 이슈 #180(3-6) 답변 댓글 목록·작성·삭제. BFF 경로는 이슈 완료 조건 27(백엔드 deeps-server#54와 같은 꼴).
     { route: `GET ${D}/comments`, backend: 'GET /studies/s1/deeps/d1/comments' },
     {
@@ -123,6 +125,12 @@ const matrix: Row[] = [
     { route: 'POST /api/users/me/streak/recovery', backend: 'POST /users/me/streak/recovery' },
     { route: 'GET /api/users/me/badges', backend: 'GET /users/me/badges' },
     { route: 'PUT /api/users/me/badges/pinned', backend: 'PUT /users/me/badges/pinned', body: { code: null } },
+    // 이슈 #206(3-12a) 닉네임 컬러 보유 읽기·적용·구매(백엔드 3-12와 같은 꼴). 
+    { route: 'GET /api/users/me/cosmetics', backend: 'GET /users/me/cosmetics' },
+    { route: 'PUT /api/users/me/cosmetics/nickname-color', backend: 'PUT /users/me/cosmetics/nickname-color', body: { code: null } },
+    { route: 'POST /api/users/me/cosmetics/purchase', backend: 'POST /users/me/cosmetics/purchase', body: { kind: 'NICKNAME_COLOR', code: 'CRIMSON_PINK' } },
+    // 이슈 #207(3-12b) 서비스 테마 적용(보유 읽기·구매는 위와 같은 경로)
+    { route: 'PUT /api/users/me/cosmetics/theme', backend: 'PUT /users/me/cosmetics/theme', body: { code: 'MINT_TERMINAL' } },
     { route: 'DELETE /api/users/me', backend: 'DELETE /users/me' },
     // 이슈 #190(3-9) 프로필 이미지 올리기·지우기(완료 조건 19, 백엔드 deeps-server#62와 같은 꼴)
     { route: 'PUT /api/users/me/image', backend: 'PUT /users/me/image', multipart: 'image' },
@@ -197,6 +205,9 @@ const LEARNING_DEEPS = {
     }),
 };
 
+/** #217 참여 성공 응답(support/bounty-shape.mjs 모양) */
+const BOUNTY_JOIN_OK = { 'POST /studies/s1/deeps/d1/bounty/join': { joined: true, charged: 1, balance: 49, participantCount: 1 } };
+
 const validSession = {
     redis: { 'token:refresh-valid': 'access-valid' },
     accessTokens: ['access-valid'],
@@ -214,7 +225,11 @@ const validSession = {
     // #203: 연속 학습·배지 경로도 켜야 200(복구는 복구 대기 + 잔액 10 이상이어야 200)
     streakApi: true,
     streak: { state: 'RECOVERABLE' as const, days: 1 },
+    // #206: 닉네임 컬러 경로도 켜야 200(구매는 잔액 1 이상이어야 200)
+    cosmeticsApi: true,
     user: { id: 'user-1', nickname: 'tester', coinBalance: 50 },
+    // #217: 참여 경로는 정해 둔 성공 응답으로 답한다(현상금 흉내 bountyApi는 끈 채, 상세 응답을 바꾸지 않으려고)
+    mutations: BOUNTY_JOIN_OK,
 };
 
 test.describe('라우트 목록', () => {
@@ -300,7 +315,9 @@ for (const row of matrix) {
                 explore: true,
                 streakApi: true,
                 streak: { state: 'RECOVERABLE', days: 1 },
+                cosmeticsApi: true,
                 user: { id: 'user-1', nickname: 'tester', coinBalance: 50 },
+                mutations: BOUNTY_JOIN_OK,
             });
             const res = await call(request, row, 'refresh-old');
             expect(res.ok()).toBe(true);

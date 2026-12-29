@@ -3,8 +3,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import cn from 'classnames';
 import MarkdownEditor from '@/components/Editor/MarkdownEditor';
+import { NicknameText } from '@/components/NicknameText';
 import { TiptapViewer } from '@/components/TiptapViewer';
-import { CheckIcon, Clock3Icon } from '@/components/icons';
+import { CheckIcon, Clock3Icon, LockIcon } from '@/components/icons';
 import {
     ResultBadge,
     primaryButtonClass,
@@ -72,12 +73,19 @@ export type MyAnswerState =
       } & AnswerValue);
 
 const SOLVING_NOTE = '마감 후 풀이 중이에요. 제출하면 해설과 멤버 답변이 공개돼요.';
+const BOUNTY_LOCK_NOTE = '1코인을 내고 참여하면 답변을 작성할 수 있어요.';
 const LATE_SUBMITTED_NOTE = '제출 완료 · 해설과 멤버 답변이 공개되었습니다.';
 
-const optionClass =
-    'relative flex cursor-pointer items-center gap-3 rounded-xl border border-border p-4 text-sm transition [@media(hover:hover)]:hover:border-primary-soft has-checked:border-primary has-checked:bg-primary-subtle has-checked:ring-2 has-checked:ring-primary-border has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary-strong has-disabled:cursor-default has-disabled:opacity-60';
-const pressClass =
-    'relative rounded-xl border border-border bg-surface px-3 py-6 text-xl font-black text-foreground-muted transition hover:cursor-pointer hover:border-border-strong hover:text-foreground-body aria-pressed:border-primary aria-pressed:bg-primary-subtle aria-pressed:text-primary-strong aria-pressed:ring-2 aria-pressed:ring-primary-border disabled:cursor-default disabled:opacity-60';
+const optionBase =
+    'relative flex items-center gap-3 rounded-xl border border-border p-4 text-sm transition has-checked:border-primary has-checked:bg-primary-subtle has-checked:ring-2 has-checked:ring-primary-border has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary-strong';
+const optionClass = `${optionBase} cursor-pointer [@media(hover:hover)]:hover:border-primary-soft has-disabled:cursor-default has-disabled:opacity-60`;
+/** #217 참여 전 현상금 문제: 보기 글은 흐리게 하지 않고 hover·손가락 커서만 뺀다 */
+const optionLockedClass = `${optionBase} cursor-default`;
+const pressBase =
+    'relative rounded-xl border border-border bg-surface px-3 py-6 text-xl font-black text-foreground-muted transition aria-pressed:border-primary aria-pressed:bg-primary-subtle aria-pressed:text-primary-strong aria-pressed:ring-2 aria-pressed:ring-primary-border';
+const pressClass = `${pressBase} hover:cursor-pointer hover:border-border-strong hover:text-foreground-body disabled:cursor-default disabled:opacity-60`;
+/** #217 참여 전 현상금 문제의 O/X 버튼(흐리게 하지 않음) */
+const pressLockedClass = `${pressBase} cursor-default`;
 
 export function AnswerCard({
     studyId,
@@ -89,7 +97,9 @@ export function AnswerCard({
     onRetryMy,
     onSubmitted,
     lateSolving = false,
+    bountyLocked = false,
     nickname,
+    nicknameColor,
     autoFocusHeading = false,
 }: {
     studyId: string;
@@ -104,8 +114,12 @@ export function AnswerCard({
     onSubmitted: (value: AnswerValue, isNew: boolean, answerId?: string) => void;
     /** #178 "2코인으로 문제 풀기"를 고른 뒤 제출 전: 마감 뒤에도 답변 폼을 연다 */
     lateSolving?: boolean;
+    /** #217 현상금 문제에 아직 참여하지 않음: 안내를 보이고 입력·제출을 막는다 */
+    bountyLocked?: boolean;
     /** 내 닉네임("마감 후 풀이" 꼬리표 줄) */
     nickname?: string;
+    /** 내 닉네임 컬러 코드(#206) */
+    nicknameColor?: string | null;
     /** 처음 그릴 때 제목으로 포커스(마감 후 풀기를 고른 직후) */
     autoFocusHeading?: boolean;
 }) {
@@ -116,6 +130,7 @@ export function AnswerCard({
     const focusHeadingRef = useRef(autoFocusHeading);
     const errorId = useId();
     const guideId = useId();
+    const lockId = useId();
     const groupName = useId();
     const kind = quiz.kind;
     // 제출한 답변을 고치는 중인지(미제출이면 늘 작성 중)
@@ -347,14 +362,21 @@ export function AnswerCard({
                         {quiz.choices.map((choice, index) => {
                             const checked = picked.includes(index);
                             return (
-                                <label key={index} className={optionClass}>
+                                <label
+                                    key={index}
+                                    className={
+                                        bountyLocked
+                                            ? optionLockedClass
+                                            : optionClass
+                                    }
+                                >
                                     <input
                                         type={
                                             quiz.multiple ? 'checkbox' : 'radio'
                                         }
                                         name={groupName}
                                         checked={checked}
-                                        disabled={submitting}
+                                        disabled={submitting || bountyLocked}
                                         onChange={() => togglePick(index)}
                                         className="sr-only"
                                     />
@@ -401,9 +423,11 @@ export function AnswerCard({
                             key={String(value)}
                             type="button"
                             aria-pressed={ox === value}
-                            disabled={submitting}
+                            disabled={submitting || bountyLocked}
                             onClick={() => changeOx(value)}
-                            className={pressClass}
+                            className={
+                                bountyLocked ? pressLockedClass : pressClass
+                            }
                         >
                             {oxLetter(value)}
                             {ox === value && (
@@ -485,6 +509,15 @@ export function AnswerCard({
                         {SOLVING_NOTE}
                     </p>
                 )}
+                {bountyLocked && (
+                    <p
+                        id={lockId}
+                        className="mt-3 flex items-start gap-2 rounded-xl bg-hint-subtle px-3 py-2.5 text-xs leading-5 font-bold text-hint-strong"
+                    >
+                        <LockIcon className="mt-0.5 size-3.5 shrink-0" />
+                        {BOUNTY_LOCK_NOTE}
+                    </p>
+                )}
                 {input}
                 {autoNote}
                 {error && (
@@ -498,8 +531,12 @@ export function AnswerCard({
                 )}
                 <button
                     type="button"
-                    disabled={!canSubmit || submitting}
-                    aria-describedby={error ? errorId : undefined}
+                    disabled={!canSubmit || submitting || bountyLocked}
+                    aria-describedby={
+                        [bountyLocked ? lockId : '', error ? errorId : '']
+                            .filter(Boolean)
+                            .join(' ') || undefined
+                    }
                     onClick={() => submit(currentValue())}
                     className={cn(primaryButtonClass, 'mt-5 w-full py-3')}
                 >
@@ -602,7 +639,14 @@ export function AnswerCard({
                 </div>
                 {my.status === 'ready' && my.lateSolved && (
                     <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-foreground-body">
-                        {nickname && <span>{nickname}</span>}
+                        {nickname && (
+                            <span>
+                                <NicknameText
+                                    nickname={nickname}
+                                    color={nicknameColor}
+                                />
+                            </span>
+                        )}
                         <LateTag />
                     </p>
                 )}

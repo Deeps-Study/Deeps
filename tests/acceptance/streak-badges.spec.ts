@@ -14,8 +14,8 @@
 //    aside만 숨기고 마이페이지는 타일 틀 + "불러오지 못했어요." 한 줄, 내 배지는 "배지를 불러오지 못했어요." + [다시 시도]다(7단계 잔디: 404도 숨김).
 // 2. 타일·카드는 라벨 글("연속 학습"·"연속 참여"·"내 배지")에서 위로 올라가 처음 만나는, 테두리와 둥근 모서리가 있는 요소다.
 //    일수 글은 "N일 연속 학습"(타일)·"N일 연속 참여"(aside)이며 글 조각이 나뉘어도 된다(그려진 글에 든 것으로 본다).
-// 3. 불꽃 색: 카드·타일 안 첫 svg의 stroke(없으면 fill, 없으면 color). ACTIVE는 따뜻한 색(빨강−파랑 80 이상), 복구 대기·NONE은 회색 계열(빨강−파랑 20 이하).
-//    디자이너 확정안에 따라 원본 주황 대신 호박색 토큰이므로 "주황"을 따뜻한 색으로 본다.
+// 3. 불꽃 색: 카드·타일 안 첫 svg의 stroke(없으면 fill, 없으면 color). ACTIVE는 테마의 streak-strong(Mint #047857), 복구 대기·NONE은 회색 계열(빨강−파랑 20 이하).
+//    이슈 #211(3-12d)로 바뀜: 연속 참여 불꽃은 주황·호박이 아니라 테마색 streak-strong이다. 기본 테마(Mint)에서는 #047857(초록)이고, ACTIVE 불꽃은 이 값으로 본다.
 // 4. 복구 확인 모달(T1): 제목 "연속 학습을 복구할까요?", 설명 "보유 코인에서 10코인이 차감됩니다.", [취소]·[10코인 사용], 처음 포커스는 [취소].
 //    요청 중 글은 "처리하는 중…". 성공 문구는 토스트 "연속 학습을 복구했어요."(role="status"). 포커스는 타일 값 줄 안으로 간다(0.5초 뒤에도).
 //    잔액 부족 줄과 복구 불가·실패 문구는 모달 안에 있다(designer 9절). 실패 문구는 "복구하지 못했어요. 잠시 후 다시 시도해 주세요."(T5).
@@ -232,10 +232,11 @@ const flameColor = (scope: Locator) =>
         const real = (v: string) => (v && v !== 'none' && !v.startsWith('url') ? v : null);
         return real(s.stroke) ?? real(s.fill) ?? s.color;
     });
-const isWarm = (value: string | null) => {
+/** #211 3-12d: ACTIVE 불꽃 = streak-strong(Mint 기본 #047857). 주황·호박(빨강−파랑 80 이상)이 아니어야 한다 */
+const isStreakFlame = (value: string | null) => {
     if (!value) return false;
     const [r, g, b] = toSrgb(value);
-    return r - b >= 80 && r >= g;
+    return Math.abs(r - 4) <= 1 && Math.abs(g - 120) <= 1 && Math.abs(b - 87) <= 1;
 };
 const isGray = (value: string | null) => {
     if (!value) return false;
@@ -328,7 +329,7 @@ test.use({ actionTimeout: 5_000 });
 // ═════════════════════════════════════════════════════════════
 test.describe('1~2. aside 연속 참여 카드', () => {
     for (const days of [1, 18, 365]) {
-        test(`ACTIVE ${days}일: "${days}일 연속 참여", 월간 퀘스트와 추천 랭킹 사이 같은 열, 따뜻한 색 불꽃`, async ({ page }) => {
+        test(`ACTIVE ${days}일: "${days}일 연속 참여", 월간 퀘스트와 추천 랭킹 사이 같은 열, 테마색(streak-strong) 불꽃`, async ({ page }) => {
             await openStudy(page, { streak: ACTIVE(days) });
             await expect(text(page, ASIDE_LABEL)).toBeVisible({ timeout: 10_000 });
             const card = await asideCard(page);
@@ -337,7 +338,7 @@ test.describe('1~2. aside 연속 참여 카드', () => {
             expect(q.y, '월간 퀘스트 아래').toBeLessThan(c.y);
             expect(c.y + c.height, '추천 랭킹 위').toBeLessThanOrEqual(r.y + 1);
             expect(Math.abs(c.x - q.x) < 40 || (c.x <= q.x && q.x <= c.x + c.width), '같은 열').toBe(true);
-            expect(isWarm(await flameColor(card)), `불꽃 색 ${await flameColor(card)}`).toBe(true);
+            expect(isStreakFlame(await flameColor(card)), `불꽃 색 ${await flameColor(card)}`).toBe(true);
             expect(await card.locator('svg').first().getAttribute('aria-hidden'), '불꽃은 장식').toBe('true');
         });
     }
@@ -399,12 +400,12 @@ test.describe('1~2. aside 연속 참여 카드', () => {
 // 2~3. 마이페이지 연속 학습 타일·복구 배너
 // ═════════════════════════════════════════════════════════════
 test.describe('2~3. 마이페이지 타일과 복구 배너', () => {
-    test('ACTIVE: 프로필 정보 카드 안 닉네임 아래 타일 "연속 학습"·"18일 연속 학습", 따뜻한 불꽃, 배너 없음', async ({ page }) => {
+    test('ACTIVE: 프로필 정보 카드 안 닉네임 아래 타일 "연속 학습"·"18일 연속 학습", 테마색 불꽃, 배너 없음', async ({ page }) => {
         await openMypage(page, { streak: ACTIVE(18) });
         await expect(text(page, TILE_LABEL)).toBeVisible({ timeout: 10_000 });
         const tile = await tileOf(page);
         await expect(tile).toContainText('18일 연속 학습');
-        expect(isWarm(await flameColor(tile)), `불꽃 색 ${await flameColor(tile)}`).toBe(true);
+        expect(isStreakFlame(await flameColor(tile)), `불꽃 색 ${await flameColor(tile)}`).toBe(true);
         const info = await rect(await infoCard(page));
         const t = await rect(tile);
         expect(t.x, '프로필 정보 카드 안').toBeGreaterThanOrEqual(info.x);
@@ -552,7 +553,7 @@ test.describe('4. 복구 성공', () => {
         const tile = await tileOf(page);
         await expect(tile).toContainText('6일 연속 학습');
         expect(await shownText(tile)).not.toContain(WAITING);
-        expect(isWarm(await flameColor(tile)), '다시 따뜻한 불꽃').toBe(true);
+        expect(isStreakFlame(await flameColor(tile)), '다시 테마색 불꽃').toBe(true);
         await headerBalance(page, BALANCE - 10);
         await expectToast(page, RECOVER_TOAST);
         // 포커스는 타일 값 줄 안(버튼·배너가 사라졌다), 0.5초 뒤에도
@@ -774,13 +775,40 @@ test.describe('8~9. 내 배지 10칸', () => {
         expect(pinned.width > earned.width || (pinned.ring && !earned.ring), `대표 칸 테두리·링 ${JSON.stringify({ pinned, earned })}`).toBe(true);
     });
 
-    test('난공불락은 항상 못 얻은 칸(다른 9종을 모두 얻어도)', async ({ page }) => {
+    // #217(3-13) 완료 조건 15로 바뀜: 난공불락도 백엔드 earned대로 그린다(옛 시험 "항상 못 얻은 칸"을 대신함).
+    test('난공불락은 earned가 아니면 못 얻은 칸(다른 9종을 모두 얻어도)', async ({ page }) => {
         const nine = Object.fromEntries(BADGES.filter((b) => b.code !== 'IMPREGNABLE').map((b) => [b.code, '2026-12-01T05:30:00Z']));
         const card = await openBadges(page, { badges: { earned: nine, pinned: null } });
         const el = badgeBtn(card, 'IMPREGNABLE');
         await expect(el).toHaveAccessibleName(new RegExp(NOT_EARNED));
         await expect(el).toHaveAttribute('aria-disabled', 'true');
         await expect(card.getByText('9 / 10 달성')).toBeVisible();
+    });
+
+    test('#217-15 난공불락이 earned: true면 획득 칸으로 그려지고 대표 배지로 고를 수 있다(요청 { code: "IMPREGNABLE" }, 새로고침 뒤에도 대표)', async ({ page }) => {
+        const awardedAt = '2026-12-27T14:59:59Z';
+        const card = await openBadges(page, { badges: { earned: { ...AWARDED, IMPREGNABLE: awardedAt }, pinned: 'FIRST_STEP' } });
+        const el = badgeBtn(card, 'IMPREGNABLE');
+        await expect(el).toHaveAccessibleName(new RegExp(nameOf('IMPREGNABLE')));
+        await expect(el).toHaveAccessibleName(/획득함/);
+        await expect(el).not.toHaveAccessibleName(new RegExp(NOT_EARNED));
+        await expect(el).not.toHaveAttribute('aria-disabled', 'true');
+        await expect(el).toHaveAttribute('aria-pressed', 'false');
+        await expect(card.getByText('5 / 10 달성')).toBeVisible();
+        await el.hover();
+        await expect(card).toContainText(`${kstDot(awardedAt)} 획득`);
+        await waitHydrated(el);
+        await el.click();
+        await expect(el).toHaveAttribute('aria-pressed', 'true');
+        await expect(el).toHaveAccessibleName(/대표 배지/);
+        await expect(badgeBtn(card, 'FIRST_STEP')).toHaveAttribute('aria-pressed', 'false');
+        await expect.poll(async () => (await backendCalls('PUT', '/users/me/badges/pinned')).length, { timeout: 5_000 }).toBe(1);
+        expect((await backendCalls('PUT', '/users/me/badges/pinned'))[0].body).toEqual({ code: 'IMPREGNABLE' });
+        await expect(card.getByRole('alert')).toHaveCount(0);
+        await page.reload();
+        const again = await badgeCard(page);
+        await expect(badgeButtons(again)).toHaveCount(10, { timeout: 10_000 });
+        await expect(badgeBtn(again, 'IMPREGNABLE')).toHaveAttribute('aria-pressed', 'true');
     });
 
     test('1280px 4열(4·4·2줄), 320px 3열(3·3·3·1줄)', async ({ page }) => {

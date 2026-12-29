@@ -5,6 +5,7 @@ import cn from 'classnames';
 import { cardClass } from '@/app/study/components/StudyQuizzes';
 import { secondaryButtonClass } from '@/components/studyParts';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
+import { usePurchaseVersion } from '@/utils/cosmeticsStore';
 import { useRecoveryVersion } from '@/utils/streakStore';
 
 /*
@@ -90,6 +91,23 @@ function reasonText({ reason, amount }: CoinTransaction) {
         // #203: 연속 학습 복구(10코인)
         case 'STREAK_RECOVERY':
             return '연속 학습 복구';
+        // #206: 닉네임 컬러 구매(1코인)
+        case 'NICKNAME_COLOR_PURCHASE':
+            return '닉네임 컬러 구매';
+        // #207: 서비스 테마 구매(5코인)
+        case 'THEME_PURCHASE':
+            return '서비스 테마 구매';
+        // #217: 코인 현상금
+        case 'BOUNTY_BET':
+            return '현상금 걸기';
+        case 'BOUNTY_ENTRY':
+            return '현상금 참여';
+        case 'BOUNTY_ENTRY_INCOME':
+            return '현상금 입장료';
+        case 'BOUNTY_PRIZE':
+            return '현상금 상금';
+        case 'BOUNTY_REFUND':
+            return '현상금 회수';
         default:
             return amount >= 0 ? '코인 받음' : '코인 사용';
     }
@@ -141,6 +159,8 @@ export function CoinHistory() {
     const [loadKey, setLoadKey] = useState(0);
     // 연속 학습을 복구하면 새로고침 없이 다시 읽는다(#203)
     const recoveryVersion = useRecoveryVersion();
+    // 닉네임 컬러를 사도 같다(#206)
+    const purchaseVersion = usePurchaseVersion();
     const [loadingMore, setLoadingMore] = useState(false);
     const loadingMoreRef = useRef(false);
     const [moreFailed, setMoreFailed] = useState(false);
@@ -163,7 +183,7 @@ export function CoinHistory() {
         return () => {
             isStale = true;
         };
-    }, [loadKey, recoveryVersion]);
+    }, [loadKey, recoveryVersion, purchaseVersion]);
 
     useEffect(() => {
         if (focusIndex === null) return;

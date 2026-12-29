@@ -58,12 +58,12 @@
     --color-surface-muted: #f1f5f9; /* 태그·구분선·옅은 배경 */
     --color-error-hover: #be123c; /* rose-700 */
     --color-error-subtle: #fff1f2; /* rose-50 (#158 8단계) */
-    --color-hint-subtle: #fffbeb;
-    --color-hint-border: #fde68a;
-    --color-hint-strong: #92400e;
+    --color-hint-subtle: #f1f5f9; /* 힌트는 6테마 공통 슬레이트(3-12d) */
+    --color-hint-border: #cbd5e1;
+    --color-hint-strong: #475569;
 
     /* Figma 원본 색(#158 8단계 미세 차이) */
-    --color-hint-ink: #78350f; /* 힌트 제목 (amber-900) */
+    --color-hint-ink: #1e293b; /* 힌트 제목 (slate-800) */
     --color-primary-ink: #064e3b; /* 해설 제목 (emerald-900) */
     --color-primary-deep: #065f46; /* 해설 본문 (emerald-800) */
     --color-error-soft: #ffe4e6; /* 오류 버튼 hover 배경 (rose-100) */
@@ -81,12 +81,290 @@
     --color-grass-2: #93e7a2;
     --color-grass-3: #00d169;
 
+    /* 닉네임 글자용 진한 값(#206, designer 3절). 모달 견본은 6-1 밝은 값이라 따로 둔다. 흰·연한 바탕에서 4.5:1 이상 */
+    --color-nick-crimson-pink: #9f1239;
+    --color-nick-tangerine-orange: #c2410c;
+    --color-nick-sunshine-yellow: #854d0e;
+    --color-nick-lime-green: #3f6212;
+    --color-nick-bright-emerald: #047857;
+    --color-nick-clear-sky: #0369a1;
+    --color-nick-soft-indigo: #4338ca;
+    --color-nick-light-violet: #6d28d9;
+    --color-nick-candy-pink: #be185d;
+    --color-nick-mint-cyan: #0f766e;
+
+    /* 코인·연속 참여 토큰(3-12d). 기본값은 Mint, 테마별 값은 [data-theme] 블록 */
+    --color-coin-subtle: #d1fae5;
+    --color-coin-strong: #047857;
+    --color-coin-ink: #064e3b;
+    --color-streak-subtle: #d1fae5;
+    --color-streak-border: #a7f3d0;
+    --color-streak-strong: #047857;
+    --color-streak-ink: #064e3b;
+
+    /* 헤더·페이지 바탕 토큰(#213, 3-12e 2a). 기본값은 Mint, 테마별 값은 [data-theme] 블록 */
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
+    --color-tab-indicator: #10b981; /* 활성 탭 밑줄(#213 후속). Mint는 primary와 같은 값 */
+
+    /* 서비스 테마용 토큰(#207). 기본값은 지금 화면과 같은 결과다. 테마별 값은 아래 [data-theme] 블록 */
+    --color-on-primary: #ffffff; /* primary 바탕 위 글자 */
+    --color-primary-glow: rgb(16 185 129 / 0.2); /* 기본 버튼 그림자색 */
+    --color-primary-edge: transparent; /* 활성 메뉴 테두리(Midnight만 보임) */
+
     /* 커스텀 이펙트 */
     --shadow-mint: 0 0 10px 0 #cceedd;
     --shadow-green: 0 0 10px 0 #55ae8399;
 
     /* 토스트 애니메이션 */
     --animate-toast: toast-fade 4s ease forwards;
+}
+
+/*
+ * 서비스 테마(#207, designer 5절). 초록 계열 토큰 묶음만 다시 정하고 중립색·의미색은 고정이다.
+ * 요소 선택자라 html(전체 화면)에도, 모달 미리보기 견본(<div data-theme>)에도 같은 값이 쓰인다.
+ * 기본(Mint Terminal)은 위 @theme 값과 같고, 다른 테마를 쓰는 사용자가 Mint를 미리볼 때를 위해 블록을 둔다.
+ * 새 테마는 src/constants/serviceThemes.ts 표에도 더한다.
+ */
+[data-theme='mint-terminal'] {
+    /* Figma 색상 조합 Mint Terminal (#211, 3-12d) */
+    --color-primary: #10b981;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #059669;
+    --color-primary-strong: #047857;
+    --color-primary-subtle: #ecfdf5;
+    --color-primary-border: #d1fae5;
+    --color-primary-soft: #a7f3d0;
+    --color-primary-ink: #064e3b;
+    --color-primary-deep: #065f46;
+    --color-focus: #059669;
+    --color-primary-glow: rgb(16 185 129 / 0.2);
+    --color-primary-edge: transparent;
+    --color-coin-subtle: #d1fae5;
+    --color-coin-strong: #047857;
+    --color-coin-ink: #064e3b;
+    --color-streak-subtle: #d1fae5;
+    --color-streak-border: #a7f3d0;
+    --color-streak-strong: #047857;
+    --color-streak-ink: #064e3b;
+    --color-grass-1: #cceedd;
+    --color-grass-2: #93e7a2;
+    --color-grass-3: #00d169;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
+    --color-tab-indicator: #10b981;
+}
+
+[data-theme='sky-breeze'] {
+    /* Figma 색상 조합 Sky Breeze (#211, 3-12d) */
+    --color-primary: #2f74d0;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #2866bc;
+    --color-primary-strong: #20469b;
+    --color-primary-subtle: #f0f7fd;
+    --color-primary-border: #e6f2fc;
+    --color-primary-soft: #9cc8f5;
+    --color-primary-ink: #152e65;
+    --color-primary-deep: #1a387c;
+    --color-focus: #20469b;
+    --color-primary-glow: rgb(73 148 236 / 0.3);
+    --color-primary-edge: transparent;
+    --color-coin-subtle: #e6f2fc;
+    --color-coin-strong: #20469b;
+    --color-coin-ink: #152e65;
+    --color-streak-subtle: #e6f2fc;
+    --color-streak-border: #9cc8f5;
+    --color-streak-strong: #20469b;
+    --color-streak-ink: #152e65;
+    --color-grass-1: #9cc8f5;
+    --color-grass-2: #4994ec;
+    --color-grass-3: #20469b;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f6fafe;
+    --color-tab-indicator: #20469b;
+}
+
+[data-theme='midnight-coder'] {
+    /* Figma 색상 조합 Midnight Coder (#211, 3-12d) */
+    --color-primary: #354961;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #28384e;
+    --color-primary-strong: #354961;
+    --color-primary-subtle: #eef6f3;
+    --color-primary-border: #d4e9e0;
+    --color-primary-soft: #6790a1;
+    --color-primary-ink: #151b2a;
+    --color-primary-deep: #1f2d42;
+    --color-focus: #6790a1;
+    --color-primary-glow: rgb(53 73 97 / 0.2);
+    --color-primary-edge: #d4e9e0;
+    --color-coin-subtle: #d4e9e0;
+    --color-coin-strong: #354961;
+    --color-coin-ink: #151b2a;
+    --color-streak-subtle: #d4e9e0;
+    --color-streak-border: #6790a1;
+    --color-streak-strong: #354961;
+    --color-streak-ink: #151b2a;
+    --color-grass-1: #d4e9e0;
+    --color-grass-2: #6790a1;
+    --color-grass-3: #354961;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
+    --color-tab-indicator: #354961;
+}
+
+[data-theme='lavender-study'] {
+    /* Figma 색상 조합 Lavender Study (#211, 3-12d) */
+    --color-primary: #624384;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #523670;
+    --color-primary-strong: #624384;
+    --color-primary-subtle: #f8f5fc;
+    --color-primary-border: #eee0eb;
+    --color-primary-soft: #c2a2dc;
+    --color-primary-ink: #3d2a54;
+    --color-primary-deep: #4e366a;
+    --color-focus: #624384;
+    --color-primary-glow: rgb(98 67 132 / 0.2);
+    --color-primary-edge: transparent;
+    --color-coin-subtle: #eee0eb;
+    --color-coin-strong: #624384;
+    --color-coin-ink: #3d2a54;
+    --color-streak-subtle: #eee0eb;
+    --color-streak-border: #c2a2dc;
+    --color-streak-strong: #624384;
+    --color-streak-ink: #3d2a54;
+    --color-grass-1: #eee0eb;
+    --color-grass-2: #c2a2dc;
+    --color-grass-3: #624384;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
+    --color-tab-indicator: #624384;
+}
+
+[data-theme='peach-blossom'] {
+    /* Figma 색상 조합 Peach Blossom (#211, 3-12d) */
+    --color-primary: #f7d0d8;
+    --color-on-primary: #0f172a;
+    --color-primary-hover: #f0b7c3;
+    --color-primary-strong: #9a4034;
+    --color-primary-subtle: #fdf4e0;
+    --color-primary-border: #fbe9c8;
+    --color-primary-soft: #f9dede;
+    --color-primary-ink: #5e2218;
+    --color-primary-deep: #7a3125;
+    --color-focus: #9a4034;
+    --color-primary-glow: rgb(247 208 216 / 0.5);
+    --color-primary-edge: transparent;
+    --color-coin-subtle: #f9dede;
+    --color-coin-strong: #9a4034;
+    --color-coin-ink: #5e2218;
+    --color-streak-subtle: #f7d0d8;
+    --color-streak-border: #f0b7c3;
+    --color-streak-strong: #9a4034;
+    --color-streak-ink: #5e2218;
+    --color-grass-1: #f9dede;
+    --color-grass-2: #ee9fb0;
+    --color-grass-3: #b84a66;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
+    --color-tab-indicator: #9a4034;
+}
+
+[data-theme='cyber-yellow'] {
+    /* Figma 색상 조합 Cyber Yellow (#211, 3-12d) */
+    --color-primary: #fbf889;
+    --color-on-primary: #0f172a;
+    --color-primary-hover: #e9e56a;
+    --color-primary-strong: #3a6871;
+    --color-primary-subtle: #f2f6e2;
+    --color-primary-border: #e4eec5;
+    --color-primary-soft: #d2e29f;
+    --color-primary-ink: #1d3439;
+    --color-primary-deep: #2a4b51;
+    --color-focus: #3a6871;
+    --color-primary-glow: rgb(251 248 137 / 0.5);
+    --color-primary-edge: transparent;
+    --color-coin-subtle: #e4eec5;
+    --color-coin-strong: #3a6871;
+    --color-coin-ink: #1d3439;
+    --color-streak-subtle: #e4eec5;
+    --color-streak-border: #d2e29f;
+    --color-streak-strong: #3a6871;
+    --color-streak-ink: #1d3439;
+    --color-grass-1: #d2e29f;
+    --color-grass-2: #5395a2;
+    --color-grass-3: #2a4b51;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
+    --color-tab-indicator: #3a6871;
+}
+
+[data-theme='rose-garden'] {
+    /* Figma 팔레트 로즈 가든 (#215, 3-12f). primary·ink는 Figma 값 */
+    --color-primary: #506439;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #435431;
+    --color-primary-strong: #506439;
+    --color-primary-subtle: #fdf6f4;
+    --color-primary-border: #ffdbdb;
+    --color-primary-soft: #d7a3a2;
+    --color-primary-ink: #353f2d;
+    --color-primary-deep: #435431;
+    --color-focus: #506439;
+    --color-primary-glow: rgb(80 100 57 / 0.2);
+    --color-primary-edge: transparent;
+    --color-coin-subtle: #ffdbdb;
+    --color-coin-strong: #506439;
+    --color-coin-ink: #353f2d;
+    --color-streak-subtle: #ffdbdb;
+    --color-streak-border: #d7a3a2;
+    --color-streak-strong: #506439;
+    --color-streak-ink: #353f2d;
+    --color-grass-1: #d5dfc0;
+    --color-grass-2: #92a970;
+    --color-grass-3: #506439;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
+    --color-tab-indicator: #506439;
+}
+
+[data-theme='forest-mocha'] {
+    /* Figma 팔레트 포레스트 모카 (#215, 3-12f). primary·ink는 Figma 값 */
+    --color-primary: #4e6b23;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #42591d;
+    --color-primary-strong: #4e6b23;
+    --color-primary-subtle: #fdf8f0;
+    --color-primary-border: #fbecd8;
+    --color-primary-soft: #91ac67;
+    --color-primary-ink: #492910;
+    --color-primary-deep: #6a3310;
+    --color-focus: #4e6b23;
+    --color-primary-glow: rgb(78 107 35 / 0.2);
+    --color-primary-edge: transparent;
+    --color-coin-subtle: #fbecd8;
+    --color-coin-strong: #6a3310;
+    --color-coin-ink: #492910;
+    --color-streak-subtle: #fbecd8;
+    --color-streak-border: #91ac67;
+    --color-streak-strong: #4e6b23;
+    --color-streak-ink: #492910;
+    --color-grass-1: #d3e0bd;
+    --color-grass-2: #91ac67;
+    --color-grass-3: #577627;
+    --color-header: #ffffff;
+    --color-header-border: #e2e8f0;
+    --color-page: #f8fafc;
+    --color-tab-indicator: #4e6b23;
 }
 
 @keyframes toast-fade {

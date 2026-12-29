@@ -38,6 +38,8 @@ export interface StudyMemberResponse {
     id: string;
     nickname: string;
     profileImageUrl: string;
+    /** 닉네임 컬러 코드(#206). 옛 백엔드에는 없다 */
+    nicknameColor?: string | null;
     isHost: boolean;
     totalLikesReceived: number;
     activityLogs: ActivityLog[];

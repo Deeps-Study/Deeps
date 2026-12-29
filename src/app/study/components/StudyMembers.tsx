@@ -81,6 +81,7 @@ export default function StudyMembers({
                                 <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-0">
                                     <ProfileButton
                                         nickname={member.nickname}
+                                        nicknameColor={member.nicknameColor}
                                         imageUrl={member.profileImageUrl}
                                         pinnedBadge={member.pinnedBadge}
                                     />

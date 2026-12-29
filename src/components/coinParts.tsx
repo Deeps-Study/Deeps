@@ -32,7 +32,7 @@ export function CoinBadge({
     return (
         <span
             className={cn(
-                'inline-flex shrink-0 items-center gap-1 rounded-full bg-hint-subtle text-xs font-extrabold whitespace-nowrap tabular-nums text-hint-strong',
+                'inline-flex shrink-0 items-center gap-1 rounded-full bg-coin-subtle text-xs font-extrabold whitespace-nowrap tabular-nums text-coin-strong',
                 size === 'lg' ? 'px-3 py-2' : 'px-2 py-1',
             )}
         >
@@ -81,7 +81,7 @@ function LevelDot({
             className={cn(
                 'group relative grid size-5 place-items-center rounded-full border-2 bg-surface text-[10px] font-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-strong',
                 got
-                    ? 'border-primary text-primary-strong'
+                    ? 'border-primary-strong text-primary-strong'
                     : 'border-border text-foreground-muted',
             )}
         >
@@ -135,7 +135,7 @@ function QuestRow({
                     className="absolute inset-x-2.5 h-1 rounded-full bg-surface-muted"
                 >
                     <div
-                        className="h-full rounded-full bg-primary"
+                        className="h-full rounded-full bg-primary-strong"
                         style={{ width: `${fillPercent(levels, progress.count)}%` }}
                     />
                 </div>
@@ -235,21 +235,51 @@ export function MonthlyQuestCard() {
 
 /** 펼친 사이드바 바닥의 퀘스트 안내("문제 풀기" 다음 단계 기준). 읽는 중·실패면 그리지 않는다 */
 export function QuestSidebarNote() {
+    const titleId = useId();
     const quests = useQuests();
     if (quests.status !== 'ready') return null;
     const { levels, solve } = quests.quests;
     const next = nextLevel(levels, solve.count);
-    const note = next
-        ? `문제 ${next.count - solve.count}개만 더 풀면 ${next.amount}코인을 받을 수 있어요.`
-        : '이번 달 풀기 퀘스트를 모두 채웠어요.';
+    // 막대(#215, 설계 1-2·1-5절): 목표는 다음 단계 횟수, 모두 채웠으면 마지막 단계 횟수. 채움 = 현재/목표.
+    const target = next
+        ? next.count
+        : Math.max(...levels.map((l) => l.count), 1);
+    const now = Math.max(0, Math.min(solve.count, target));
+    const pct = (now / target) * 100;
     return (
-        <div className="mt-auto rounded-xl bg-hint-subtle p-3">
-            <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-hint-strong">
+        <div className="mt-auto rounded-xl bg-coin-subtle p-3">
+            <p
+                id={titleId}
+                className="flex items-center gap-1.5 text-[11px] font-extrabold text-coin-strong"
+            >
                 <CoinsIcon className="size-3.5" />
-                월간 퀘스트
+                이번 달 퀘스트
             </p>
-            <p className="mt-1 text-xs leading-5 font-bold break-keep text-hint-ink">
-                {note}
+            <div
+                role="progressbar"
+                aria-labelledby={titleId}
+                aria-valuemin={0}
+                aria-valuemax={target}
+                aria-valuenow={now}
+                aria-valuetext={`문제 풀기 ${target}회 중 ${now}회`}
+                className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface"
+            >
+                <div
+                    className="h-full rounded-full bg-primary-strong transition-[width] motion-reduce:transition-none"
+                    style={{ width: `${pct}%` }}
+                />
+            </div>
+            <p className="mt-2 text-xs leading-5 font-bold break-keep text-coin-ink">
+                {next ? (
+                    <>
+                        문제 {next.count - solve.count}개만 더 풀면
+                        <br />
+                        <b className="font-black">{next.amount}코인</b>을 받을
+                        수 있어요.
+                    </>
+                ) : (
+                    '이번 달 풀기 퀘스트를 모두 채웠어요.'
+                )}
             </p>
         </div>
     );

@@ -84,7 +84,7 @@ const ACCOUNT_HEADING = '계정 관리';
 const WITHDRAW = '회원 탈퇴';
 const DIALOG_TITLE = '정말 탈퇴하시겠어요?';
 const DIALOG_DESC = '탈퇴하면 출석 기록과 계정 정보가 모두 삭제되고 복구할 수 없습니다.';
-const DIALOG_COIN_NOTE = '남은 코인과 코인 내역은 함께 사라지고 환불되지 않아요.';
+const DIALOG_COIN_NOTE = '남은 코인, 코인 내역, 구매한 컬러·테마는 함께 사라지고 환불되지 않아요.';
 const SESSION_EXPIRED = '로그인 세션이 만료되었어요';
 const RANKING_HEADING = '추천 랭킹';
 const RANKING_DESC = '내 답변에 받은 추천 수 기준';
@@ -268,6 +268,9 @@ function reasonText(t: FakeCoinTransaction) {
 const banner = (page: Page) => page.getByRole('banner');
 const profileLink = (page: Page) => banner(page).locator('a[href="/mypage"]').filter({ visible: true });
 const text = (scope: Page | Locator, t: string) => scope.getByText(t, { exact: true }).filter({ visible: true });
+/** #215(3-12f): 사이드바 안내 문장. 문서 1-3절대로 "…풀면" 뒤에 줄바꿈(<br>)이 들어가 공백이 글에서 빠져도 같은 문장으로 본다 */
+const noteText = (scope: Page | Locator, t: string) =>
+    scope.getByText(new RegExp(`^\\s*${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*')}\\s*$`)).filter({ visible: true });
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true }).filter({ visible: true });
 const button = (scope: Page | Locator, name: string) => scope.getByRole('button', { name, exact: true }).filter({ visible: true });
 const studyH1 = (page: Page) => page.getByRole('heading', { level: 1, name: STUDY_TITLE, exact: true });
@@ -776,21 +779,21 @@ test.describe('7·9·10. 첫 답변 보상 토스트와 헤더 숫자', () => {
         await openStudy(page, { balance: 10, quests: questState({ create: 0, solve: 2 }) });
         const card = await questCard(page);
         await expect(text(questRow(card, SOLVE_ROW), '2/5회')).toBeVisible();
-        await expect(text(page, SIDEBAR_NOTES[2])).toBeVisible();
+        await expect(noteText(page, SIDEBAR_NOTES[2])).toBeVisible();
         await markWindow(page);
         await clickUntilUrl(page, page.getByText(TITLE, { exact: true }).first(), `${BROWSER_URL}${QUIZ}`);
         await answerO(page);
         await expectToastText(page, `${ANSWER_REWARD} ${questReward(3, 3)}`);
         await expectBadge(profileLink(page), '14 코인');
         // 문제 화면에 사이드바 안내가 있으면 그것도 새 값이어야 한다
-        if (await text(page, SIDEBAR_NOTES[2]).count()) {
-            await expect(text(page, SIDEBAR_NOTES[3]), '문제 화면 사이드바 안내').toBeVisible();
+        if (await noteText(page, SIDEBAR_NOTES[2]).count()) {
+            await expect(noteText(page, SIDEBAR_NOTES[3]), '문제 화면 사이드바 안내').toBeVisible();
         }
         await page.goBack();
         await expect(studyH1(page)).toBeVisible();
         const again = await questCard(page);
         await expect(text(questRow(again, SOLVE_ROW), '3/5회')).toBeVisible();
-        await expect(text(page, SIDEBAR_NOTES[3])).toBeVisible();
+        await expect(noteText(page, SIDEBAR_NOTES[3])).toBeVisible();
         await expectBadge(profileLink(page), '14 코인');
         expect(await marked(page), '새로고침 없음').toBe(1);
     });
@@ -1019,7 +1022,7 @@ test.describe('15. 넓은 화면 펼친 사이드바 아래 퀘스트 안내(풀
         const note = SIDEBAR_NOTES[Math.min(solve, 5)];
         test(`풀기 ${solve}회: "${note}"`, async ({ page }) => {
             await openStudy(page, { quests: questState({ create: 0, solve }) });
-            const shown = text(page, note);
+            const shown = noteText(page, note);
             await expect(shown).toBeVisible();
             await expect(shown).toHaveCount(1);
             const home = page.getByRole('link', { name: '홈', exact: true }).filter({ visible: true }).first();
@@ -1031,21 +1034,21 @@ test.describe('15. 넓은 화면 펼친 사이드바 아래 퀘스트 안내(풀
     test('홈·마이페이지에서도 보인다', async ({ page }) => {
         for (const target of ['홈', '마이페이지']) {
             await openScreen(page, screen(target), { quests: questState({ create: 0, solve: 1 }) });
-            await expect(text(page, SIDEBAR_NOTES[1]), target).toBeVisible();
+            await expect(noteText(page, SIDEBAR_NOTES[1]), target).toBeVisible();
         }
     });
 
     test('사이드바를 접으면 숨고 펼치면 다시 보인다', async ({ page }) => {
         await openStudy(page, { quests: questState({ create: 0, solve: 1 }) });
-        await expect(text(page, SIDEBAR_NOTES[1])).toBeVisible();
+        await expect(noteText(page, SIDEBAR_NOTES[1])).toBeVisible();
         const toggle = sidebarToggle(page);
         await waitHydrated(toggle);
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
         await toggle.click();
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-        await expect(text(page, SIDEBAR_NOTES[1])).toHaveCount(0);
+        await expect(noteText(page, SIDEBAR_NOTES[1])).toHaveCount(0);
         await toggle.click();
-        await expect(text(page, SIDEBAR_NOTES[1])).toBeVisible();
+        await expect(noteText(page, SIDEBAR_NOTES[1])).toBeVisible();
     });
 
     test('좁은 화면(1023px) 서랍에서는 숨김', async ({ page }) => {
@@ -1054,7 +1057,7 @@ test.describe('15. 넓은 화면 펼친 사이드바 아래 퀘스트 안내(풀
         await waitHydrated(toggle);
         await clickUntilVisible(toggle, page.getByRole('dialog'));
         await expect(page.getByRole('dialog').getByRole('link', { name: '홈', exact: true })).toBeVisible();
-        await expect(text(page, SIDEBAR_NOTES[1])).toHaveCount(0);
+        await expect(noteText(page, SIDEBAR_NOTES[1])).toHaveCount(0);
     });
 });
 
@@ -1103,7 +1106,7 @@ test.describe('16. 퀘스트는 GET /api/users/me/quests로 읽고, 읽는 중 S
             await page.waitForTimeout(500);
             await expect(heading(page, RANKING_HEADING)).toBeVisible();
             await expect(page.getByRole('heading', { name: QUEST_TITLE, exact: true })).toHaveCount(0);
-            await expect(text(page, SIDEBAR_NOTES[1])).toHaveCount(0);
+            await expect(noteText(page, SIDEBAR_NOTES[1])).toHaveCount(0);
             await expect(page.locator('[aria-busy="true"]').filter({ visible: true }), 'Skeleton이 남지 않음').toHaveCount(0);
             await expect(dialogs(page)).toHaveCount(0);
         });
@@ -1473,7 +1476,7 @@ test.describe('26. 새 글자·배지·단계 점의 대비 4.5:1 이상', () =>
         await expect(box).toBeVisible();
         const boxText = box.locator('xpath=.//*[normalize-space(text())]').first();
         await expectContrast((await boxText.count()) ? boxText : box, '도움말 글');
-        await expectContrast(text(page, SIDEBAR_NOTES[2]), '사이드바 안내 글');
+        await expectContrast(noteText(page, SIDEBAR_NOTES[2]), '사이드바 안내 글');
         await expectContrast(text(page, RANKING_DESC), '추천 랭킹 설명 글');
     });
 

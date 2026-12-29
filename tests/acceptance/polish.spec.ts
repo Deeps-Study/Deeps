@@ -86,7 +86,7 @@ const INVERSE = rgb('#0F172A');
 const ERROR = rgb('#E11D48');
 const ERROR_SOFT = rgb('#FFE4E6');
 const ERROR_HOVER = rgb('#BE123C');
-const HINT_INK = rgb('#78350F');
+const HINT_INK = rgb('#1E293B');
 const PRIMARY_INK = rgb('#064E3B');
 const PRIMARY_DEEP = rgb('#065F46');
 const BORDER = rgb('#E2E8F0');
@@ -748,26 +748,27 @@ test.describe('[C12] 문제 행 상태 배지는 폭이 모두 같고 글자가 
         expect(list.filter((b) => Math.abs(b.offset) > 1), `글자가 가운데: ${JSON.stringify(list)}`).toEqual([]);
     }
 
-    test('개요 진행 중인 문제: 미제출·제출 완료·내가 낸 문제', async ({ page }) => {
+    // #215(3-12f): 내 문제 행 상태 칸은 "제출 N명"(가짜 submittedCount 0)
+    test('개요 진행 중인 문제: 미제출·제출 완료·제출 0명(내 문제)', async ({ page }) => {
         await openStudyWith(page);
         const section = sectionOf(page, '진행 중인 문제', ONGOING.a.title);
         expectSame(
             await badgeBoxes(section, [
                 [ONGOING.a, '미제출'],
                 [ONGOING.c, '제출 완료'],
-                [ONGOING.d, '내가 낸 문제'],
+                [ONGOING.d, '제출 0명'],
             ]),
         );
     });
 
-    test('문제 탭 지난 문제: 제출함·미풀이·내가 낸 문제', async ({ page }) => {
+    test('문제 탭 지난 문제: 제출함·미풀이·제출 0명(내 문제)', async ({ page }) => {
         await openStudyWith(page, {}, `?tab=${encodeURIComponent('문제')}`);
         const section = sectionOf(page, '지난 문제', PAST.one.title);
         expectSame(
             await badgeBoxes(section, [
                 [PAST.one, '제출함'],
                 [PAST.two, '미풀이'],
-                [PAST.three, '내가 낸 문제'],
+                [PAST.three, '제출 0명'],
             ]),
         );
     });
@@ -1043,7 +1044,7 @@ test.describe('[Q] 문제 페이지', () => {
         expect(Math.abs(gap - 28), `실제 ${gap}px`).toBeLessThanOrEqual(0.5);
     });
 
-    test('[Q2] 힌트 제목은 hint-ink(#78350F): aside 힌트 Card, 마감 후 힌트 상자, 등록한 힌트', async ({ page }) => {
+    test('[Q2] 힌트 제목은 hint-ink(#1E293B, 이슈 #211 슬레이트): aside 힌트 Card, 마감 후 힌트 상자, 등록한 힌트', async ({ page }) => {
         await openQuiz(page);
         const aside = await colorOf(text(quizAside(page), '힌트'), '힌트');
         await openQuiz(page, expired(), [otherAnswer()]);

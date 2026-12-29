@@ -23,7 +23,7 @@ export interface MyAnswerModel extends AnswerChoiceFields {
 
 export interface OtherAnswerModel extends AnswerChoiceFields {
     answerId: string;
-    author: { nickname: string; image: string };
+    author: { nickname: string; image: string; nicknameColor?: string | null };
     content: string;
     recommendCount: number;
     recommended: boolean;
@@ -45,7 +45,11 @@ export interface AnswerCommentModel {
     answerId: string;
     /** 답글이면 부모 댓글 id */
     parentId: string | null;
-    author: { nickname: string; image: string } | null;
+    author: {
+        nickname: string;
+        image: string;
+        nicknameColor?: string | null;
+    } | null;
     /** 작성자가 이 문제 출제자인지 */
     byDeepsCreator: boolean;
     isMine: boolean;

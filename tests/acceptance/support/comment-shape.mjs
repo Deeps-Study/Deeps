@@ -55,7 +55,9 @@ export function commentView(row, creatorId, viewerId) {
         id: row.id,
         answerId: row.answerId,
         parentId: row.parentId,
-        author: deleted ? null : { nickname: row.author?.nickname ?? '닉네임 없음', image: row.author?.image ?? '' },
+        author: deleted
+            ? null
+            : { nickname: row.author?.nickname ?? '닉네임 없음', image: row.author?.image ?? '', ...(row.author && 'nicknameColor' in row.author ? { nicknameColor: row.author.nicknameColor } : {}) },
         byDeepsCreator: !deleted && creatorId !== null && row.authorId === creatorId,
         isMine: !deleted && row.authorId === viewerId,
         deleted,
@@ -88,14 +90,14 @@ export function checkCreateBody(body) {
 
 /**
  * 테스트용 댓글 행
- * @param {{ id: string, answerId: string, author: { id: string, nickname: string, image?: string }, parentId?: string | null, content: string, createdAt: string, deleted?: boolean }} o
+ * @param {{ id: string, answerId: string, author: { id: string, nickname: string, image?: string, nicknameColor?: string | null }, parentId?: string | null, content: string, createdAt: string, deleted?: boolean }} o
  */
 export function fakeComment({ id, answerId, author, parentId = null, content, createdAt, deleted = false }) {
     return {
         id,
         answerId,
         authorId: author.id,
-        author: { nickname: author.nickname, image: author.image ?? '' },
+        author: { nickname: author.nickname, image: author.image ?? '', ...('nicknameColor' in author ? { nicknameColor: author.nicknameColor } : {}) },
         parentId,
         content: deleted ? '' : content,
         deletedAt: deleted ? createdAt : null,

@@ -46,6 +46,12 @@ import {
     removeComment,
     type CommentsState,
 } from './AnswerComments';
+import {
+    BountyBanner,
+    BountyResult,
+    BountyTags,
+    parseBounty,
+} from './bountyParts';
 import { HintListBox, HintPurchaseCard } from './hintParts';
 import { LateChoiceDialog, ViewOnlyCard } from './lateParts';
 import {
@@ -82,6 +88,8 @@ import {
  * - #173: 출제자 주관식·코드 채점(제출 현황), 채점 안내(docs/stage3-3-design.md)
  * - #178: 마감 후 풀기 선택 모달·정답 보기 전용·힌트 최대 3개(docs/stage3-5-design.md).
  *   새 백엔드(상세에 hints·lateChoice)일 때만 쓰고, 옛 백엔드면 지금처럼 hint 한 칸·모달 없음.
+ * - #217: 코인 현상금 태그 줄·정산 결과 줄·풀이자 마감 전 참여 배너(docs/stage3-13-design.md).
+ *   상세에 bounty가 없거나 null이면 지금 화면 그대로.
  */
 
 export type QuizBlock = 'notMember' | 'loadFailed' | null;
@@ -486,6 +494,7 @@ function QuizDetail({
         !isCreator && my.status === 'ready'
             ? {
                   nickname: profile?.nickname ?? '',
+                  nicknameColor: profile?.nicknameColor,
                   image: profile?.profileImageUrl,
                   content: my.content,
                   recommendCount: my.recommendCount,
@@ -558,6 +567,27 @@ function QuizDetail({
                 h.id === hintId ? { ...h, ...next, number: h.number } : h,
             ),
         }));
+    };
+
+    // ─── #217 코인 현상금 ─────────────────────────────────────────
+    const bounty = parseBounty(deeps.bounty);
+    // 풀이자·마감 전·현상금 문제: 배너, 참여 전에는 답변을 쓸 수 없다
+    const showBanner = !!bounty && !isCreator && !expired;
+    const bountyLocked = showBanner && !bounty.joined;
+    const bountyJoined = (participantCount: number | null) => {
+        setDeeps((prev) => {
+            const current = parseBounty(prev.bounty);
+            if (!current) return prev;
+            return {
+                ...prev,
+                bounty: {
+                    ...current,
+                    joined: true,
+                    participantCount:
+                        participantCount ?? current.participantCount + 1,
+                },
+            };
+        });
     };
 
     // ─── #180 멤버 답변 댓글 ─────────────────────────────────────
@@ -745,15 +775,26 @@ function QuizDetail({
                 now={now}
                 expired={expired}
             />
+            {showBanner && (
+                <BountyBanner
+                    joined={bounty.joined}
+                    url={`${base}/bounty/join`}
+                    onJoined={bountyJoined}
+                />
+            )}
             <div className={GRID}>
                 <div className={cn(cardClass, 'min-w-0 p-6 md:p-8')}>
-                    {quiz.type && (
+                    {(quiz.type || bounty) && (
                         <div className="mb-4 flex flex-wrap items-center gap-2">
-                            <TypeTag type={quiz.type} />
+                            {quiz.type && <TypeTag type={quiz.type} />}
                             {quiz.kind === 'choice' && quiz.multiple && (
                                 <span className={multiTagClass}>복수 정답</span>
                             )}
+                            {bounty && <BountyTags bounty={bounty} />}
                         </div>
+                    )}
+                    {bounty && (
+                        <BountyResult bounty={bounty} isCreator={isCreator} />
                     )}
                     <h1 className="text-2xl leading-snug font-black break-words text-foreground-strong">
                         {deeps.title}
@@ -764,6 +805,7 @@ function QuizDetail({
                             <ProfileButton
                                 variant="name"
                                 nickname={deeps.creator.nickname}
+                                nicknameColor={deeps.creator.nicknameColor}
                                 imageUrl={deeps.creator.profileImageUrl}
                                 className="text-foreground-secondary"
                             />
@@ -831,7 +873,9 @@ function QuizDetail({
                                     onRetryMy={retryMy}
                                     onSubmitted={submitted}
                                     lateSolving={lateSolving}
+                                    bountyLocked={bountyLocked}
                                     nickname={profile?.nickname}
+                                    nicknameColor={profile?.nicknameColor}
                                     autoFocusHeading={focusAfterChoice === 'write'}
                                 />
                             )}

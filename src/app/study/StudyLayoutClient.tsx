@@ -31,6 +31,7 @@ export default function StudyLayoutClient({
         ? {
               nickname: currentUser.nickname ?? '닉네임 없음',
               profileImageUrl: currentUser.image ?? undefined,
+              nicknameColor: currentUser.nicknameColor,
           }
         : undefined;
 
@@ -44,7 +45,7 @@ export default function StudyLayoutClient({
                 <CurrentUserProfileContext.Provider
                     value={userProfileData ?? null}
                 >
-                    <div className="flex flex-1 bg-canvas">{children}</div>
+                    <div className="flex flex-1 bg-page">{children}</div>
                 </CurrentUserProfileContext.Provider>
             </CurrentUserIdContext.Provider>
         </AppShell>

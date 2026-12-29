@@ -1,6 +1,8 @@
 export interface UserProfileModel {
     nickname: string;
     profileImageUrl?: string;
+    /** 닉네임 컬러 코드(#206). 없거나 모르는 코드면 색 없음 */
+    nicknameColor?: string | null;
 }
 
 export interface LinkedAccount {
@@ -23,6 +25,10 @@ export interface CurrentUserModel {
     id: string;
     nickname: string | null;
     image: string | null;
+    /** 닉네임 컬러 코드(#206). 옛 백엔드에는 없다 */
+    nicknameColor?: string | null;
+    /** 서비스 테마 코드(#207). 옛 백엔드에는 없다 */
+    serviceTheme?: string | null;
     accounts: LinkedAccount[];
     attendance: AttendanceDay[];
     /** 보유 코인(#176). 옛 백엔드에는 없다 */

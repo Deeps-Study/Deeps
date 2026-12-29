@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { UserProfileModel } from '@/types/user';
 import { formatCoins, loadQuests, useCoinBalance } from '@/utils/coinStore';
+import { NicknameText } from './NicknameText';
 import { Avatar } from './profileParts';
 import { CoinBadge, QuestSidebarNote } from './coinParts';
 import { SearchIcon } from './icons';
@@ -199,7 +200,7 @@ function NavItem({
                 collapsed ? 'w-11' : 'w-full'
             } ${
                 active
-                    ? 'bg-primary-subtle text-primary-strong'
+                    ? 'bg-primary-subtle text-primary-strong ring-1 ring-primary-edge'
                     : 'text-foreground-muted hover:bg-canvas hover:text-foreground'
             }`}
         >
@@ -258,7 +259,11 @@ function NavMenu({ collapsed, onNavigate, homeLinkRef }: NavMenuProps) {
 // 헤더 프로필(#158 8단계 L1~L3): 40px 상자, 28px 첫 글자 Avatar(PM 화면 확인 뒤 원본 48·36에서 줄임), 굵은 닉네임.
 // 640px 미만은 아바타만 보이고(좌우 padding 6px로 가운데), 링크 이름(aria-label)에는 닉네임을 둔다.
 // #176: 닉네임 뒤에 보유 코인 배지(잔액을 모르면 없음). 좁으면 닉네임이 먼저 줄어든다(배지는 shrink-0).
-function ProfileLink({ profileImageUrl, nickname }: UserProfileModel) {
+function ProfileLink({
+    profileImageUrl,
+    nickname,
+    nicknameColor,
+}: UserProfileModel) {
     const balance = useCoinBalance();
     return (
         <Link
@@ -272,7 +277,7 @@ function ProfileLink({ profileImageUrl, nickname }: UserProfileModel) {
         >
             <Avatar nickname={nickname} imageUrl={profileImageUrl} />
             <span className="hidden max-w-40 truncate text-sm font-bold sm:inline">
-                {nickname}
+                <NicknameText nickname={nickname} color={nicknameColor} />
             </span>
             {balance !== null && <CoinBadge balance={balance} />}
         </Link>
@@ -379,7 +384,7 @@ export default function AppShell({
     return (
         <div className="flex min-h-screen flex-col bg-surface text-foreground-body">
             {/* 헤더 선·바탕은 Figma 원본 slate-200/80·white/90(#158 8단계 L4·L5) */}
-            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border/80 bg-surface/90 px-4 backdrop-blur-xl md:px-7 lg:h-18">
+            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-header-border/80 bg-header/90 px-4 backdrop-blur-xl md:px-7 lg:h-18">
                 <button
                     ref={menuButtonRef}
                     type="button"
@@ -391,7 +396,7 @@ export default function AppShell({
                             ? closeDrawer(false)
                             : setDrawerOpenedAt(pathname)
                     }
-                    className="flex size-11 shrink-0 items-center justify-center rounded-xl text-foreground-muted hover:bg-canvas hover:text-foreground lg:hidden"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-xl text-foreground-secondary hover:bg-canvas hover:text-foreground lg:hidden"
                 >
                     <MenuIcon />
                 </button>
@@ -406,6 +411,7 @@ export default function AppShell({
                         <ProfileLink
                             profileImageUrl={userProfile.profileImageUrl}
                             nickname={userProfile.nickname}
+                            nicknameColor={userProfile.nicknameColor}
                         />
                     )}
                 </div>

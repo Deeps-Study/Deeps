@@ -150,7 +150,7 @@ export function NicknameForm() {
             <button
                 type="submit"
                 disabled={!canSave}
-                className="mt-6 h-12 w-full cursor-pointer rounded-xl bg-primary px-4 text-[15px] leading-5.5 font-semibold text-surface enabled:hover:bg-primary-hover disabled:cursor-default disabled:bg-border disabled:text-foreground-muted"
+                className="mt-6 h-12 w-full cursor-pointer rounded-xl bg-primary px-4 text-[15px] leading-5.5 font-semibold text-on-primary enabled:hover:bg-primary-hover disabled:cursor-default disabled:bg-border disabled:text-foreground-muted"
             >
                 Deeps 시작하기
             </button>

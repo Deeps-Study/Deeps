@@ -9,6 +9,7 @@ import { secondaryButtonClass } from '@/components/studyParts';
 import type { ActivityDay, CurrentUserModel } from '@/types/user';
 import { setCoinBalance, useCoinBalance } from '@/utils/coinStore';
 import { triggerSessionExpired } from '@/utils/sessionExpiredStore';
+import { syncServiceTheme } from '@/utils/themeStore';
 import { AccountManagement } from './components/AccountManagement';
 import { BadgesCard } from './components/BadgesCard';
 import { CoinHistory } from './components/CoinHistory';
@@ -17,8 +18,10 @@ import {
     LearningGrassSkeleton,
     parseActivity,
 } from './components/LearningGrass';
+import { NicknameColorTile } from './components/NicknameColorTile';
 import { ProfileCard } from './components/ProfileCard';
 import { ProfileInfo } from './components/ProfileInfo';
+import { ServiceThemeTile } from './components/ServiceThemeTile';
 import { StreakSection } from './components/StreakSection';
 
 /*
@@ -95,7 +98,11 @@ export function MyPageClient({
                 next = { status: 'error' };
             }
             if (isStale) return;
-            if (next.status === 'ready') setCoinBalance(next.user.coinBalance);
+            if (next.status === 'ready') {
+                setCoinBalance(next.user.coinBalance);
+                // 서비스 테마(#207): 서버 값으로 화면 색을 맞춘다.
+                syncServiceTheme(next.user.serviceTheme);
+            }
             setUserState(next);
             if (next.status === 'unauthorized') triggerSessionExpired();
         })();
@@ -143,6 +150,14 @@ export function MyPageClient({
                 : state,
         );
 
+    // 컬러를 적용하면(#206) 다시 불러오지 않고 헤더·프로필 카드·프로필 정보에 바로 반영한다.
+    const handleColorApplied = (code: string | null) =>
+        setUserState((state) =>
+            state.status === 'ready'
+                ? { status: 'ready', user: { ...state.user, nicknameColor: code } }
+                : state,
+        );
+
     const user = userState.status === 'ready' ? userState.user : null;
     const nickname = user?.nickname ?? '';
     const coinBalance = useCoinBalance();
@@ -154,12 +169,13 @@ export function MyPageClient({
                     ? {
                           nickname: user.nickname ?? '닉네임 없음',
                           profileImageUrl: user.image ?? undefined,
+                          nicknameColor: user.nicknameColor,
                       }
                     : undefined
             }
             initialCollapsed={sidebarCollapsed}
         >
-            <main className="flex-1 bg-canvas">
+            <main className="flex-1 bg-page">
                 {userState.status === 'loading' && <MyPageSkeleton />}
 
                 {userState.status === 'error' && (
@@ -187,6 +203,7 @@ export function MyPageClient({
                             <aside className="min-w-0 space-y-5 xl:space-y-4">
                                 <ProfileCard
                                     nickname={nickname}
+                                    nicknameColor={user.nicknameColor}
                                     imageUrl={user.image}
                                     imageEditable={user.imageEditable === true}
                                     onImageChanged={handleImageChanged}
@@ -204,9 +221,20 @@ export function MyPageClient({
                             <div className="min-w-0 space-y-5">
                                 <ProfileInfo
                                     nickname={nickname}
+                                    nicknameColor={user.nicknameColor}
                                     onNicknameSaved={handleNicknameSaved}
                                 >
-                                    <StreakSection />
+                                    <StreakSection
+                                        lead={
+                                            <>
+                                                <NicknameColorTile
+                                                    nickname={nickname}
+                                                    onApplied={handleColorApplied}
+                                                />
+                                                <ServiceThemeTile />
+                                            </>
+                                        }
+                                    />
                                 </ProfileInfo>
                                 <BadgesCard />
                                 <CoinHistory />

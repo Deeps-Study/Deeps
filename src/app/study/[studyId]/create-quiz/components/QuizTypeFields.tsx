@@ -142,9 +142,12 @@ function Optional() {
 export function QuizTypeFields({
     values,
     onChange,
+    lockedTypes,
 }: {
     values: QuizTypeValues;
     onChange: (next: QuizTypeValues) => void;
+    /** #217 고를 수 없는 유형(수정 화면의 현상금 문제: 주관식·코드) */
+    lockedTypes?: DeepsType[];
 }) {
     const ids = {
         area: useId(),
@@ -214,10 +217,11 @@ export function QuizTypeFields({
                         key={t}
                         type="button"
                         aria-pressed={type === t}
+                        disabled={lockedTypes?.includes(t)}
                         onClick={() => set({ type: t })}
                         className={cn(
                             pressClass,
-                            'min-w-0 py-3 text-sm font-extrabold',
+                            'min-w-0 py-3 text-sm font-extrabold disabled:cursor-default disabled:opacity-60 disabled:hover:border-border disabled:hover:text-foreground-muted',
                         )}
                     >
                         {TYPE_LABEL[t]}

@@ -296,7 +296,7 @@ export default function Calendar(props: CalendarProps) {
                                 onClick={() => handleDayClick(dayObj)}
                                 className={`${small ? 'h-7 w-7' : 'h-8 w-8'} rounded-full text-xs font-medium transition-all ${
                                     isStartDate || isEndDate
-                                        ? 'bg-primary text-surface font-bold z-10 shadow-sm'
+                                        ? 'bg-primary text-on-primary font-bold z-10 shadow-sm'
                                         : isPast
                                           ? 'text-border-strong cursor-not-allowed'
                                           : isCurrentMonth

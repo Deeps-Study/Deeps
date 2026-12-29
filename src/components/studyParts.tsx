@@ -27,7 +27,7 @@ const toneClass: Record<StatusTone, string> = {
     neutral: 'bg-surface-muted text-foreground-secondary',
     success: 'bg-primary-subtle text-primary-strong',
     danger: 'bg-error-subtle text-error-hover',
-    waiting: 'bg-hint-subtle text-hint-strong',
+    waiting: 'bg-hint-subtle text-hint-strong ring-1 ring-inset ring-hint-border',
 };
 
 export function StatusBadge({
@@ -261,13 +261,13 @@ export function tabLinkClass(selected: boolean) {
     return cn(
         'relative flex shrink-0 items-center gap-1.5 rounded-t-lg px-4 py-3.5 text-sm font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:px-5',
         selected
-            ? 'text-primary-strong after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary'
+            ? 'text-primary-strong after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-tab-indicator'
             : 'text-foreground-muted hover:text-foreground-label',
     );
 }
 
 export const primaryButtonClass =
-    'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-surface shadow-[0_5px_14px_rgb(16_185_129/0.2)] transition hover:bg-primary-hover hover:cursor-pointer disabled:cursor-default disabled:bg-border disabled:text-foreground-muted disabled:shadow-none';
+    'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-on-primary shadow-[0_5px_14px_var(--color-primary-glow)] transition hover:bg-primary-hover hover:cursor-pointer disabled:cursor-default disabled:bg-border disabled:text-foreground-muted disabled:shadow-none';
 
 export const secondaryButtonClass =
     'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-extrabold text-foreground-secondary transition hover:cursor-pointer hover:border-border-strong hover:bg-canvas disabled:cursor-default disabled:bg-canvas disabled:text-foreground-muted';

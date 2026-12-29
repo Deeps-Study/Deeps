@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import Link from 'next/link';
 import cn from 'classnames';
+import { NicknameText } from '@/components/NicknameText';
 import type { DeepsItemResponse } from '@/types/deeps';
 import type { StudyResponse } from '@/types/study';
 import {
@@ -13,6 +14,7 @@ import {
     Clock3Icon,
     PencilLineIcon,
     PlusIcon,
+    SkullIcon,
     XIcon,
 } from '@/components/icons';
 import {
@@ -52,32 +54,70 @@ const rowState = (quiz: DeepsItemResponse, past: boolean): RowState => {
         : 'unsubmitted';
 };
 
-function RowIcon({ state }: { state: RowState }) {
-    const strong = state === 'submitted' || state === 'mine';
+/** #217 목록 행이 현상금 문제인지(옛 백엔드·null이면 아님) */
+const isBountyRow = (quiz: DeepsItemResponse) =>
+    !!quiz.bounty && typeof quiz.bounty === 'object';
+
+/** 행 아이콘. 현상금 문제(#217)는 칸 색은 그대로 두고 글리프만 Skull */
+function RowIcon({ state, bounty }: { state: RowState; bounty: boolean }) {
     return (
         <span
             aria-hidden="true"
             className={cn(
                 'grid size-9 place-items-center rounded-xl border',
-                strong
+                // 내가 출제한 문제(#215, 설계 2-2절): 기본 버튼과 같은 primary / on-primary 짝
+                state === 'mine'
+                    ? 'border-primary bg-primary text-on-primary'
+                    : state === 'submitted'
                     ? 'border-primary-border bg-primary-subtle text-primary-hover'
                     : state === 'incorrect'
                       ? 'border-border bg-surface text-foreground-subtle'
                       : 'border-border bg-surface text-border-strong',
             )}
         >
-            {state === 'submitted' && <CheckIcon className="size-4" />}
-            {state === 'incorrect' && <XIcon className="size-4" />}
-            {state === 'mine' && <PencilLineIcon className="size-4" />}
+            {bounty ? (
+                <SkullIcon className="size-4" />
+            ) : (
+                <>
+                    {state === 'submitted' && <CheckIcon className="size-4" />}
+                    {state === 'incorrect' && <XIcon className="size-4" />}
+                    {state === 'mine' && <PencilLineIcon className="size-4" />}
+                </>
+            )}
         </span>
     );
 }
 
-/** 행 메타 "출제자 {닉네임}". 긴 닉네임은 한 줄 말줄임 */
+/**
+ * 행 메타 "출제자 {닉네임}"(내 문제는 "내가 출제한 문제"). 긴 닉네임은 한 줄 말줄임.
+ * 현상금 문제(#217)는 끝에 " · 코인 현상금"을 붙이고, 닉네임만 줄어든다.
+ */
 function QuizMeta({ quiz }: { quiz: DeepsItemResponse }) {
+    const bounty = isBountyRow(quiz);
+    const lead = quiz.isCreator ? (
+        '내가 출제한 문제'
+    ) : (
+        <>
+            출제자{' '}
+            {quiz.creator?.nickname ? (
+                <NicknameText
+                    nickname={quiz.creator.nickname}
+                    color={quiz.creator.nicknameColor}
+                />
+            ) : (
+                '탈퇴한 사용자'
+            )}
+        </>
+    );
+    const tone = quiz.isCreator
+        ? 'font-bold text-primary-strong'
+        : 'text-foreground-muted';
+    if (!bounty)
+        return <p className={cn('mt-1 truncate text-xs', tone)}>{lead}</p>;
     return (
-        <p className="mt-1 truncate text-xs text-foreground-muted">
-            출제자 {quiz.creator?.nickname ?? '탈퇴한 사용자'}
+        <p className={cn('mt-1 flex min-w-0 text-xs', tone)}>
+            <span className="min-w-0 truncate">{lead}</span>
+            <span className="shrink-0 whitespace-pre">{' · 코인 현상금'}</span>
         </p>
     );
 }
@@ -96,18 +136,33 @@ function QuizRow({
     /** 지난 문제 행(결과 아이콘) */
     past?: boolean;
 }) {
+    const mine = quiz.isCreator;
     return (
         <li>
             <Link
                 href={`/study/${studyId}/quiz/${quiz.id}`}
-                className="group grid grid-cols-[36px_minmax(0,1fr)] gap-x-3 gap-y-2 p-5 transition hover:bg-primary-subtle/30 sm:grid-cols-[36px_minmax(0,1fr)_110px_76px_16px] sm:items-center sm:gap-3"
+                className={cn(
+                    'group grid grid-cols-[36px_minmax(0,1fr)] gap-x-3 gap-y-2 p-5 transition sm:grid-cols-[36px_minmax(0,1fr)_110px_76px_16px] sm:items-center sm:gap-3',
+                    // 내가 출제한 문제(#215): 테마와 무관한 중립 바탕. 왼쪽 세로 테두리는 넣지 않는다(PM)
+                    mine
+                        ? 'bg-canvas hover:bg-surface-muted'
+                        : 'hover:bg-primary-subtle/30',
+                )}
             >
-                <RowIcon state={rowState(quiz, past)} />
+                <RowIcon
+                    state={rowState(quiz, past)}
+                    bounty={isBountyRow(quiz)}
+                />
                 <div className="min-w-0">
                     <div className="flex min-w-0 items-start gap-2 sm:items-center">
                         <h3 className="line-clamp-2 text-sm font-extrabold text-foreground group-hover:text-primary-strong sm:line-clamp-1">
                             {quiz.title}
                         </h3>
+                        {mine && (
+                            <span className="shrink-0 rounded-md bg-primary-strong px-1.5 py-0.5 text-[10px] leading-4 font-black text-surface">
+                                내가 출제
+                            </span>
+                        )}
                         <TypeTag
                             type={deepsTypeOf(quiz.type)}
                             className="shrink-0"
@@ -120,7 +175,12 @@ function QuizRow({
                     {when}
                     {badge}
                 </div>
-                <ChevronRightIcon className="hidden size-4 text-border-strong sm:block" />
+                <ChevronRightIcon
+                    className={cn(
+                        'hidden size-4 sm:block',
+                        mine ? 'text-primary-strong' : 'text-border-strong',
+                    )}
+                />
             </Link>
         </li>
     );
@@ -129,13 +189,20 @@ function QuizRow({
 // 넓은 폭에서는 76px 열을 채워 배지 폭이 모두 같다(Figma .status, #158 8단계 C12).
 const rowBadgeClass = 'justify-self-start sm:w-full sm:justify-center';
 
+/** 내 문제 상태 칸: "제출 N명"(#215). 옛 응답처럼 제출 수가 숫자가 아니면 "내가 낸 문제" */
+function MineBadge({ quiz }: { quiz: DeepsItemResponse }) {
+    const count: unknown = quiz.submittedCount;
+    return (
+        <StatusBadge tone="success" className={rowBadgeClass}>
+            {typeof count === 'number' && Number.isFinite(count)
+                ? `제출 ${count}명`
+                : '내가 낸 문제'}
+        </StatusBadge>
+    );
+}
+
 function OngoingBadge({ quiz }: { quiz: DeepsItemResponse }) {
-    if (quiz.isCreator)
-        return (
-            <StatusBadge tone="success" className={rowBadgeClass}>
-                내가 낸 문제
-            </StatusBadge>
-        );
+    if (quiz.isCreator) return <MineBadge quiz={quiz} />;
     if (quiz.isSubmitted)
         return (
             <StatusBadge tone="success" className={rowBadgeClass}>
@@ -146,12 +213,7 @@ function OngoingBadge({ quiz }: { quiz: DeepsItemResponse }) {
 }
 
 function PastBadge({ quiz }: { quiz: DeepsItemResponse }) {
-    if (quiz.isCreator)
-        return (
-            <StatusBadge tone="success" className={rowBadgeClass}>
-                내가 낸 문제
-            </StatusBadge>
-        );
+    if (quiz.isCreator) return <MineBadge quiz={quiz} />;
     // 결과 필드(#170)가 있으면 정답·오답·채점 대기, 없으면 지금처럼 제출함
     const result = resultOf(quiz.myResult);
     if (result) return <ResultBadge result={result} className={rowBadgeClass} />;
@@ -398,7 +460,7 @@ export function SubmissionBanner({
                     // 배너 버튼만 Figma 원본 그림자(#158 8단계 ST2). 공용 버튼 그림자를 덮는다.
                     className={cn(
                         primaryButtonClass,
-                        'shrink-0 shadow-[0_5px_7px_rgb(16_185_129/0.2)]!',
+                        'shrink-0 shadow-[0_5px_7px_var(--color-primary-glow)]!',
                     )}
                 >
                     <PlusIcon className="size-4" />

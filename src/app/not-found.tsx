@@ -7,7 +7,7 @@ import Link from 'next/link';
  */
 export default function NotFound() {
     return (
-        <main className="grid min-h-dvh place-items-center bg-canvas p-4 text-center">
+        <main className="grid min-h-dvh place-items-center bg-page p-4 text-center">
             <div>
                 <p className="text-7xl font-black text-primary-soft">404</p>
                 <h1 className="mt-4 text-2xl font-black text-foreground">
@@ -15,7 +15,7 @@ export default function NotFound() {
                 </h1>
                 <Link
                     href="/"
-                    className="mt-6 inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-surface shadow-[0_5px_14px_rgb(16_185_129/0.2)] transition hover:bg-primary-hover"
+                    className="mt-6 inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-on-primary shadow-[0_5px_14px_var(--color-primary-glow)] transition hover:bg-primary-hover"
                 >
                     홈으로 돌아가기
                 </Link>
