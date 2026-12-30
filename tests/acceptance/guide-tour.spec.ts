@@ -2,7 +2,8 @@
 //
 // 근거: 이슈 #223 완료 조건, docs/decisions.md 2026-12-30(PM 초기 안내 A, 팀장 확정: 저장소를 못 쓰면 자동 시작 안 함,
 // 좁은 폭은 서랍을 열지 않고 "메뉴 열기"를 짚음, 기기 하나에 기록 하나), 디자인 문서 onboarding-feedback-design 1절·2-1절.
-// 범위 밖: "의견 보내기"·"의견함" 항목과 6단계의 의견 문장(이슈 #224). 그래서 6단계 본문은 앞 문장만 보고 의견 문장은 요구도 금지도 하지 않는다.
+// 이슈 #224: 6단계 본문에 의견 보내기 문장이 더해지고, 넓은 폭 6단계 구멍이 "사용 안내"+"의견 보내기"를 함께 감싼다(가리키는 곳 문장도).
+// "의견 보내기"·"의견함" 항목 자체는 feedback.spec.ts·admin-feedback.spec.ts가 본다.
 //
 // 개발자가 맞출 이름(이 스펙이 찾는 방법)
 // - 본 기록: localStorage 키 "deeps:guide-seen", 값 "1"(support/guide.ts). 공통 픽스처가 다른 스펙에는 이 기록을 미리 넣는다.
@@ -28,6 +29,8 @@
 //    그래서 같은 앱에서 실제로 띄운 세션 만료 알림창·만들기 Dialog와 안내 층의 맨 바깥 z-index를 비교한다(안내 < Dialog < 알림창).
 // 7. 자동 시작이 "안 된다"는 홈이 준비되고(제목, networkidle) 2초 동안 막·말풍선이 없고 본 기록도 없는 것으로 본다.
 // 8. 320·768·1024·1440 확인 높이: 568·1024·768·900.
+// 9. 넓은 폭 6단계 대상 상자 = "사용 안내"와 "의견 보내기" 두 버튼을 함께 감싸는 가장 작은 사각형(#224).
+//    관리자에게 더 있는 "의견함"은 구멍에 넣지 않는다(팀장 확정 2026-12-30).
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { BROWSER_URL } from './support/env';
@@ -87,9 +90,8 @@ const GUIDE = {
         },
         {
             title: '언제든 다시 볼 수 있어요',
-            // 의견 보내기 문장은 #224 범위라 이 문장만 본다
-            body: "이 안내는 '사용 안내'에서 다시 볼 수 있어요.",
-            wide: { kind: 'help', where: "'사용 안내'" },
+            body: "이 안내는 '사용 안내'에서 다시 볼 수 있어요. 불편한 점이나 바라는 기능은 '의견 보내기'로 알려 주세요.",
+            wide: { kind: 'help', where: "왼쪽 메뉴 아래 '사용 안내'와 '의견 보내기'" },
             narrow: { kind: 'menuButton', where: "'메뉴 열기' 버튼" },
         },
     ] as Step[],
@@ -104,6 +106,7 @@ const GUIDE = {
     start: '시작하기',
     helpNav: '도움',
     helpItem: '사용 안내',
+    feedbackItem: '의견 보내기',
     menuOpen: '메뉴 열기',
     createLabel: '스터디 만들기',
 };
@@ -214,7 +217,25 @@ async function coinBadge(page: Page): Promise<Locator | null> {
     return found ? page.locator(`[data-qa-guide-badge="${key}"]`) : null;
 }
 
-async function targetOf(page: Page, kind: TargetKind): Promise<Locator> {
+/** 6단계 넓은 폭 대상(해석 9): "도움" 묶음의 두 버튼 */
+const helpTargets = (page: Page) =>
+    [GUIDE.helpItem, GUIDE.feedbackItem].map((name) =>
+        helpNav(page).first().getByRole('button', { name, exact: true, includeHidden: true }).filter({ visible: true }),
+    );
+async function targetBox(page: Page, kind: TargetKind): Promise<Box | null> {
+    if (kind !== 'help') return box(await targetOf(page, kind));
+    const found: Box[] = [];
+    for (const item of helpTargets(page)) {
+        const b = (await item.count()) === 1 ? await box(item) : null;
+        if (!b) return null;
+        found.push(b);
+    }
+    const x = Math.min(...found.map((b) => b.x));
+    const y = Math.min(...found.map((b) => b.y));
+    return { x, y, width: Math.max(...found.map((b) => b.x + b.width)) - x, height: Math.max(...found.map((b) => b.y + b.height)) - y };
+}
+
+async function targetOf(page: Page, kind: Exclude<TargetKind, 'help'>): Promise<Locator> {
     switch (kind) {
         case 'create':
             return createButton(page);
@@ -233,8 +254,6 @@ async function targetOf(page: Page, kind: TargetKind): Promise<Locator> {
         }
         case 'profile':
             return profileLink(page);
-        case 'help':
-            return helpNav(page).first();
     }
 }
 
@@ -289,9 +308,9 @@ const diff = (a: Box, b: Box) =>
     Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.x + a.width - b.x - b.width), Math.abs(a.y + a.height - b.y - b.height));
 
 /** 구멍이 대상 + 사방 6px(2px 오차)에 있다(해석 1) */
-async function expectHoleOn(page: Page, target: Locator, message: string) {
+async function expectHoleOn(page: Page, kind: TargetKind, message: string) {
     await expect(async () => {
-        const t = await box(target);
+        const t = await targetBox(page, kind);
         const h = (await hole(page).count()) === 1 ? await box(hole(page)) : null;
         const d = t && h && t.width > 0 ? diff(h, inflate(t, 6)) : Infinity;
         expect(d, `${message}: 구멍 = 대상 + 6px (대상 ${JSON.stringify(t)} 구멍 ${JSON.stringify(h)})`).toBeLessThanOrEqual(2);
@@ -367,7 +386,7 @@ async function expectStep(page: Page, n: number, { hole: checkHole = true, focus
     }
     await expect(overlay(page), `${n}단계 막`).toHaveCount(1);
     if (centered) await expectCentered(page, `${n}단계`);
-    else if (checkHole) await expectHoleOn(page, await targetOf(page, target.kind), `${n}단계(${mode} ${target.kind})`);
+    else if (checkHole) await expectHoleOn(page, target.kind, `${n}단계(${mode} ${target.kind})`);
 }
 
 async function waitGuideClosed(page: Page) {
@@ -790,7 +809,8 @@ test.describe('9. 접힌 사이드바: 안내 중 펼쳐지지 않고 2·3·6단
             await expect(sidebarToggle(page), `${n}단계: 사이드바 접힘 그대로`).toHaveAttribute('aria-expanded', 'false');
             if (n === 2 || n === 3 || n === 6) {
                 const kind = GUIDE.steps[n - 1].wide.kind;
-                const t = await mustBox(await targetOf(page, kind));
+                const t = await targetBox(page, kind);
+                if (!t) throw new Error(`${n}단계 대상을 찾지 못함`);
                 expect(t.width, `${n}단계 대상은 아이콘 칸(폭 ${t.width})`).toBeLessThanOrEqual(48);
                 const h = await mustBox(hole(page));
                 expect(h.width, `${n}단계 구멍 폭`).toBeLessThanOrEqual(48 + 12 + 2);
@@ -799,6 +819,24 @@ test.describe('9. 접힌 사이드바: 안내 중 펼쳐지지 않고 2·3·6단
         await btn(bubble(page), GUIDE.start).click();
         await waitGuideClosed(page);
         await expect(sidebarToggle(page), '닫은 뒤에도 접힘').toHaveAttribute('aria-expanded', 'false');
+    });
+});
+
+// ═════════════════════════════════════════════════════════════
+// #224. 6단계: "사용 안내"+"의견 보내기"(문구·가리키는 곳·구멍은 위 expectStep이 폭마다 본다)
+// ═════════════════════════════════════════════════════════════
+test.describe('#224 6단계 구멍은 "사용 안내"와 "의견 보내기"를 함께 감싼다', () => {
+    test('관리자("의견함" 있음, 1280px): 구멍은 두 버튼만 감싸고 "의견함"은 넣지 않는다', async ({ page }) => {
+        const fakes = guideFakes();
+        await openHome(page, { fakes: { ...fakes, user: { ...(fakes.user as object), isAdmin: true } } });
+        await goToStep(page, 6);
+        const inbox = helpNav(page).first().getByRole('link', { name: '의견함', exact: true, includeHidden: true });
+        await expect(inbox, '전제: 의견함').toHaveCount(1);
+        // 구멍 = 두 버튼을 감싸는 사각형 + 6px(expectHoleOn)
+        await expectStep(page, 6);
+        const [h, i] = [await mustBox(hole(page)), await mustBox(inbox)];
+        const inside = Math.min(h.y + h.height, i.y + i.height) - Math.max(h.y, i.y);
+        expect(inside, `"의견함"(${JSON.stringify(i)})이 구멍(${JSON.stringify(h)})과 여백 6px보다 많이 겹치지 않는다`).toBeLessThanOrEqual(8);
     });
 });
 
