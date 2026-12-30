@@ -152,11 +152,15 @@ test.describe('1. "도움" 묶음의 "의견 보내기": 사이드바 펼침·�
     ] as [string, (page: Page) => Promise<void>][]) {
         test(`서랍에서 연 창을 닫으면(${name}) 서랍은 닫힌 채, 포커스는 "메뉴 열기"(해석 1)`, async ({ page }) => {
             await open(page, { width: F.NARROW });
-            await openDialog(page, F.sendItem(await F.openDrawer(page)));
+            const inDrawer = F.sendItem(await F.openDrawer(page));
+            await expect(F.paintedDrawer(page), '전제: 서랍이 열림').toHaveCount(1);
+            await openDialog(page, inDrawer);
+            // 닫은 뒤에만 보면 Esc 한 번이 창과 서랍을 함께 닫는 화면을 놓친다. 창이 떠 있을 때 이미 닫혀 있어야 한다
+            await expect(F.paintedDrawer(page), '창이 뜨면 서랍은 닫힘').toHaveCount(0);
             await close(page);
             await expect(dialog(page)).toHaveCount(0, { timeout: 10_000 });
             await X.expectFocusStays(F.menuButton(page), '닫힌 뒤 포커스');
-            await expect(F.drawer(page), '서랍은 닫힌 채').toHaveCount(0);
+            await expect(F.paintedDrawer(page), '서랍은 닫힌 채').toHaveCount(0);
         });
     }
 });

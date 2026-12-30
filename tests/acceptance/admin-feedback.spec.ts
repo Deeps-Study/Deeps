@@ -11,14 +11,15 @@
 // 3. 시각은 한국 시간이다(기존 화면과 같음). 브라우저 시간대가 달라도 같다.
 // 4. "8줄"은 본문 상자 높이 ÷ 줄 높이다.
 // 5. "접기"를 눌러도 스크롤하지 않는다: 화면 코드가 scrollIntoView·scrollTo를 부르지 않는 것으로 본다(브라우저가 줄어든 문서에 맞추는 것은 제외).
-// 6. 목록·더 보기 실패 시험은 문구가 없는 오류 응답으로 본다.
+// 6. 목록·더 보기·확인함 실패는 서버 문구가 있어도(4xx·5xx) 늘 정해진 문구다(팀장 확정 2026-12-30). 401은 세션 만료 안내,
+//    관리자가 아니면 404 화면이다. 관리자 화면을 연 뒤 목록만 404인 경우는 시험하지 않는다.
 // 7. Skeleton 3개는 aria-busy 영역 안에 움직이는 자리 표시를 품은 형제 셋이 있는 것으로 본다.
 // 8. 작성자는 있는데 닉네임이 null이면 "닉네임 없음"(팀장 확정 2026-12-30, 기존 화면과 같음). 작성자가 null이면 "탈퇴한 사용자".
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/browser';
 import { APP_URL, BROWSER_URL } from './support/env';
 import * as X from './support/explore';
-import { ADMIN_FEEDBACK_PATH, encodeCursor } from './support/feedback-shape.mjs';
+import { ADMIN_FEEDBACK_PATH, FEEDBACK_MSG, encodeCursor } from './support/feedback-shape.mjs';
 import * as F from './support/feedback';
 import { patchFakes, resetFakes, type FakeFeedback, type FakeState } from './support/fakes';
 import { HOME_TITLE } from './support/home';
@@ -53,6 +54,21 @@ const IDEA = F.opinion(2, { kind: 'SUGGESTION', content: '바라는 기능 (테�
 const ETC = F.opinion(3, { kind: 'OTHER', content: '이미 본 의견 (테스트)', author: { nickname: '하늘 (테스트)' }, checkedAt: CHECKED_AT, createdAt: '2026-12-28T00:09:00.000Z' });
 /** 일부러 뒤섞은 순서 */
 const BASE = [ETC, BUG, IDEA];
+
+/** 서버 문구가 있는 실패(해석 6) */
+const nest = (status: number, message: string) => ({ status, body: { statusCode: status, message, error: 'Error' } });
+const SERVER_ERRORS = [
+    [400, '요청이 올바르지 않아요. (테스트)'],
+    [429, '잠시 쉬었다가 해 주세요. (테스트)'],
+    [500, 'Internal server error'],
+    [503, '점검 중이에요. (테스트)'],
+] as const;
+/** 정해진 문구가 보인 뒤에 부른다. 0.5초 뒤에 따로 뜨는 것까지 본다 */
+async function expectNoServerText(page: Page, message: string) {
+    await expect(page.getByText(message), '서버 문구는 안 보임').toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(await page.locator('body').innerText(), '서버 문구는 안 보임(0.5초 뒤)').not.toContain(message);
+}
 
 // ─── 찾기 ──────────────────────────────────────────────────────
 const main = (page: Page) => page.locator('main').first();
@@ -424,6 +440,17 @@ test.describe('15. 확인함 저장 실패', () => {
         });
     }
 
+    for (const [status, message] of [...SERVER_ERRORS, [404, FEEDBACK_MSG.notFound]] as const) {
+        test(`서버 문구가 있는 ${status}: 토스트는 정해진 문구만`, async ({ page }) => {
+            await openCards(page, { extra: { errors: { [checkKey(BUG)]: nest(status, message) } } });
+            await check(page, BUG).click();
+            await F.expectToast(page, T.checkFailed);
+            await expectNoServerText(page, message);
+            await expectChecked(page, BUG, false);
+            await expect(text(page, T.unread(2))).toBeVisible();
+        });
+    }
+
     test('401이면 세션 만료 안내', async ({ page }) => {
         await openCards(page);
         await X.signedOut();
@@ -535,6 +562,17 @@ test.describe('17. "더 보기"', () => {
         await expect(text(main(page), T.moreFailed)).toHaveCount(0);
     });
 
+    for (const [status, message] of SERVER_ERRORS) {
+        test(`서버 문구가 있는 ${status}: 더 보기 실패는 정해진 문구만`, async ({ page }) => {
+            await openCards(page, { rows: many.slice(0, 25), count: 20 });
+            await patchFakes({ errors: { [LIST_KEY]: nest(status, message) } });
+            await button(page, T.more).click();
+            await expect(main(page).getByRole('alert').filter({ hasText: T.moreFailed })).toHaveText(T.moreFailed, { timeout: 10_000 });
+            await expectNoServerText(page, message);
+            await expect(cards(page)).toHaveCount(20);
+        });
+    }
+
     test('딱 20개면 "더 보기"가 없다', async ({ page }) => {
         await openCards(page, { rows: many.slice(0, 20) });
         await expect(button(page, T.more)).toHaveCount(0);
@@ -543,6 +581,15 @@ test.describe('17. "더 보기"', () => {
 
 // ═════════════════════════════════════════════════════════════
 test.describe('18. 읽는 중·목록 실패', () => {
+    for (const [status, message] of SERVER_ERRORS) {
+        test(`서버 문구가 있는 ${status}: 목록 실패는 정해진 문구만`, async ({ page }) => {
+            await open(page, { extra: { errors: { [LIST_KEY]: nest(status, message) } } });
+            await expect(text(main(page), T.failed)).toBeVisible({ timeout: 15_000 });
+            await expectNoServerText(page, message);
+            await expect(button(main(page), T.retry)).toBeVisible();
+        });
+    }
+
     test('읽는 중: aria-busy와 자리 표시 카드 셋, 다 읽으면 사라진다', async ({ page }) => {
         await resetFakes(F.feedbackFakes({ isAdmin: true, extra: { feedback: BASE, delays: { [LIST_KEY]: 3_000 } } }));
         await page.setViewportSize({ width: F.WIDE, height: 900 });
