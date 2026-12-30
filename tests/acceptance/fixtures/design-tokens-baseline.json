@@ -776,6 +776,7 @@
   },
   "packages": {
     "dependencies": {
+      "@sentry/nextjs": "^11.30.0",
       "@tiptap/extension-code-block-lowlight": "^3.35.0",
       "@tiptap/extension-image": "^3.35.0",
       "@tiptap/extension-link": "^3.35.0",
@@ -787,6 +788,7 @@
       "@tiptap/react": "^3.35.0",
       "@tiptap/starter-kit": "^3.35.0",
       "@upstash/redis": "^1.38.2",
+      "@vercel/analytics": "^2.0.1",
       "axios": "^1.21.1",
       "classnames": "^2.5.1",
       "highlight.js": "^11.11.1",

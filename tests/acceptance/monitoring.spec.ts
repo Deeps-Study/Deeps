@@ -158,7 +158,8 @@ test.describe('1. 파일 구성', () => {
         const [owner] = importers;
         const uses = files.flatMap((f) => (read(f).match(/<Analytics\b/g) ?? []).map(() => f));
         expect(uses, '<Analytics 사용 위치').toEqual([owner]);
-        expect(read(owner), `${owner}: beforeSend로 주소 쿼리를 지운다`).toMatch(/beforeSend/);
+        // 주석 속 글자로는 통과하지 않도록 JSX 속성(beforeSend={…})으로 넘기는지 본다.
+        expect(read(owner), `${owner}: <Analytics beforeSend={…}>로 주소 쿼리를 지운다`).toMatch(/beforeSend=\{/);
         if (owner !== 'src/app/layout.tsx') {
             const layout = read('src/app/layout.tsx');
             const name = path.basename(owner).replace(/\.(tsx|ts|jsx|js)$/, '');
@@ -186,6 +187,31 @@ const tone = (page: Page, name: string) =>
             const s = getComputedStyle(el);
             return { background: s.backgroundColor, color: s.color, radius: s.borderTopLeftRadius };
         });
+
+/**
+ * h1과 버튼(링크)의 font-family. applied: 목록의 첫 글꼴이 이 문서에서 불러온(loaded) 글꼴인지.
+ * 글꼴 파일을 불러왔어도 font-family 첫 자리가 시스템 글꼴이면 applied는 false다.
+ */
+const fontsOf = async (page: Page, linkName: string) => {
+    const link = page
+        .getByRole('link', { name: linkName, exact: true })
+        .or(page.getByRole('button', { name: linkName, exact: true }))
+        .first();
+    await link.waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const read = (el: Element) => {
+        const family = getComputedStyle(el).fontFamily;
+        const first = family.split(',')[0].trim().replace(/^["']|["']$/g, '');
+        const applied = Array.from(document.fonts).some(
+            (f) => f.status === 'loaded' && f.family.replace(/^["']|["']$/g, '') === first,
+        );
+        return { family, first, applied };
+    };
+    return {
+        heading: await page.locator('h1').first().evaluate(read),
+        link: await link.evaluate(read),
+    };
+};
 
 test.describe('2. 루트 오류 경계 화면', () => {
     for (const [name, responses] of [
@@ -222,6 +248,25 @@ test.describe('2. 루트 오류 경계 화면', () => {
         await page.mouse.move(0, 0);
         await expect.poll(() => tone(page, HOME_LABEL)).toEqual(notFound);
     });
+
+    test('조건 5: 안내 글(h1)과 "홈으로"의 글꼴이 404 화면과 같고, 그 글꼴이 실제로 불러와져 쓰인다', async ({ page }) => {
+        await resetFakes(studyState(CLIENT_CRASH));
+        await signIn(page);
+        await page.goto('/qa-monitoring-no-such-page');
+        await expect(page.getByText('페이지를 찾을 수 없어요')).toBeVisible();
+        const notFound = await fontsOf(page, '홈으로 돌아가기');
+
+        await page.goto(STUDY_PATH);
+        await expect(page.getByText(ERROR_TEXT, { exact: true })).toBeVisible();
+        const globalError = await fontsOf(page, HOME_LABEL);
+
+        // 404 화면 자체가 저장소 글꼴을 쓰는지(기준이 맞는지) 먼저 본다.
+        expect(notFound.heading.applied, `404 h1 글꼴 ${notFound.heading.family}`).toBe(true);
+        expect(globalError.heading.family, 'h1 font-family').toBe(notFound.heading.family);
+        expect(globalError.link.family, '"홈으로" font-family').toBe(notFound.link.family);
+        expect(globalError.heading.applied, `h1 첫 글꼴(${globalError.heading.first})이 불러온 글꼴`).toBe(true);
+        expect(globalError.link.applied, `"홈으로" 첫 글꼴(${globalError.link.first})이 불러온 글꼴`).toBe(true);
+    });
 });
 
 // ─── 3. DSN 없음(조건 1·12) ──────────────────────────────────────
@@ -233,7 +278,10 @@ test.describe('3. DSN이 없으면 Sentry로 아무것도 보내지 않는다', 
         const requests: string[] = [];
         const problems: string[] = [];
         page.context().on('request', (r) => requests.push(r.url()));
-        page.on('pageerror', (e) => problems.push(`pageerror: ${e.message.slice(0, 200)}`));
+        const PROBE = 'DSN 없음 확인 오류 (테스트)';
+        page.on('pageerror', (e) => {
+            if (!e.message.includes(PROBE)) problems.push(`pageerror: ${e.message.slice(0, 200)}`);
+        });
         page.on('console', (m) => {
             if (m.type() === 'error' && MONITORING_TEXT.test(m.text())) problems.push(`console: ${m.text().slice(0, 200)}`);
         });
@@ -250,6 +298,12 @@ test.describe('3. DSN이 없으면 Sentry로 아무것도 보내지 않는다', 
         await expectHomeHeading(page);
         await page.goto(STUDY_PATH);
         await expect(page.getByRole('heading', { name: STUDY_TITLE_T, level: 1 })).toBeVisible();
+        // 보낼 거리가 있어야 "0건"이 의미가 있다: 처리되지 않은 오류를 하나 낸다(DSN이 있으면 이 오류가 전송된다).
+        await page.evaluate((message) => {
+            setTimeout(() => {
+                throw new Error(message);
+            }, 0);
+        }, PROBE);
         // 클라이언트에서 Sentry가 늦게 보내는 요청도 기다린다.
         await page.waitForTimeout(2_000);
 
