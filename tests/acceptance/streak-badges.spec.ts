@@ -972,9 +972,11 @@ test.describe('읽기 실패·읽는 중', () => {
         await signIn(page);
         await page.goto('/mypage');
         await expect(profileHeading(page)).toBeVisible({ timeout: 15_000 });
-        const busy = page.locator('[aria-busy="true"]').filter({ visible: true });
-        await expect.poll(async () => (await busy.count()) > 0 && (await rect(busy.last())).height, { message: '자리표시', timeout: 4_000 }).toBeGreaterThan(250);
         await expect(heading(page, BADGES_TITLE)).toBeVisible();
+        // "내 배지" 카드 안의 자리표시만 본다. 다른 카드(코인 내역 등)의 자리표시는 재는 사이에 사라질 수 있다
+        const busy = (await badgeCard(page)).locator('[aria-busy="true"]').filter({ visible: true });
+        await expect(busy, '내 배지 자리표시').toHaveCount(1, { timeout: 4_000 });
+        expect((await rect(busy)).height, '자리표시 높이').toBeGreaterThan(250);
         await expect(page.getByRole('button', { name: new RegExp(NAMES[0]) })).toHaveCount(0);
         await expect(page.getByRole('button', { name: new RegExp(NAMES[0]) })).toHaveCount(1, { timeout: 15_000 });
     });
