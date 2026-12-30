@@ -2,16 +2,10 @@ import type { Metadata } from 'next';
 import { preconnect } from 'react-dom';
 import AlertModal from '@/components/AlertModal';
 import Toast from '@/components/Toast';
-import localFont from 'next/font/local';
+import VercelAnalytics from '@/components/VercelAnalytics';
+import { pretendard } from '@/fonts/pretendard';
 import { THEME_INIT_SCRIPT } from '@/constants/serviceThemes';
 import './globals.css';
-
-const pretendard = localFont({
-    src: '../fonts/PretendardVariable-final.woff2',
-    display: 'swap',
-    variable: '--font-pretendard',
-    weight: '400 700',
-});
 
 export const metadata: Metadata = {
     title: 'deeps',
@@ -35,6 +29,7 @@ export default function RootLayout({
                 {children}
                 <AlertModal />
                 <Toast />
+                <VercelAnalytics />
             </body>
         </html>
     );

@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { withSentryConfig } from '@sentry/nextjs/config';
 
 const nextConfig: NextConfig = {
     images: {
@@ -38,4 +39,11 @@ const nextConfig: NextConfig = {
         },
     },
 };
-export default nextConfig;
+
+// #222: 오류 수집(Sentry). 소스맵 업로드·빌드 원격 통계는 하지 않으며, 인증 토큰 없이도 조용히 빌드된다.
+export default withSentryConfig(nextConfig, {
+    silent: true,
+    telemetry: false,
+    sourcemaps: { upload: false, injectDebugIds: false },
+    release: { create: false, finalize: false },
+});
