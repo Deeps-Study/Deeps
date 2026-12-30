@@ -6,6 +6,7 @@ import { businessCalls, readFakes, resetFakes, type FakeExploreStudy, type FakeF
 import { EXPLORE_MSG } from './support/explore-shape.mjs';
 import { FEEDBACK_MSG, encodeCursor } from './support/feedback-shape.mjs';
 import { LEARNING_MSG, learningDetail } from './support/my-learning-shape.mjs';
+import { watchAppLog } from './support/app-log';
 import { discoverRoutes } from './support/routes';
 
 interface Row {
@@ -608,6 +609,7 @@ test.describe('#224 의견 BFF: 본문·쿼리·상태·문구 전달', () => {
     const SEND = '/api/feedback';
     const BODY = { kind: 'SUGGESTION', content: '바라는 기능 (테스트)', pagePath: '/study/s1' };
     const cookie = { Cookie: 'refresh_token=refresh-valid' };
+    const nest = (status: number, message: string) => ({ status, body: { statusCode: status, message, error: 'Error' } });
     const ask = (request: APIRequestContext, method: string, url: string, data?: object, headers: Record<string, string> = cookie) =>
         request.fetch(url, { method, maxRedirects: 0, headers, data });
     const sent = async () => businessCalls(await readFakes());
@@ -616,6 +618,22 @@ test.describe('#224 의견 BFF: 본문·쿼리·상태·문구 전달', () => {
         id: `00000000-0000-4000-8000-0000000224${String(n).padStart(2, '0')}`,
         createdAt: new Date(Date.UTC(2030, 1, 28) - n * 3_600_000).toISOString(),
         ...o,
+    });
+
+    test('깨진 JSON을 보내거나 보내기가 실패해도 의견 내용이 서버 로그에 남지 않는다', async ({ request }) => {
+        const secret = 'QA의견내용표식';
+        const log = watchAppLog();
+        await resetFakes({ ...validSession, errors: { 'POST /feedback': nest(500, secret), 'GET /users/me': { status: 503, body: {} } } });
+        for (const [method, url] of [['POST', SEND], ['PATCH', ITEM]] as const) {
+            for (const raw of [secret, `{"content":"${secret}`]) {
+                const res = await request.fetch(url, { method, headers: { ...cookie, 'Content-Type': 'application/json' }, data: Buffer.from(raw) });
+                expect(res.status(), `${method} ${raw}`).toBeGreaterThanOrEqual(400);
+            }
+        }
+        expect((await ask(request, 'POST', SEND, { ...BODY, content: secret })).status()).toBe(500);
+        // 뒤이어 꼭 남는 기록(내 정보 조회 실패)이 보이면 앞의 기록도 다 쓰인 것이다
+        await request.get('/admin/feedback', { headers: cookie, maxRedirects: 0 });
+        expect(await log.waitFor(['내 정보 조회 실패'])).not.toContain(secret);
     });
 
     for (const [method, url, body] of [
@@ -668,7 +686,6 @@ test.describe('#224 의견 BFF: 본문·쿼리·상태·문구 전달', () => {
         }
     });
 
-    const nest = (status: number, message: string) => ({ status, body: { statusCode: status, message, error: 'Error' } });
     const MISSING = '00000000-0000-4000-8000-000000000999';
     for (const [name, method, url, body, extra, status, message] of [
         ['보내기 빈 내용 400', 'POST', SEND, { ...BODY, content: '  ' }, {}, 400, FEEDBACK_MSG.empty],
