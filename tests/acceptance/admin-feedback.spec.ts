@@ -12,7 +12,7 @@
 // 4. "8줄"은 본문 상자 높이 ÷ 줄 높이다.
 // 5. "접기"를 눌러도 스크롤하지 않는다: 화면 코드가 scrollIntoView·scrollTo를 부르지 않는 것으로 본다(브라우저가 줄어든 문서에 맞추는 것은 제외).
 // 6. 목록·더 보기·확인함 실패는 서버 문구가 있어도(4xx·5xx) 늘 정해진 문구다(팀장 확정 2026-12-30). 401은 세션 만료 안내,
-//    관리자가 아니면 404 화면이다. 관리자 화면을 연 뒤 목록만 404인 경우는 시험하지 않는다.
+//    관리자가 아니면 404 화면이다. 화면을 연 뒤 목록·더 보기 요청만 404여도 정해진 문구다(팀장 확정 2026-12-30).
 // 7. Skeleton 3개는 aria-busy 영역 안에 움직이는 자리 표시를 품은 형제 셋이 있는 것으로 본다.
 // 8. 작성자는 있는데 닉네임이 null이면 "닉네임 없음"(팀장 확정 2026-12-30, 기존 화면과 같음). 작성자가 null이면 "탈퇴한 사용자".
 import type { Locator, Page } from '@playwright/test';
@@ -63,6 +63,8 @@ const SERVER_ERRORS = [
     [500, 'Internal server error'],
     [503, '점검 중이에요. (테스트)'],
 ] as const;
+/** 화면을 연 뒤 관리자 권한이 빠지면 목록 요청만 404다 */
+const LIST_ERRORS = [...SERVER_ERRORS, [404, `Cannot GET ${ADMIN_FEEDBACK_PATH}`]] as const;
 /** 정해진 문구가 보인 뒤에 부른다. 0.5초 뒤에 따로 뜨는 것까지 본다 */
 async function expectNoServerText(page: Page, message: string) {
     await expect(page.getByText(message), '서버 문구는 안 보임').toHaveCount(0);
@@ -80,6 +82,7 @@ const text = (scope: Page | Locator, t: string) => scope.getByText(t, { exact: t
 const button = (scope: Page | Locator, name: string) => scope.getByRole('button', { name, exact: true }).filter({ visible: true });
 const check = (page: Page, f: FakeFeedback) => button(card(page, f), T.check);
 const tab = (page: Page, name: string) => main(page).getByRole('link', { name, exact: true });
+const sessionExpired = (page: Page) => page.getByRole('alertdialog', { name: '로그인 세션이 만료되었어요', exact: true });
 const listCalls = () => X.callsTo('GET', ADMIN_FEEDBACK_PATH);
 const params = (search: string) => Object.fromEntries(new URLSearchParams(search));
 
@@ -455,7 +458,7 @@ test.describe('15. 확인함 저장 실패', () => {
         await openCards(page);
         await X.signedOut();
         await check(page, BUG).click();
-        await expect(page.getByRole('alertdialog', { name: '로그인 세션이 만료되었어요', exact: true })).toBeVisible({ timeout: 10_000 });
+        await expect(sessionExpired(page)).toBeVisible({ timeout: 10_000 });
     });
 });
 
@@ -536,6 +539,21 @@ test.describe('17. "더 보기"', () => {
         await expect(text(page, T.unread(45))).toBeVisible();
     });
 
+    test('다음 쪽에 이미 있는 의견이 섞여 와도 한 번만 보인다', async ({ page }) => {
+        await openCards(page, { rows: many.slice(0, 25), count: 20 });
+        await page.route(
+            (url) => url.pathname === '/api/admin/feedback' && url.searchParams.has('cursor'),
+            async (route) => {
+                const res = await route.fetch();
+                const data = await res.json();
+                await route.fulfill({ response: res, json: { ...data, items: [many[18], many[19], ...data.items] } });
+            },
+        );
+        await button(page, T.more).click();
+        await expect.poll(async () => (await cards(page).count()) > 20, { timeout: 10_000 }).toBe(true);
+        expect(await shownContents(page)).toEqual(many.slice(0, 25).map((f) => f.content));
+    });
+
     test('"안 읽음" 탭의 더 보기도 안 읽은 것만 잇는다', async ({ page }) => {
         const mixed = many.map((f, i) => (i % 9 === 0 ? { ...f, checkedAt: CHECKED_AT } : f));
         const unread = mixed.filter((f) => !f.checkedAt);
@@ -562,7 +580,7 @@ test.describe('17. "더 보기"', () => {
         await expect(text(main(page), T.moreFailed)).toHaveCount(0);
     });
 
-    for (const [status, message] of SERVER_ERRORS) {
+    for (const [status, message] of LIST_ERRORS) {
         test(`서버 문구가 있는 ${status}: 더 보기 실패는 정해진 문구만`, async ({ page }) => {
             await openCards(page, { rows: many.slice(0, 25), count: 20 });
             await patchFakes({ errors: { [LIST_KEY]: nest(status, message) } });
@@ -573,6 +591,13 @@ test.describe('17. "더 보기"', () => {
         });
     }
 
+    test('더 보기가 401이면 세션 만료 안내', async ({ page }) => {
+        await openCards(page, { rows: many.slice(0, 25), count: 20 });
+        await X.signedOut();
+        await button(page, T.more).click();
+        await expect(sessionExpired(page)).toBeVisible({ timeout: 10_000 });
+    });
+
     test('딱 20개면 "더 보기"가 없다', async ({ page }) => {
         await openCards(page, { rows: many.slice(0, 20) });
         await expect(button(page, T.more)).toHaveCount(0);
@@ -581,7 +606,22 @@ test.describe('17. "더 보기"', () => {
 
 // ═════════════════════════════════════════════════════════════
 test.describe('18. 읽는 중·목록 실패', () => {
-    for (const [status, message] of SERVER_ERRORS) {
+    test('목록이 401이면 세션 만료 안내', async ({ page }) => {
+        await open(page, { extra: { errors: { [LIST_KEY]: nest(401, 'Unauthorized') } } });
+        await expect(sessionExpired(page)).toBeVisible({ timeout: 15_000 });
+    });
+
+    test('내 정보 조회가 500이면 관리자가 아닌 사람에게 의견과 "의견함" 항목이 보이지 않는다', async ({ page }) => {
+        await resetFakes(F.feedbackFakes({ isAdmin: false, extra: { feedback: BASE, errors: { 'GET /users/me': { status: 500, body: {} } } } }));
+        const res = await F.visit(page, F.INBOX_PATH, F.WIDE);
+        await page.waitForLoadState('networkidle');
+        expect(await res?.text(), '첫 HTML').not.toContain('바라는 기능 (테스트)');
+        expect(await page.content()).not.toContain('바라는 기능 (테스트)');
+        await expect(cards(page)).toHaveCount(0);
+        await expect(F.inboxItem(page)).toHaveCount(0);
+    });
+
+    for (const [status, message] of LIST_ERRORS) {
         test(`서버 문구가 있는 ${status}: 목록 실패는 정해진 문구만`, async ({ page }) => {
             await open(page, { extra: { errors: { [LIST_KEY]: nest(status, message) } } });
             await expect(text(main(page), T.failed)).toBeVisible({ timeout: 15_000 });
@@ -626,7 +666,7 @@ test.describe('18. 읽는 중·목록 실패', () => {
         await X.waitHydrated(button(page, T.retry));
         await X.signedOut();
         await button(page, T.retry).click();
-        await expect(page.getByRole('alertdialog', { name: '로그인 세션이 만료되었어요', exact: true })).toBeVisible({ timeout: 10_000 });
+        await expect(sessionExpired(page)).toBeVisible({ timeout: 10_000 });
     });
 });
 
