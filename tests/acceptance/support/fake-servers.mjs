@@ -56,6 +56,16 @@ import { EXPLORE_PATH, checkExploreVisible, explorePage, parseQuery as parseExpl
 import { COSMETIC_PATHS, apply as applyCosmetic, cosmeticsBody, emptyCosmetics, purchase as purchaseCosmetic } from './cosmetics-shape.mjs';
 import { STREAK_PATHS, badgesBody, pin, recover, REASON as STREAK_REASON, streakBody } from './streak-shape.mjs';
 import { BOUNTY_JOIN_RE, MSG as BOUNTY_MSG, REASON as BOUNTY_REASON, betOf, checkCreateBounty, checkPatchBounty, join as joinBounty } from './bounty-shape.mjs';
+import {
+    ADMIN_FEEDBACK_PATH,
+    FEEDBACK_ITEM_RE,
+    FEEDBACK_MSG,
+    FEEDBACK_PATH,
+    createFeedback,
+    feedbackPage,
+    parseQuery as parseFeedbackQuery,
+    uncheckedCount,
+} from './feedback-shape.mjs';
 import { randomUUID } from 'node:crypto';
 
 const backendUrl = assertLoopback('BACKEND_URL');
@@ -220,6 +230,12 @@ const initialState = () => ({
     // 끄면(기본) 옛 백엔드: 출제·수정 본문의 bounty는 모르는 필드 400, 참여 경로는 Nest 기본 404.
     // 상세·목록 응답의 bounty는 켜고 끔과 관계없이 테스트가 responses에 넣은 값을 그대로 준다(없으면 칸 없음).
     bountyApi: false,
+    // 이슈 #224 의견 보내기·관리자 의견함(백엔드 deeps-server#89). 모양은 support/feedback-shape.mjs 한 곳에 있다.
+    // 켜면: POST /feedback, 관리자(user.isAdmin === true)만 GET /admin/feedback·PATCH /admin/feedback/:id(아니면 404)를 흉내 낸다.
+    // 끄면(기본) 그 API가 없는 옛 백엔드처럼 셋 다 Nest 기본 404. errors·delays·failures가 있으면 그쪽이 먼저다(경로 키는 쿼리 없이).
+    feedbackApi: false,
+    // [{ id, kind, content, pagePath, createdAt, checkedAt, author: { nickname } | null }] (순서 무관)
+    feedback: [],
 });
 let state = initialState();
 
@@ -1113,6 +1129,35 @@ function control(url, body, res) {
     return send(res, 200, { ok: true });
 }
 
+/** #224 의견 보내기·관리자 의견함 */
+function feedbackRoute(call, res) {
+    const missing = () => send(res, 404, { statusCode: 404, message: `Cannot ${call.method} ${call.path}`, error: 'Not Found' });
+    if (!state.feedbackApi) return missing();
+    if (call.path === FEEDBACK_PATH) {
+        const { error, row } = createFeedback(call.body, { id: randomUUID(), now: new Date().toISOString(), nickname: state.user?.nickname ?? null });
+        if (error) return sendError(res, nest(400, error));
+        state.feedback = [...state.feedback, row];
+        return send(res, 201, { id: row.id, createdAt: row.createdAt });
+    }
+    if (state.user?.isAdmin !== true) return missing();
+    if (call.method === 'GET') {
+        const query = parseFeedbackQuery(call.search);
+        return query.error ? sendError(res, nest(400, query.error)) : send(res, 200, feedbackPage(state.feedback, query));
+    }
+    const checked = call.body?.checked;
+    if (typeof checked !== 'boolean') return sendError(res, nest(400, 'checked must be a boolean value'));
+    const id = call.path.match(FEEDBACK_ITEM_RE)[1];
+    const found = state.feedback.find((f) => f.id === id);
+    if (!found) return sendError(res, nest(404, FEEDBACK_MSG.notFound));
+    const checkedAt = checked ? (found.checkedAt ?? new Date().toISOString()) : null;
+    state.feedback = state.feedback.map((f) => (f.id === id ? { ...f, checkedAt } : f));
+    return send(res, 200, { id, checkedAt, uncheckedCount: uncheckedCount(state.feedback) });
+}
+const isFeedbackCall = (call) =>
+    (call.method === 'POST' && call.path === FEEDBACK_PATH) ||
+    (call.method === 'GET' && call.path === ADMIN_FEEDBACK_PATH) ||
+    (call.method === 'PATCH' && FEEDBACK_ITEM_RE.test(call.path));
+
 async function business(call, res) {
     const delay = state.delays[`${call.method} ${call.path}`];
     if (delay) await new Promise((r) => setTimeout(r, delay));
@@ -1134,6 +1179,7 @@ async function business(call, res) {
     const mutation = `${call.method} ${call.path}`;
     const error = state.errors[mutation];
     if (error) return send(res, error.status, error.body ?? {});
+    if (isFeedbackCall(call)) return feedbackRoute(call, res);
     const denial = studyReadDenial(call);
     if (denial) return sendError(res, denial);
     const join = call.path.match(/^\/studies\/([^/]+)\/members$/);
