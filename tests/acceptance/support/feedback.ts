@@ -65,6 +65,9 @@ export const inboxItem = (scope: Page | Locator) => helpNav(scope).getByRole('li
 export const menuButton = (page: Page) => page.getByRole('button', { name: MENU_OPEN, exact: true });
 export const drawer = (page: Page) =>
     page.getByRole('dialog').filter({ has: page.getByRole('link', { name: '홈', exact: true }) }).filter({ visible: true });
+/** 화면에 그려진 서랍. 다른 창이 떠서 접근성 트리에서 가려졌어도 찾는다("서랍이 닫혔다"를 볼 때 쓴다) */
+export const paintedDrawer = (page: Page) =>
+    page.locator('[role="dialog"]').filter({ has: page.locator('a[href="/"]') }).filter({ visible: true });
 /** 넓은 폭 사이드바 접기·펼치기 */
 export const sidebarToggle = (page: Page) =>
     page.locator('xpath=//button[@aria-expanded][not(ancestor::main)]').filter({ visible: true }).first();
