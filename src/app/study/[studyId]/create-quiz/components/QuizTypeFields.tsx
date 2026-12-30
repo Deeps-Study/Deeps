@@ -6,6 +6,7 @@ import { PlusIcon, Trash2Icon } from '@/components/icons';
 import {
     iconButtonClass,
     multiTagClass,
+    pressClass,
     secondaryButtonClass,
 } from '@/components/studyParts';
 import type { DeepsDetailModel, DeepsType } from '@/types/deeps';
@@ -128,8 +129,6 @@ const inputClass =
     'h-11 w-full min-w-0 rounded-xl border border-border-input bg-surface px-3.5 text-sm text-foreground-body outline-none placeholder:text-foreground-placeholder';
 const textareaClass =
     'mt-2 block min-h-24 w-full min-w-0 resize-y rounded-xl border border-border-input bg-surface px-3.5 py-2.5 text-sm leading-6 text-foreground-body outline-none placeholder:text-foreground-placeholder';
-const pressClass =
-    'rounded-xl border border-border bg-surface px-3 text-foreground-muted transition hover:cursor-pointer hover:border-border-strong hover:text-foreground-body aria-pressed:border-primary aria-pressed:bg-primary-subtle aria-pressed:text-primary-strong aria-pressed:ring-2 aria-pressed:ring-primary-border';
 
 function Optional() {
     return (

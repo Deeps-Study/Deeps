@@ -80,8 +80,8 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     },
     {
         title: '언제든 다시 볼 수 있어요',
-        body: "이 안내는 '사용 안내'에서 다시 볼 수 있어요.",
-        wide: { target: 'help', where: "왼쪽 메뉴 아래 '사용 안내'", placement: 'right' },
+        body: "이 안내는 '사용 안내'에서 다시 볼 수 있어요. 불편한 점이나 바라는 기능은 '의견 보내기'로 알려 주세요.",
+        wide: { target: 'help', where: "왼쪽 메뉴 아래 '사용 안내'와 '의견 보내기'", placement: 'right' },
         narrow: { target: 'menu-button', where: "화면 왼쪽 위 '메뉴 열기' 버튼", placement: 'bottom-start' },
     },
 ];

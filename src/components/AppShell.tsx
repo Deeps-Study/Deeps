@@ -8,9 +8,16 @@ import { formatCoins, loadQuests, useCoinBalance } from '@/utils/coinStore';
 import { NicknameText } from './NicknameText';
 import { Avatar } from './profileParts';
 import { CoinBadge, QuestSidebarNote } from './coinParts';
-import { CircleHelpIcon, SearchIcon } from './icons';
+import {
+    CircleHelpIcon,
+    InboxIcon,
+    MessageSquareIcon,
+    SearchIcon,
+} from './icons';
+import FeedbackDialog from './FeedbackDialog';
 import GuideTour, { readGuideSeen } from './GuideTour';
 import { GUIDE_QUERY_KEY, GUIDE_TEXT } from '@/constants/guideTour';
+import { FEEDBACK_TEXT, INBOX_PATH, INBOX_TEXT } from '@/constants/feedback';
 import {
     readSidebarCollapsedCookie,
     writeSidebarCollapsedCookie,
@@ -24,10 +31,13 @@ import {
  * 접힘 상태는 쿠키에 기억한다(sidebarState.ts). 서버 레이아웃이 읽은 값을 initialCollapsed로 받는다.
  * 서랍은 dialog로 포커스를 가두고(안에 닫기 버튼), 넓은 폭이 되면 닫히며, 열린 동안 뒤 본문 스크롤을 막는다.
  * #223: 주 메뉴 아래 "도움" 묶음(사용 안내). 홈에서 초기 안내(GuideTour)를 자동으로 띄우거나 "사용 안내"로 다시 연다.
+ * #224: "도움" 묶음의 "의견 보내기"(창)와 관리자에게만 보이는 "의견함"(링크).
  */
 
 interface AppShellProps {
     userProfile?: UserProfileModel;
+    /** 관리자면 "도움" 묶음에 "의견함"을 보인다 */
+    isAdmin?: boolean;
     /** 서버에서 읽은 sidebar_collapsed 쿠키 값. 첫 HTML 폭을 정한다. */
     initialCollapsed?: boolean;
     children: React.ReactNode;
@@ -265,18 +275,27 @@ function NavButton({
     );
 }
 
-/** 주 메뉴 아래 "도움" 묶음(디자인 2-1). 지금은 "사용 안내"만 있다(#224가 항목을 더한다). */
+/** 주 메뉴 아래 "도움" 묶음(디자인 2-1): 사용 안내, 의견 보내기, 의견함(관리자만) */
 function HelpNav({
     collapsed,
+    isAdmin,
     onGuide,
+    onFeedback,
+    onNavigate,
     guideButtonRef,
+    feedbackButtonRef,
     guideTarget,
 }: {
     collapsed: boolean;
+    isAdmin: boolean;
     onGuide: () => void;
+    onFeedback: () => void;
+    onNavigate?: () => void;
     guideButtonRef?: React.Ref<HTMLButtonElement>;
+    feedbackButtonRef?: React.Ref<HTMLButtonElement>;
     guideTarget?: string;
 }) {
+    const pathname = usePathname();
     return (
         <>
             <div
@@ -285,16 +304,38 @@ function HelpNav({
             />
             <nav
                 aria-label={GUIDE_TEXT.helpNav}
-                data-guide-target={guideTarget}
                 className="flex flex-col gap-1"
             >
-                <NavButton
-                    label={GUIDE_TEXT.helpItem}
-                    icon={<CircleHelpIcon className="size-5" />}
-                    collapsed={collapsed}
-                    onClick={onGuide}
-                    buttonRef={guideButtonRef}
-                />
+                {/* 초기 안내 6단계는 이 두 버튼만 짚는다(의견함은 넣지 않는다) */}
+                <div
+                    data-guide-target={guideTarget}
+                    className="flex flex-col gap-1"
+                >
+                    <NavButton
+                        label={GUIDE_TEXT.helpItem}
+                        icon={<CircleHelpIcon className="size-5" />}
+                        collapsed={collapsed}
+                        onClick={onGuide}
+                        buttonRef={guideButtonRef}
+                    />
+                    <NavButton
+                        label={FEEDBACK_TEXT.title}
+                        icon={<MessageSquareIcon className="size-5" />}
+                        collapsed={collapsed}
+                        onClick={onFeedback}
+                        buttonRef={feedbackButtonRef}
+                    />
+                </div>
+                {isAdmin && (
+                    <NavItem
+                        href={INBOX_PATH}
+                        label={INBOX_TEXT.title}
+                        icon={<InboxIcon className="size-5" />}
+                        active={pathname === INBOX_PATH}
+                        collapsed={collapsed}
+                        onNavigate={onNavigate}
+                    />
+                )}
             </nav>
         </>
     );
@@ -377,6 +418,7 @@ function ProfileLink({
 
 export default function AppShell({
     userProfile,
+    isAdmin = false,
     initialCollapsed = false,
     children,
 }: AppShellProps) {
@@ -397,6 +439,10 @@ export default function AppShell({
     const drawerRef = useRef<HTMLDivElement>(null);
     const sidebarToggleRef = useRef<HTMLButtonElement>(null);
     const sidebarHelpRef = useRef<HTMLButtonElement>(null);
+    const sidebarFeedbackRef = useRef<HTMLButtonElement>(null);
+
+    // 의견 보내기 창(#224): 연 순간의 경로(쿼리·해시 없음). 닫혀 있으면 null
+    const [feedbackPath, setFeedbackPath] = useState<string | null>(null);
 
     // 초기 안내(#223): 연 주소와 연 방법. 홈에서만 띄운다(다른 주소면 저절로 닫힌다).
     const [guide, setGuide] = useState<{
@@ -458,6 +504,17 @@ export default function AppShell({
                 : menuButtonRef.current;
         }
         next?.focus({ preventScroll: true });
+    };
+
+    /**
+     * "의견 보내기". 창(Dialog)은 열릴 때 포커스가 있던 곳으로 돌려주므로 먼저 돌아올 곳에 포커스를 둔다:
+     * 넓은 폭은 그 항목(눌러도 버튼에 포커스가 가지 않는 브라우저 포함), 서랍은 닫히므로 "메뉴 열기".
+     */
+    const openFeedback = () => {
+        const opener = drawerOpen ? menuButtonRef : sidebarFeedbackRef;
+        opener.current?.focus({ preventScroll: true });
+        setDrawerOpenedAt(null);
+        setFeedbackPath(pathname);
     };
 
     // 월간 퀘스트(#176): 레이아웃이 열릴 때마다 읽는다(카드·사이드바 안내가 같은 값을 쓴다).
@@ -592,8 +649,11 @@ export default function AppShell({
                     <NavMenu collapsed={collapsed} guideTargets />
                     <HelpNav
                         collapsed={collapsed}
+                        isAdmin={isAdmin}
                         onGuide={openGuide}
+                        onFeedback={openFeedback}
                         guideButtonRef={sidebarHelpRef}
+                        feedbackButtonRef={sidebarFeedbackRef}
                         guideTarget="help"
                     />
                     {/* 펼친 사이드바에만 퀘스트 안내(접힘·좁은 화면 서랍에는 없음) */}
@@ -616,7 +676,7 @@ export default function AppShell({
                         role="dialog"
                         aria-modal="true"
                         aria-label="메뉴"
-                        className="relative flex h-full w-60 max-w-[calc(100vw-3rem)] flex-col gap-2 bg-surface p-4"
+                        className="relative flex h-full w-60 max-w-[calc(100vw-3rem)] flex-col gap-2 overflow-y-auto bg-surface p-4"
                     >
                         <button
                             type="button"
@@ -631,12 +691,25 @@ export default function AppShell({
                             homeLinkRef={drawerHomeLinkRef}
                             onNavigate={() => closeDrawer(false)}
                         />
-                        <HelpNav collapsed={false} onGuide={openGuide} />
+                        <HelpNav
+                            collapsed={false}
+                            isAdmin={isAdmin}
+                            onGuide={openGuide}
+                            onFeedback={openFeedback}
+                            onNavigate={() => closeDrawer(false)}
+                        />
                     </div>
                 </div>
             )}
 
             {guideOpen && <GuideTour onClose={closeGuide} />}
+
+            {feedbackPath !== null && (
+                <FeedbackDialog
+                    pagePath={feedbackPath}
+                    onClose={() => setFeedbackPath(null)}
+                />
+            )}
         </div>
     );
 }
