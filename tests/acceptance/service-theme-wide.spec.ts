@@ -501,6 +501,8 @@ test.describe('D. 화면에서 잰 헤더 글자 대비·카드 경계·사이�
             await studySignIn(page);
             await open(page, t, ROUTES[2]);
             await expect(heading(page, ME.nickname, 2)).toBeVisible({ timeout: 15_000 });
+            // 회색 상자(연속 학습·컬러·테마 칸, 코인 내역)는 내 정보와 따로 읽는다. 자리표시가 남은 채로 재면 0개로 보인다
+            await expect(page.locator('main [aria-busy="true"]'), '카드를 모두 읽음').toHaveCount(0, { timeout: 15_000 });
             const probe = await page.evaluate(() => {
                 const cards: string[] = [];
                 const smallCanvas: string[] = [];
