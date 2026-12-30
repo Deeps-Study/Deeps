@@ -278,5 +278,9 @@ export const dangerButtonClass =
 export const ghostDangerButtonClass =
     'inline-flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-foreground-subtle transition hover:cursor-pointer hover:bg-error-subtle hover:text-error';
 
+/** 고르는 누름 버튼(aria-pressed): 문제 유형·의견 종류(#224) */
+export const pressClass =
+    'rounded-xl border border-border bg-surface px-3 text-foreground-muted transition hover:cursor-pointer hover:border-border-strong hover:text-foreground-body aria-pressed:border-primary aria-pressed:bg-primary-subtle aria-pressed:text-primary-strong aria-pressed:ring-2 aria-pressed:ring-primary-border';
+
 export const iconButtonClass =
     'relative grid size-9 shrink-0 place-items-center rounded-xl text-foreground-muted transition hover:cursor-pointer hover:bg-surface-muted hover:text-foreground';

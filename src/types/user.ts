@@ -37,4 +37,6 @@ export interface CurrentUserModel {
     imageEditable?: boolean;
     /** "탐색에 공개"를 받을 수 있는지(#192). 옛 백엔드에는 없다 */
     exploreSupported?: boolean;
+    /** 의견함을 볼 수 있는 관리자인지(#224). 옛 백엔드에는 없다 */
+    isAdmin?: boolean;
 }
