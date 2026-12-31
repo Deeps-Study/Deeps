@@ -191,6 +191,26 @@ export interface FakeState {
      * 끄면(기본) 옛 백엔드(본문 bounty 400, 참여 404). 상세·목록의 bounty는 테스트가 responses에 넣은 그대로. 모양은 support/bounty-shape.mjs.
      */
     bountyApi: boolean;
+    /**
+     * #224(deeps-server#89): 켜면 의견 보내기(POST /feedback)와 관리자 의견함(GET /admin/feedback, PATCH …/:id)을 흉내 낸다.
+     * 관리자는 user.isAdmin === true. 끄면(기본) 그 API가 없는 옛 백엔드처럼 404. 모양은 support/feedback-shape.mjs.
+     */
+    feedbackApi: boolean;
+    /** #224 의견 행(순서 무관) */
+    feedback: FakeFeedback[];
+}
+
+/** #224 의견함 응답 항목 */
+export interface FakeFeedback {
+    /** UUID(커서 검사) */
+    id: string;
+    kind: 'BUG' | 'SUGGESTION' | 'OTHER';
+    content: string;
+    pagePath: string | null;
+    createdAt: string;
+    checkedAt: string | null;
+    /** 탈퇴했으면 null */
+    author: { nickname: string | null } | null;
 }
 
 /** #192 탐색 목록 행. createdAt은 정렬에만 쓰고 응답에는 없다. 그 밖의 필드는 응답에 그대로 나간다 */

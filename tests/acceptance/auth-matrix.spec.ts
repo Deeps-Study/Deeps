@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { businessCalls, readFakes, resetFakes, type FakeExploreStudy, type FakeLearningItem, type FakeMyAnswer } from './support/fakes';
+import { businessCalls, readFakes, resetFakes, type FakeExploreStudy, type FakeFeedback, type FakeLearningItem, type FakeMyAnswer } from './support/fakes';
 import { EXPLORE_MSG } from './support/explore-shape.mjs';
+import { FEEDBACK_MSG, encodeCursor } from './support/feedback-shape.mjs';
 import { LEARNING_MSG, learningDetail } from './support/my-learning-shape.mjs';
+import { watchAppLog } from './support/app-log';
 import { discoverRoutes } from './support/routes';
 
 interface Row {
@@ -21,6 +23,8 @@ interface Row {
 const S = '/api/studies/[studyId]';
 /** #188 내 학습 문제 하나: 백엔드가 UUID만 받으므로(ParseUUIDPipe) 표의 주소에 UUID를 쓴다 */
 const LD = '00000000-0000-4000-8000-000000000188';
+/** #224 의견 하나: 백엔드가 UUID가 아니면 404라 표의 주소에 UUID를 쓴다 */
+const FB = '00000000-0000-4000-8000-000000000224';
 const D = `${S}/deeps/[deepsId]`;
 
 const matrix: Row[] = [
@@ -145,6 +149,10 @@ const matrix: Row[] = [
         url: '/api/users/me/nickname/check?nickname=tester',
         backend: 'GET /users/me/nickname/check',
     },
+    // 이슈 #224 의견 보내기·관리자 의견함 목록·확인함(백엔드 deeps-server#89와 같은 꼴)
+    { route: 'POST /api/feedback', backend: 'POST /feedback', body: { kind: 'BUG', content: '의견 (테스트)', pagePath: '/' } },
+    { route: 'GET /api/admin/feedback', backend: 'GET /admin/feedback' },
+    { route: 'PATCH /api/admin/feedback/[id]', url: `/api/admin/feedback/${FB}`, backend: `PATCH /admin/feedback/${FB}`, body: { checked: true } },
 ];
 
 // 매트릭스에 넣지 않는 라우트. 이유를 함께 적는다.
@@ -208,6 +216,17 @@ const LEARNING_DEEPS = {
 /** #217 참여 성공 응답(support/bounty-shape.mjs 모양) */
 const BOUNTY_JOIN_OK = { 'POST /studies/s1/deeps/d1/bounty/join': { joined: true, charged: 1, balance: 49, participantCount: 1 } };
 
+/** #224 표의 의견 하나 */
+const FEEDBACK_ROW: FakeFeedback = {
+    id: FB,
+    kind: 'BUG',
+    content: '의견함 BFF 확인용 의견 (테스트)',
+    pagePath: '/study/s1',
+    createdAt: '2030-03-01T00:00:00.000Z',
+    checkedAt: null,
+    author: { nickname: '민트 (테스트)' },
+};
+
 const validSession = {
     redis: { 'token:refresh-valid': 'access-valid' },
     accessTokens: ['access-valid'],
@@ -227,7 +246,10 @@ const validSession = {
     streak: { state: 'RECOVERABLE' as const, days: 1 },
     // #206: 닉네임 컬러 경로도 켜야 200(구매는 잔액 1 이상이어야 200)
     cosmeticsApi: true,
-    user: { id: 'user-1', nickname: 'tester', coinBalance: 50 },
+    // #224: 의견 경로도 켜야 2xx이고, 의견함 둘은 관리자여야 200(아니면 404)
+    feedbackApi: true,
+    feedback: [FEEDBACK_ROW],
+    user: { id: 'user-1', nickname: 'tester', coinBalance: 50, isAdmin: true },
     // #217: 참여 경로는 정해 둔 성공 응답으로 답한다(현상금 흉내 bountyApi는 끈 채, 상세 응답을 바꾸지 않으려고)
     mutations: BOUNTY_JOIN_OK,
 };
@@ -316,7 +338,9 @@ for (const row of matrix) {
                 streakApi: true,
                 streak: { state: 'RECOVERABLE', days: 1 },
                 cosmeticsApi: true,
-                user: { id: 'user-1', nickname: 'tester', coinBalance: 50 },
+                feedbackApi: true,
+                feedback: [FEEDBACK_ROW],
+                user: { id: 'user-1', nickname: 'tester', coinBalance: 50, isAdmin: true },
                 mutations: BOUNTY_JOIN_OK,
             });
             const res = await call(request, row, 'refresh-old');
@@ -573,6 +597,131 @@ test.describe('#192 탐색 목록 BFF: 쿼리·상태·message 전달', () => {
             const res = await get(request, query, extra);
             expect(res.status()).toBe(status);
             expect((await res.json()).message).toBe(message);
+        });
+    }
+});
+
+// 이슈 #224 BFF: 의견 보내기·의견함 목록·확인함. 토큰 없으면 401 "Unauthorized", 쿼리는 cursor·limit·checked만,
+// 백엔드 상태·문구는 그대로, 문구가 없거나 연결이 끊기면 기본 문구.
+test.describe('#224 의견 BFF: 본문·쿼리·상태·문구 전달', () => {
+    const LIST = '/api/admin/feedback';
+    const ITEM = `${LIST}/${FB}`;
+    const SEND = '/api/feedback';
+    const BODY = { kind: 'SUGGESTION', content: '바라는 기능 (테스트)', pagePath: '/study/s1' };
+    const cookie = { Cookie: 'refresh_token=refresh-valid' };
+    const nest = (status: number, message: string) => ({ status, body: { statusCode: status, message, error: 'Error' } });
+    const ask = (request: APIRequestContext, method: string, url: string, data?: object, headers: Record<string, string> = cookie) =>
+        request.fetch(url, { method, maxRedirects: 0, headers, data });
+    const sent = async () => businessCalls(await readFakes());
+    const other = (n: number, o: Partial<FakeFeedback> = {}): FakeFeedback => ({
+        ...FEEDBACK_ROW,
+        id: `00000000-0000-4000-8000-0000000224${String(n).padStart(2, '0')}`,
+        createdAt: new Date(Date.UTC(2030, 1, 28) - n * 3_600_000).toISOString(),
+        ...o,
+    });
+
+    test('깨진 JSON을 보내거나 보내기가 실패해도 의견 내용이 서버 로그에 남지 않는다', async ({ request }) => {
+        const secret = 'QA의견내용표식';
+        const log = watchAppLog();
+        await resetFakes({ ...validSession, errors: { 'POST /feedback': nest(500, secret), 'GET /users/me': { status: 503, body: {} } } });
+        for (const [method, url] of [['POST', SEND], ['PATCH', ITEM]] as const) {
+            for (const raw of [secret, `{"content":"${secret}`]) {
+                const res = await request.fetch(url, { method, headers: { ...cookie, 'Content-Type': 'application/json' }, data: Buffer.from(raw) });
+                expect(res.status(), `${method} ${raw}`).toBeGreaterThanOrEqual(400);
+            }
+        }
+        expect((await ask(request, 'POST', SEND, { ...BODY, content: secret })).status()).toBe(500);
+        // 뒤이어 꼭 남는 기록(내 정보 조회 실패)이 보이면 앞의 기록도 다 쓰인 것이다
+        await request.get('/admin/feedback', { headers: cookie, maxRedirects: 0 });
+        expect(await log.waitFor(['내 정보 조회 실패'])).not.toContain(secret);
+    });
+
+    for (const [method, url, body] of [
+        ['POST', SEND, BODY],
+        ['GET', LIST, undefined],
+        ['PATCH', ITEM, { checked: true }],
+    ] as const) {
+        test(`${method} ${url}: 토큰이 없으면 401 { message: "Unauthorized" }, 백엔드 호출 없음`, async ({ request }) => {
+            await resetFakes(validSession);
+            const res = await ask(request, method, url, body, {});
+            expect(res.status()).toBe(401);
+            expect(await res.json()).toEqual({ message: 'Unauthorized' });
+            expect((await readFakes()).calls).toEqual([]);
+        });
+    }
+
+    test('보내기: 본문을 그대로 넘기고 응답 본문을 그대로 돌려준다', async ({ request }) => {
+        await resetFakes({ ...validSession, feedback: [] });
+        const res = await ask(request, 'POST', SEND, BODY);
+        expect(res.ok()).toBe(true);
+        const state = await readFakes();
+        expect(businessCalls(state).map((c) => [c.method, c.path, c.body])).toEqual([['POST', '/feedback', BODY]]);
+        expect(state.feedback, '전제: 저장됨').toHaveLength(1);
+        expect(await res.json()).toEqual({ id: state.feedback[0].id, createdAt: state.feedback[0].createdAt });
+    });
+
+    test('목록: cursor·limit·checked만 넘기고 응답 본문을 그대로 돌려준다', async ({ request }) => {
+        const rows = [other(1), other(2), other(3, { checkedAt: '2030-03-02T00:00:00.000Z' }), other(4, { author: null, pagePath: null })];
+        await resetFakes({ ...validSession, feedback: rows });
+        const cursor = encodeCursor(rows[0]);
+        const res = await ask(request, 'GET', `${LIST}?cursor=${cursor}&limit=1&checked=false&view=unread&userId=u2&kind=BUG`);
+        expect(res.status()).toBe(200);
+        const calls = await sent();
+        expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /admin/feedback']);
+        expect(Object.fromEntries(new URLSearchParams(calls[0].search))).toEqual({ cursor, limit: '1', checked: 'false' });
+        expect(await res.json()).toEqual({ items: [rows[1]], nextCursor: encodeCursor(rows[1]), uncheckedCount: 3, totalCount: 4 });
+    });
+
+    test('확인함: 본문을 그대로 넘기고 응답 본문을 그대로 돌려준다(켜기·끄기)', async ({ request }) => {
+        await resetFakes({ ...validSession, feedback: [FEEDBACK_ROW, other(1)] });
+        for (const checked of [true, false]) {
+            const res = await ask(request, 'PATCH', ITEM, { checked });
+            expect(res.status()).toBe(200);
+            const state = await readFakes();
+            const last = businessCalls(state).at(-1);
+            expect([last?.method, last?.path, last?.body]).toEqual(['PATCH', `/admin/feedback/${FB}`, { checked }]);
+            const { checkedAt } = state.feedback.find((f) => f.id === FB) as FakeFeedback;
+            expect(Boolean(checkedAt), '전제: 저장됨').toBe(checked);
+            expect(await res.json()).toEqual({ id: FB, checkedAt, uncheckedCount: checked ? 1 : 2 });
+        }
+    });
+
+    const MISSING = '00000000-0000-4000-8000-000000000999';
+    for (const [name, method, url, body, extra, status, message] of [
+        ['보내기 빈 내용 400', 'POST', SEND, { ...BODY, content: '  ' }, {}, 400, FEEDBACK_MSG.empty],
+        ['보내기 429', 'POST', SEND, BODY, { errors: { 'POST /feedback': nest(429, FEEDBACK_MSG.tooOften) } }, 429, FEEDBACK_MSG.tooOften],
+        ['보내기 문구 있는 500', 'POST', SEND, BODY, { errors: { 'POST /feedback': nest(500, 'Internal server error') } }, 500, 'Internal server error'],
+        ['보내기 문구 있는 503', 'POST', SEND, BODY, { errors: { 'POST /feedback': nest(503, '점검 중이에요. (테스트)') } }, 503, '점검 중이에요. (테스트)'],
+        ['목록 cursor 400', 'GET', `${LIST}?cursor=zz`, undefined, {}, 400, FEEDBACK_MSG.cursor],
+        ['목록 관리자 아님 404', 'GET', LIST, undefined, { user: { id: 'user-1', nickname: 'tester' } }, 404, 'Cannot GET /admin/feedback'],
+        ['확인함 관리자 아님 404', 'PATCH', ITEM, { checked: true }, { user: { id: 'user-1', nickname: 'tester', isAdmin: false } }, 404, `Cannot PATCH /admin/feedback/${FB}`],
+        ['확인함 없는 의견 404', 'PATCH', `${LIST}/${MISSING}`, { checked: true }, {}, 404, FEEDBACK_MSG.notFound],
+    ] as const) {
+        test(`${name}: 상태와 문구를 그대로 전달`, async ({ request }) => {
+            await resetFakes({ ...validSession, ...extra });
+            const res = await ask(request, method, url, body);
+            expect(res.status()).toBe(status);
+            const out = await res.json();
+            expect(out.message).toBe(message);
+            expect(JSON.stringify(out), '의견이 섞여 오지 않음').not.toContain(FEEDBACK_ROW.content);
+        });
+    }
+
+    for (const [name, method, url, body, path, message] of [
+        ['보내기', 'POST', SEND, BODY, '/feedback', '의견을 보내지 못했어요. 잠시 후 다시 시도해 주세요.'],
+        ['목록', 'GET', LIST, undefined, '/admin/feedback', '의견을 불러오지 못했어요.'],
+        ['확인함', 'PATCH', ITEM, { checked: true }, `/admin/feedback/${FB}`, '확인 표시를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'],
+    ] as const) {
+        test(`${name} 기본 문구: 문구 없는 500은 500, 백엔드 연결이 끊기면 5xx`, async ({ request }) => {
+            await resetFakes({ ...validSession, errors: { [`${method} ${path}`]: { status: 500, body: {} } } });
+            const res = await ask(request, method, url, body);
+            expect(res.status()).toBe(500);
+            expect((await res.json()).message).toBe(message);
+
+            await resetFakes({ ...validSession, failures: { [path]: 'drop' } });
+            const dropped = await ask(request, method, url, body);
+            expect(dropped.status()).toBeGreaterThanOrEqual(500);
+            expect((await dropped.json()).message).toBe(message);
         });
     }
 });

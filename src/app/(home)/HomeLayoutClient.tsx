@@ -36,6 +36,7 @@ export default function HomeLayoutClient({
             >
                 <AppShell
                     userProfile={userProfileData}
+                    isAdmin={currentUser?.isAdmin === true}
                     initialCollapsed={sidebarCollapsed}
                 >
                     <div className="flex flex-1 bg-page">{children}</div>

@@ -170,6 +170,14 @@ export const MessageSquareIcon = (props: IconProps) => (
     </Svg>
 );
 
+// #224 의견함(lucide-inbox)
+export const InboxIcon = (props: IconProps) => (
+    <Svg {...props}>
+        <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+        <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+    </Svg>
+);
+
 export const LightbulbIcon = (props: IconProps) => (
     <Svg {...props}>
         <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />

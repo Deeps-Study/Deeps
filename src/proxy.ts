@@ -31,5 +31,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
     // /api는 Route Handler가 직접 갱신·저장한다.
-    matcher: ['/((?!(?:api|_next|auth/callback|login)(?:/|$)|favicon.ico).*)'],
+    // /_vercel은 방문 통계 스크립트·수집 주소(#222)라 세션을 갱신하지 않는다.
+    matcher: ['/((?!(?:api|_next|_vercel|auth/callback|login)(?:/|$)|favicon.ico).*)'],
 };

@@ -173,6 +173,7 @@ export function MyPageClient({
                       }
                     : undefined
             }
+            isAdmin={user?.isAdmin === true}
             initialCollapsed={sidebarCollapsed}
         >
             <main className="flex-1 bg-page">

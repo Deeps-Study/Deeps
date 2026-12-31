@@ -39,6 +39,7 @@ export default function StudyLayoutClient({
     return (
         <AppShell
             userProfile={userProfileData}
+            isAdmin={currentUser?.isAdmin === true}
             initialCollapsed={sidebarCollapsed}
         >
             <CurrentUserIdContext.Provider value={currentUser?.id ?? null}>
