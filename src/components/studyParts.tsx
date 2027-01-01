@@ -269,6 +269,13 @@ export function tabLinkClass(selected: boolean) {
 export const primaryButtonClass =
     'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-on-primary shadow-[0_5px_14px_var(--color-primary-glow)] transition hover:bg-primary-hover hover:cursor-pointer disabled:cursor-default disabled:bg-border disabled:text-foreground-muted disabled:shadow-none';
 
+/**
+ * 꺼진 주 버튼(aria-disabled) 모양: 대비 보정(디자인 1-5).
+ * 잔액을 늦게 알아 꺼질 때 색이 천천히 바뀌는 동안 대비가 낮아지지 않게 전환 효과를 뺀다.
+ */
+export const primaryOffClass =
+    'aria-disabled:transition-none aria-disabled:cursor-default aria-disabled:bg-border aria-disabled:text-foreground-secondary aria-disabled:shadow-none aria-disabled:hover:bg-border';
+
 export const secondaryButtonClass =
     'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-extrabold text-foreground-secondary transition hover:cursor-pointer hover:border-border-strong hover:bg-canvas disabled:cursor-default disabled:bg-canvas disabled:text-foreground-muted';
 

@@ -7,6 +7,7 @@ import Dialog from '@/components/Dialog';
 import { ChevronDownIcon, LightbulbIcon } from '@/components/icons';
 import {
     primaryButtonClass,
+    primaryOffClass,
     secondaryButtonClass,
 } from '@/components/studyParts';
 import type { DeepsHintModel } from '@/types/deeps';
@@ -29,12 +30,7 @@ export const LOW_COINS = '코인이 부족해요.';
 const HINT_FAILED = '힌트를 열지 못했어요. 잠시 후 다시 시도해 주세요.';
 const BUSY = '처리하는 중…';
 
-/**
- * 꺼진 주 버튼(aria-disabled) 모양: 대비 보정(디자인 1-5).
- * 잔액을 늦게 알아 꺼질 때 색이 천천히 바뀌는 동안 대비가 낮아지지 않게 전환 효과를 뺀다.
- */
-export const primaryOffClass =
-    'aria-disabled:transition-none aria-disabled:cursor-default aria-disabled:bg-border aria-disabled:text-foreground-secondary aria-disabled:shadow-none aria-disabled:hover:bg-border';
+export { primaryOffClass };
 /** 꺼진 보조 버튼(aria-disabled) 모양 */
 export const secondaryOffClass =
     'aria-disabled:transition-none aria-disabled:cursor-default aria-disabled:bg-canvas aria-disabled:text-foreground-muted aria-disabled:hover:border-border aria-disabled:hover:bg-canvas';

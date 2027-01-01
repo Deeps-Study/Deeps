@@ -70,6 +70,19 @@ const env = {
     NEXT_TELEMETRY_DISABLED: '1',
     NODE_OPTIONS: `--import=${blocker}`,
 };
+/**
+ * #229: 시작할 때만 require(ESM)을 끈다. 이 기능이 꺼진 실행 환경에서만 서버 렌더링이 500이 되는 문제가 있었고,
+ * 브라우저가 화면을 다시 그려 화면만 보는 시험은 통과했다. 켜진 Node보다 좁은 조건이라 모든 인수 시험을 여기서 돌린다.
+ * 빌드와 Playwright에는 넣지 않는다(실행 조건만 다르게 본다).
+ */
+const startEnv = { ...env, NODE_OPTIONS: `${env.NODE_OPTIONS} --no-experimental-require-module` };
+const requireModule = execFileSync(process.execPath, ['-p', 'process.features.require_module'], {
+    env: startEnv,
+    encoding: 'utf8',
+}).trim();
+if (requireModule !== 'false') {
+    throw new Error(`require(ESM)이 꺼지지 않아 시작을 거부합니다(process.features.require_module: ${requireModule}).`);
+}
 const nextBin = path.join(appDir, 'node_modules/next/dist/bin/next');
 
 // 실행 중 로그는 길어서 파일로 남긴다.
@@ -88,7 +101,7 @@ function cleanUp(code) {
 process.on('SIGTERM', () => cleanUp(0));
 process.on('SIGINT', () => cleanUp(0));
 
-function run(args, output, onExit) {
+function run(args, env, output, onExit) {
     child = spawn(process.execPath, [nextBin, ...args], {
         cwd: appDir,
         env,
@@ -97,8 +110,8 @@ function run(args, output, onExit) {
     child.on('exit', onExit);
 }
 
-run(['build'], 'inherit', (code) => {
+run(['build'], env, 'inherit', (code) => {
     if (code !== 0) return cleanUp(1);
     const args = ['start', '-H', '127.0.0.1', '-p', appUrl.port];
-    run(args, fs.openSync(logFile, 'w'), (status) => cleanUp(status ?? 1));
+    run(args, startEnv, fs.openSync(logFile, 'w'), (status) => cleanUp(status ?? 1));
 });

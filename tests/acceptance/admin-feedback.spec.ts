@@ -96,7 +96,8 @@ interface OpenOptions {
 async function open(page: Page, { rows = BASE, path = F.INBOX_PATH, width = F.WIDE, height = 900, extra = {} }: OpenOptions = {}) {
     await resetFakes(F.feedbackFakes({ isAdmin: true, extra: { feedback: rows, ...extra } }));
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await F.visit(page, path, width, height);
+    const res = await F.visit(page, path, width, height);
+    expect(res?.status(), '서버 상태 코드').toBe(200);
     await expect(h1(page)).toBeVisible({ timeout: 20_000 });
 }
 async function openCards(page: Page, o: OpenOptions & { count?: number } = {}) {
@@ -156,6 +157,8 @@ test.describe('11. 관리자만: 항목과 주소', () => {
     test('비로그인은 로그인 화면으로', async ({ page, request }) => {
         await resetFakes(F.feedbackFakes({ isAdmin: true, extra: { feedback: BASE } }));
         const res = await request.get(`${APP_URL}${F.INBOX_PATH}`, { maxRedirects: 0 });
+        expect(res.status(), '서버 상태 코드').toBe(307);
+        expect(new URL(res.headers().location ?? 'missing:', BROWSER_URL).pathname, '이동할 곳').toBe('/login');
         expect(await res.text()).not.toContain('바라는 기능 (테스트)');
         await page.goto(F.INBOX_PATH);
         await expect(page).toHaveURL((url) => url.origin === BROWSER_URL && url.pathname === '/login');
