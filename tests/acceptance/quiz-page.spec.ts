@@ -427,6 +427,7 @@ async function open(page: Page, options: FakeOptions = {}) {
     await resetFakes(fakes(options));
     await signIn(page);
     const res = await page.goto(QUIZ);
+    expect(res?.status(), '서버 상태 코드').toBe(200);
     await expect(h1(page)).toBeVisible();
     return res;
 }
