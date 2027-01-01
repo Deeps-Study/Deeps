@@ -2,7 +2,6 @@
 
 import { useId, useRef, useState } from 'react';
 import cn from 'classnames';
-import { primaryOffClass } from '@/app/study/[studyId]/quiz/[quizId]/components/hintParts';
 import {
     FEEDBACK_FAILED,
     FEEDBACK_KINDS,
@@ -16,6 +15,7 @@ import Dialog from './Dialog';
 import {
     pressClass,
     primaryButtonClass,
+    primaryOffClass,
     secondaryButtonClass,
 } from './studyParts';
 
